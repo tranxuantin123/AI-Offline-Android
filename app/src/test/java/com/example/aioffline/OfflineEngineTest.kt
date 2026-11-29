@@ -11,6 +11,7 @@ class OfflineEngineTest {
             entries[key] = answer
             return true
         }
+        override fun remove(key: String): Boolean { entries.remove(key); return true }
     }
 
     @Test fun builtInAnswerNormalizesSpacesAndCase() {
@@ -43,6 +44,7 @@ class OfflineEngineTest {
         val memory = object : AnswerMemory {
             override fun get(key: String): String? = null
             override fun put(key: String, answer: String) = false
+            override fun remove(key: String) = false
         }
         assertFalse(OfflineEngine(memory).teach("câu hỏi", "trả lời"))
     }

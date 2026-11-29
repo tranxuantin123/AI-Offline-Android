@@ -30,3 +30,15 @@ gradle --no-daemon :app:testPilotUnitTest :app:assemblePilot
 ```
 
 APK: `app/build/outputs/apk/pilot/app-pilot.apk`. Không coi đây là bản cập nhật của ứng dụng cũ.
+
+## A02: tự ghi nhớ ngay khi trò chuyện
+
+Bản A02 tự nhận diện câu giới thiệu rõ ràng về tên, quê quán, nơi ở, nghề nghiệp và sở thích gần nhất. Ví dụ: gửi `Tôi tên An` rồi gửi `Tôi tên gì?`; không cần bấm Dạy thêm. Thông tin được lưu cục bộ, có thể cập nhật bằng câu giới thiệu mới. Gõ `Bạn nhớ gì về tôi?` để xem hoặc `Quên thông tin đã ghi nhớ` để xóa các thông tin tự ghi nhớ. Câu hỏi, câu mơ hồ và dữ liệu giống mật khẩu không được tự lưu. Dạy thêm vẫn tùy chọn cho hỏi đáp ngoài các mẫu nhận diện.
+
+Đây là bộ nhận diện theo quy tắc tiếng Việt (có hỗ trợ không dấu), chưa phải LLM hoặc AI tự suy luận mọi kiến thức. Bản test độc lập dùng package `com.example.aioffline.a02test`, tên **AI Ngoại Tuyến A02**, không đè ứng dụng A01 hoặc đọc dữ liệu của ứng dụng cũ.
+
+```sh
+gradle --no-daemon :app:testMemoryTestUnitTest :app:assembleMemoryTest
+```
+
+APK: `app/build/outputs/apk/memoryTest/app-memoryTest.apk` (debug ký thử nghiệm, không phải release).

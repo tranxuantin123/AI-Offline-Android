@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.aioffline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // Isolated install for A01 acceptance testing; the normal debug/release IDs stay unchanged.
@@ -20,6 +20,11 @@ android {
         create("pilot") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a01test"
+            matchingFallbacks += listOf("debug")
+        }
+        create("memoryTest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a02test"
             matchingFallbacks += listOf("debug")
         }
     }

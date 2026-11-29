@@ -25,6 +25,7 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun get(key: String): String? = prefs.getString(key, null)
     override fun put(key: String, answer: String): Boolean =
         prefs.edit().putString(key, answer).commit()
+    override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
@@ -46,11 +47,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OfflineChat(engine: OfflineEngine) {
     val messages = remember {
-        mutableStateListOf(ChatMessage("Xin chào! Hãy hỏi mình hoặc chọn Dạy AI để thêm kiến thức ngoại tuyến.", false))
+        mutableStateListOf(ChatMessage("Xin chào! Bạn cứ trò chuyện bình thường. Mình có thể tự ghi nhớ những thông tin bạn nói về tên, quê quán, nơi ở, nghề nghiệp và sở thích.", false))
     }
     var input by rememberSaveable { mutableStateOf("") }
     var teaching by rememberSaveable { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
+    var responding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size) {
@@ -64,10 +67,10 @@ private fun OfflineChat(engine: OfflineEngine) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AI Ngoại Tuyến", style = MaterialTheme.typography.headlineSmall)
-                Text("Hỏi đáp cục bộ • Không dùng mạng", style = MaterialTheme.typography.labelMedium,
+                Text("Tự ghi nhớ • Không dùng mạng", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
-            OutlinedButton(onClick = { teaching = true }) { Text("Dạy AI") }
+            OutlinedButton(enabled = !responding, onClick = { teaching = true }) { Text("Dạy thêm") }
         }
         HorizontalDivider()
         LazyColumn(
@@ -99,15 +102,23 @@ private fun OfflineChat(engine: OfflineEngine) {
                 maxLines = 3,
                 modifier = Modifier.weight(1f)
             )
-            Button(enabled = input.isNotBlank(), onClick = {
+            Button(enabled = input.isNotBlank() && !responding, onClick = {
                 val question = input.trim()
                 lastQuestion = question
                 messages.add(ChatMessage(question, true))
-                messages.add(ChatMessage(engine.answer(question), false))
                 input = ""
-            }) { Text("Gửi") }
+                responding = true
+                scope.launch {
+                    val reply = withContext(Dispatchers.IO) {
+                        runCatching { engine.respond(question) }
+                            .getOrElse { "Mình gặp lỗi đọc hoặc lưu bộ nhớ. Bạn có thể thử lại." }
+                    }
+                    messages.add(ChatMessage(reply, false))
+                    responding = false
+                }
+            }) { Text(if (responding) "…" else "Gửi") }
         }
-        Text("Bản thử nghiệm: bộ nhớ hỏi đáp, chưa tích hợp mô hình ngôn ngữ.",
+        Text("Tự nhớ thông tin đã nhận diện. Gõ “Bạn nhớ gì về tôi?” để xem hoặc “Quên thông tin đã ghi nhớ” để xóa. Chưa tích hợp LLM.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
