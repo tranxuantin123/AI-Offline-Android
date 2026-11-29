@@ -33,7 +33,9 @@ class OfflineEngine(private val memory: AnswerMemory) {
         return memory.get(key) ?: builtIn[key] ?: UNKNOWN
     }
 
-    fun respond(message: String): String = conversationMemory.respond(message) ?: answer(message)
+    fun handleMemory(message: String): String? = conversationMemory.respond(message)
+
+    fun respond(message: String): String = handleMemory(message) ?: answer(message)
 
     fun teach(question: String, answer: String): Boolean {
         val key = normalize(question)

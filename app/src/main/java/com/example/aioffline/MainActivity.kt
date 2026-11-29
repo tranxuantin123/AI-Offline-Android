@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,16 +29,17 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
+private data class ChatMessage(val text: String, val fromUser: Boolean, val source: String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val engine = OfflineEngine(LocalAnswerMemory(applicationContext))
+        val pairingStore = PairingStore(applicationContext)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    OfflineChat(engine)
+                    OfflineChat(engine, pairingStore)
                 }
             }
         }
@@ -45,14 +47,22 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OfflineChat(engine: OfflineEngine) {
+private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
     val messages = remember {
-        mutableStateListOf(ChatMessage("Xin chào! Bạn cứ trò chuyện bình thường. Mình có thể tự ghi nhớ những thông tin bạn nói về tên, quê quán, nơi ở, nghề nghiệp và sở thích.", false))
+        mutableStateListOf(ChatMessage("Xin chào! Mình tự ghi nhớ thông tin của bạn. Kết nối cổng AI để trò chuyện với mô hình ngôn ngữ ngoại tuyến; GPT chỉ dùng khi bạn chọn.", false))
     }
     var input by rememberSaveable { mutableStateOf("") }
     var teaching by rememberSaveable { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
     var responding by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(AssistantMode.OFFLINE) }
+    var connectionDialog by remember { mutableStateOf(false) }
+    var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
+    var status by remember { mutableStateOf("Chưa kiểm tra kết nối") }
+    val contextHistory = remember { mutableStateListOf<Turn>() }
+    LaunchedEffect(Unit) { pairing = withContext(Dispatchers.IO) { pairingStore.load() } }
+
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -67,11 +77,20 @@ private fun OfflineChat(engine: OfflineEngine) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AI Ngoại Tuyến", style = MaterialTheme.typography.headlineSmall)
-                Text("Tự ghi nhớ • Không dùng mạng", style = MaterialTheme.typography.labelMedium,
+                Text("Trợ lý A03 • Tự ghi nhớ", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
-            OutlinedButton(enabled = !responding, onClick = { teaching = true }) { Text("Dạy thêm") }
+            OutlinedButton(enabled = !responding, onClick = { connectionDialog = true }) { Text("Kết nối") }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AssistChip(onClick = { mode = AssistantMode.OFFLINE }, enabled = !responding,
+                label = { Text(if (mode == AssistantMode.OFFLINE) "✓ Offline" else "Offline") })
+            AssistChip(onClick = { if (mode != AssistantMode.AUTO_GPT) consentMode = AssistantMode.AUTO_GPT }, enabled = !responding,
+                label = { Text(if (mode == AssistantMode.AUTO_GPT) "✓ Tự động + GPT" else "Tự động + GPT") })
+            AssistChip(onClick = { if (mode != AssistantMode.GPT) consentMode = AssistantMode.GPT }, enabled = !responding,
+                label = { Text(if (mode == AssistantMode.GPT) "✓ GPT" else "GPT") })
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         HorizontalDivider()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -87,7 +106,7 @@ private fun OfflineChat(engine: OfflineEngine) {
                             else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (message.fromUser) "Bạn" else "AI", style = MaterialTheme.typography.labelSmall)
+                            Text(if (message.fromUser) "Bạn" else if (message.source.isBlank()) "AI" else message.source, style = MaterialTheme.typography.labelSmall)
                             Text(message.text, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
@@ -97,7 +116,7 @@ private fun OfflineChat(engine: OfflineEngine) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input,
-                onValueChange = { if (it.length <= 200) input = it },
+                onValueChange = { if (it.length <= 2000) input = it },
                 label = { Text("Nhập câu hỏi") },
                 maxLines = 3,
                 modifier = Modifier.weight(1f)
@@ -109,19 +128,64 @@ private fun OfflineChat(engine: OfflineEngine) {
                 input = ""
                 responding = true
                 scope.launch {
+                    val history = contextHistory.toList()
+                    val selectedMode = mode
+                    val client = GatewayClient(pairing)
                     val reply = withContext(Dispatchers.IO) {
-                        runCatching { engine.respond(question) }
-                            .getOrElse { "Mình gặp lỗi đọc hoặc lưu bộ nhớ. Bạn có thể thử lại." }
+                        runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) }
+                            .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
                     }
-                    messages.add(ChatMessage(reply, false))
+                    messages.add(ChatMessage(reply.text, false, reply.source))
+                    contextHistory.add(Turn("user", question))
+                    contextHistory.add(Turn("assistant", reply.text))
+                    while (contextHistory.size > 12) contextHistory.removeAt(0)
                     responding = false
                 }
             }) { Text(if (responding) "…" else "Gửi") }
         }
-        Text("Tự nhớ thông tin đã nhận diện. Gõ “Bạn nhớ gì về tôi?” để xem hoặc “Quên thông tin đã ghi nhớ” để xóa. Chưa tích hợp LLM.",
+        Text("Offline mặc định. GPT chỉ được dùng nếu bạn chọn; có thể tính phí.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+    if (consentMode != null) {
+        AlertDialog(onDismissRequest = { consentMode = null }, title = { Text("Cho phép GPT trực tuyến?") },
+            text = { Text("GPT sẽ nhận riêng tin nhắn bạn gửi trong chế độ này. Không tự gửi bộ nhớ hoặc lịch sử cục bộ. API có thể tính phí. Tùy chọn có hiệu lực trong phiên mở ứng dụng này.") },
+            confirmButton = { Button(onClick = { mode = consentMode ?: AssistantMode.OFFLINE; consentMode = null }) { Text("Đồng ý") } },
+            dismissButton = { TextButton(onClick = { consentMode = null }) { Text("Hủy") } })
+    }
+    if (connectionDialog) {
+        var draft by remember { mutableStateOf(pairing) }
+        var checking by remember { mutableStateOf(false) }
+        var details by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { if (!checking) connectionDialog = false }, title = { Text("Kết nối cổng AI") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chạy cổng AI A03 riêng trong Termux. Nhập mã ghép nối hiện trên Termux; không nhập API key GPT vào APK.")
+                OutlinedTextField(value = draft, onValueChange = { if (it.length <= 100) draft = it }, enabled = !checking,
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("Mã ghép nối") })
+                if (details.isNotBlank()) Text(details)
+                TextButton(enabled = !checking, onClick = { connectionDialog = false; teaching = true }) { Text("Dạy thêm thủ công (tùy chọn)") }
+            } },
+            confirmButton = { Button(enabled = !checking, onClick = {
+                checking = true
+                scope.launch {
+                    val code = draft.trim()
+                    val result = withContext(Dispatchers.IO) {
+                        val saved = pairingStore.save(code)
+                        Triple(saved, GatewayClient(code).status(), GatewayClient.bridgeHealth())
+                    }
+                    if (result.first) pairing = code
+                    val g = result.second
+                    details = (if (!result.first) "Không lưu được mã; kiểm tra mã ghép nối.\n" else "") +
+                        "Cổng AI: ${if (g.reachable) "đã ghép nối" else "chưa kết nối"}\n" +
+                        "Mô hình GGUF: ${if (g.localReady) "sẵn sàng" else "chưa sẵn sàng"}\n" +
+                        "GPT: ${if (g.gptConfigured) "đã cấu hình (chưa gọi API)" else "chưa cấu hình"}\n" +
+                        "Termux Bridge /health: ${if (result.third) "HTTP 200" else "chưa phản hồi"} (chỉ đọc)"
+                    status = if (g.reachable) "AI: ${if (g.localReady) "Offline ✓" else "Offline chưa chạy"} • GPT ${if (g.gptConfigured) "đã cấu hình" else "chưa cấu hình"} • Bridge ${if (result.third) "✓" else "?"}" else "Cổng AI chưa kết nối • Bridge ${if (result.third) "✓" else "?"}"
+                    checking = false
+                }
+            }) { Text(if (checking) "Đang kiểm tra…" else "Lưu & kiểm tra") } },
+            dismissButton = { TextButton(enabled = !checking, onClick = { connectionDialog = false }) { Text("Đóng") } })
+    }
     if (teaching) {
         TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = {
             teaching = false

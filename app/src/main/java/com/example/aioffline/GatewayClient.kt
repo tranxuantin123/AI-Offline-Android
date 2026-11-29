@@ -1,0 +1,80 @@
+package com.example.aioffline
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URL
+import java.io.ByteArrayOutputStream
+
+internal data class GatewayStatus(val reachable: Boolean, val localReady: Boolean, val gptConfigured: Boolean)
+internal class GatewayClient(private val pairing: String) : ModelGateway {
+    companion object {
+        private const val BASE = "http://127.0.0.1:18787"
+        private const val BRIDGE_HEALTH = "http://127.0.0.1:8765/health"
+        private const val MAX_BODY = 65536
+        private fun connection(url: String): HttpURLConnection = (URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 2000
+            readTimeout = 120000
+            useCaches = false
+        }
+        fun bridgeHealth(): Boolean = runCatching {
+            val c = connection(BRIDGE_HEALTH)
+            try { c.readTimeout = 2500; c.requestMethod = "GET"; c.responseCode == 200 }
+            finally { c.disconnect() }
+        }.getOrDefault(false)
+        private fun readJson(c: HttpURLConnection): JSONObject {
+            val output = ByteArrayOutputStream()
+            c.inputStream.use { input ->
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    require(output.size() + n <= MAX_BODY)
+                    output.write(buffer, 0, n)
+                }
+            }
+            return JSONObject(output.toString(Charsets.UTF_8.name()))
+        }
+    }
+    private fun request(path: String, body: JSONObject? = null): JSONObject? {
+        if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return null
+        val c = connection(BASE + path)
+        try {
+            c.setRequestProperty("Authorization", "Bearer $pairing")
+            c.setRequestProperty("Accept", "application/json")
+            if (body == null) { c.requestMethod = "GET"; c.readTimeout = 3500 }
+            else {
+                val bytes = body.toString().toByteArray(Charsets.UTF_8)
+                require(bytes.size <= 32768)
+                c.requestMethod = "POST"; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { it.write(bytes) }
+            }
+            if (c.responseCode != 200) return null
+            return readJson(c)
+        } finally { c.disconnect() }
+    }
+    fun status(): GatewayStatus = runCatching {
+        val data = request("/status") ?: return GatewayStatus(false, false, false)
+        GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"))
+    }.getOrDefault(GatewayStatus(false, false, false))
+    override fun chat(source: String, turns: List<Turn>): ModelResult = runCatching {
+        if (source != "local" && source != "gpt") return ModelResult(error = "Chế độ không hợp lệ.")
+        val messages = JSONArray()
+        turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.text)) }
+        val data = request("/chat", JSONObject().put("source", source).put("messages", messages))
+            ?: return ModelResult(error = "Chưa kết nối được cổng AI. Kiểm tra ghép nối trong Termux.")
+        val reply = data.optString("text", "").take(8000)
+        if (data.optBoolean("ok") && reply.isNotBlank()) ModelResult(reply)
+        else ModelResult(error = when (data.optString("error")) {
+            "local_unavailable" -> "Mô hình GGUF ngoại tuyến chưa chạy."
+            "gpt_unconfigured" -> "GPT chưa được thiết lập trong cổng AI."
+            "gpt_limit" -> "Đã đạt giới hạn lượt GPT của phiên này."
+            "busy" -> "AI đang xử lý yêu cầu khác."
+            else -> "Mô hình không trả lời được lúc này."
+        })
+    }.getOrElse { ModelResult(error = "Không nhận được phản hồi từ cổng AI.") }
+}

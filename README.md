@@ -42,3 +42,30 @@ gradle --no-daemon :app:testMemoryTestUnitTest :app:assembleMemoryTest
 ```
 
 APK: `app/build/outputs/apk/memoryTest/app-memoryTest.apk` (debug ký thử nghiệm, không phải release).
+
+## A03: trợ lý kết hợp GGUF / GPT / trạng thái Bridge
+
+Bản `smartTest` mang nhãn **AI Ngoại Tuyến A03**, package `com.example.aioffline.a03test`, version 1.2. Cài song song, không di chuyển dữ liệu A01/A02. `INTERNET` chỉ được thêm trong manifest variant này để gọi các endpoint loopback; cleartext chỉ cho 127.0.0.1. Offline là mặc định (không tự dùng GPT). Bộ nhớ có quy tắc trả lời trước; câu hỏi khác gọi model nếu có và hiển thị thật nguồn trả lời. Khi chọn GPT hoặc Tự động + GPT, có xác nhận riêng và chỉ gửi tin nhắn hiện tại, không tự gửi hồ sơ/lịch sử offline. GPT limit mặc định 20 lần gọi/phiên gateway, không tự retry. API GPT tính phí riêng theo tài khoản; không dùng phiên ChatGPT hoặc token GitHub/Bridge.
+
+Gateway `gateway/a03_gateway.py` chạy độc lập trong phiên Termux mới; không sửa, đọc token hay điều khiển Bridge. App chỉ đọc HTTP status từ `http://127.0.0.1:8765/health` đã tài liệu hóa; HTTP 200 không chứng minh quyền thực thi hay tất cả thành phần Bridge sẵn sàng. Gateway bind 127.0.0.1:18787, llama-server con bind 127.0.0.1:18788, chỉ `/status` và `/chat` có xác thực ghép nối; không shell, file action, tool call hay endpoint tùy ý. API key OpenAI chỉ nhập ẩn tại gateway và giữ trong RAM, không đặt vào APK/URL/log/GitHub. Mã ghép nối ngắn hạn lưu bằng Android Keystore, không phải API key; không chia sẻ mã.
+
+### Bước thử thực tế
+1. Tải APK và `a03_gateway.py` về Download. Cài APK A03. Giữ A01/A02 và Bridge nguyên trạng.
+2. Mở một phiên Termux mới (không dừng phiên Bridge), kiểm tra chỉ đọc runtime và file GGUF trong Download:
+   ```sh
+   python /storage/emulated/0/Download/a03_gateway.py --probe
+   ```
+3. Khi đã có runtime/model, chạy gateway với đường dẫn thực tế lấy từ bước 2. Ví dụ (thay đường dẫn mẫu):
+   ```sh
+   python /storage/emulated/0/Download/a03_gateway.py --llama-server /duong/dan/llama-server --model /duong/dan/model.gguf
+   ```
+   Không có model/runtime: chưa thể inference offline; không tự cài, tải hoặc sửa package Termux. Có thể chỉ chạy gateway không `--model` để ghép nối và kiểm tra Bridge. Tham khảo hướng dẫn [llama.cpp trên Android](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md) và [server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+4. Nếu chủ dự án đã có API key và chấp nhận chi phí, thêm `--gpt` vào lệnh gateway, nhập key trực tiếp khi terminal hỏi (không thấy ký tự). Model mặc định gpt-6.1-terra, tùy chọn `--gpt-model`; giới hạn `--gpt-limit`. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), [an toàn API key](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety), [billing riêng](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
+5. Nhập mã ghép nối hiển thị trong Termux ở nút Kết nối A03, Lưu & kiểm tra. Chọn Offline trước và gửi câu hỏi mới để nghiệm thu model thật. Chọn GPT/Tự động + GPT chỉ khi đồng ý gửi tin nhắn hiện tại và chi phí. Ctrl+C chỉ phiên gateway riêng khi cần dừng A03; không ép dừng Termux.
+
+Build/test:
+```sh
+gradle --offline --no-daemon :app:testSmartTestUnitTest :app:assembleSmartTest
+(cd gateway && python3 -B -m unittest -v test_a03_gateway.py)
+```
+APK thử nghiệm: `app/build/outputs/apk/smartTest/app-smartTest.apk`. Chưa đóng gói weights/runtime GGUF, chưa có chứng cứ gọi GPT thật hoặc kết nối thiết bị Android thật. Không tuyên bố model inference đã PASS khi mới dùng fixture. Tạm dừng VPS.
