@@ -4,7 +4,7 @@ import unittest
 import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer
-from a03_gateway import Gateway, handler_for, parse_messages, OPENAI_URL, LLAMA_BASE, LOCAL_MAX_TOKENS
+from a03_gateway import Gateway, handler_for, parse_messages, OPENAI_URL, LLAMA_BASE, LOCAL_MAX_TOKENS, sse_content, visible_deltas
 
 class GatewayTests(unittest.TestCase):
     def make(self):
@@ -44,6 +44,49 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(ValueError): parse_messages(self.request(messages=[{'role':'user','content':'x'*2001}]))
     def test_status_does_not_call_cloud(self):
         g=self.make(); self.assertTrue(g.status()['gpt_configured']); self.assertEqual(self.calls,[])
+    def test_sse_filters_reasoning_and_split_tags(self):
+        frames = [b'data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}\n',
+                  b'data: {"choices":[{"delta":{"content":"<thi"}}]}\n',
+                  b'data: {"choices":[{"delta":{"content":"nk>hidden</th"}}]}\n',
+                  b'data: {"choices":[{"delta":{"content":"ink>Hello"}}]}\n',
+                  b'data: {"choices":[{"delta":{"content":" world"}}]}\n', b'data: [DONE]\n']
+        self.assertEqual(''.join(visible_deltas(sse_content(frames))), 'Hello world')
+        with self.assertRaises(ValueError): list(sse_content(frames[:-1]))
+    def test_stream_partial_http_before_completion(self):
+        g = self.make(); release = threading.Event()
+        def chunks(payload, key):
+            self.assertTrue(payload['stream']); self.assertEqual(key, 'local-unit')
+            yield 'Xin'
+            if not release.wait(3): raise ValueError('client failed to consume first delta')
+            yield ' chào'
+        g.stream_transport = chunks
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler_for(g))
+        t = threading.Thread(target=server.serve_forever, daemon=True); t.start()
+        base = f'http://127.0.0.1:{server.server_port}/chat-stream'
+        try:
+            headers = {'Authorization':'Bearer test-pairing-token','Content-Type':'application/json'}
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(urllib.request.Request(base, json.dumps(self.request()).encode(), {'Content-Type':'application/json'}), timeout=2)
+            self.assertEqual(err.exception.code, 401)
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(urllib.request.Request(base, json.dumps(self.request('gpt')).encode(), headers), timeout=2)
+            self.assertEqual(err.exception.code, 400)
+            with urllib.request.urlopen(urllib.request.Request(base, json.dumps(self.request()).encode(), headers), timeout=2) as r:
+                self.assertEqual(json.loads(r.readline()), {'delta':'Xin'})
+                release.set()
+                self.assertEqual(json.loads(r.readline()), {'delta':' chào'})
+                self.assertEqual(json.loads(r.readline()), {'ok':True,'text':'Xin chào'})
+            self.assertEqual(g.gpt_calls, 0)
+        finally:
+            release.set(); server.shutdown(); server.server_close(); t.join()
+    def test_partial_stream_failure_does_not_retry_and_unlocks(self):
+        g = self.make(); frames = []
+        def chunks(payload, key):
+            yield 'Một đoạn'; raise ValueError('interrupted')
+        g.stream_transport = chunks
+        self.assertEqual(g.chat_stream(self.request(), frames.append), {'ok':False,'error':'model_error'})
+        self.assertEqual(frames, [{'delta':'Một đoạn'}])
+        self.assertEqual(g.chat(self.request())['text'], 'Trả lời GGUF')
     def test_http_auth_fixed_paths(self):
         g=self.make(); server=ThreadingHTTPServer(('127.0.0.1',0),handler_for(g)); t=threading.Thread(target=server.serve_forever,daemon=True); t.start(); base=f'http://127.0.0.1:{server.server_port}'
         try:

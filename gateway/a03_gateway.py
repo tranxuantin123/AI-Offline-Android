@@ -24,6 +24,7 @@ LLAMA_BASE = 'http://127.0.0.1:18788'
 OPENAI_URL = 'https://api.openai.com/v1/responses'
 MAX_BODY, MAX_REPLY = 32768, 65536
 LOCAL_MAX_TOKENS = 256
+MAX_STREAM_BYTES = 512 * 1024
 INSTRUCTIONS = ('Bạn là trợ lý trò chuyện tiếng Việt hữu ích, tự nhiên và trung thực. '
                 'Không tự nhận đã hành động, truy cập thiết bị, tệp hay chạy lệnh. '
                 'Nếu chưa biết, hãy nói rõ. Không yêu cầu người dùng tiết lộ mật khẩu/mã khóa.')
@@ -47,6 +48,71 @@ def send_json(url, payload, key='', timeout=100):
         if len(raw) > MAX_REPLY:
             raise ValueError('upstream response too large')
         return json.loads(raw.decode('utf-8'))
+
+def local_payload(messages, streaming=False):
+    # Do not mutate or persist the control suffix in the conversation.
+    local_messages = messages[:-1] + [dict(messages[-1], content=messages[-1]['content'] + '\n/no_think')]
+    return {'messages': [{'role': 'system', 'content': INSTRUCTIONS + ' Trả lời trực tiếp, ngắn gọn, không trình bày suy nghĩ nội bộ.'}] + local_messages,
+            'temperature': 0.7, 'max_tokens': LOCAL_MAX_TOKENS, 'stream': streaming,
+            'chat_template_kwargs': {'enable_thinking': False}, 'cache_prompt': True}
+
+
+def sse_content(lines):
+    """Read only final-answer deltas; ignore structured reasoning fields."""
+    total = 0
+    for raw in lines:
+        total += len(raw)
+        if total > MAX_STREAM_BYTES or len(raw) > MAX_REPLY:
+            raise ValueError('upstream stream too large')
+        line = raw.strip()
+        if not line.startswith(b'data:'):
+            continue
+        data = line[5:].strip()
+        if data == b'[DONE]':
+            return
+        chunk = json.loads(data.decode('utf-8'))
+        if 'error' in chunk:
+            raise ValueError('upstream error')
+        choices = chunk.get('choices', [])
+        if choices:
+            text = choices[0].get('delta', {}).get('content')
+            if isinstance(text, str) and text:
+                yield text
+    raise ValueError('upstream stream incomplete')
+
+
+def stream_local(payload, key):
+    request = urllib.request.Request(LLAMA_BASE + '/v1/chat/completions',
+        json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'Accept': 'text/event-stream',
+                 'Authorization': 'Bearer ' + key}, method='POST')
+    with OPENER.open(request, timeout=100) as response:
+        yield from sse_content(iter(lambda: response.readline(MAX_REPLY + 1), b''))
+
+
+def visible_deltas(deltas):
+    """Also suppress raw <think> blocks, even when tags cross chunk boundaries."""
+    pending, thinking = '', False
+    for delta in deltas:
+        pending += delta
+        while pending:
+            tag = '</think>' if thinking else '<think>'
+            pos = pending.find(tag)
+            if pos >= 0:
+                if not thinking and pos:
+                    yield pending[:pos]
+                pending = pending[pos + len(tag):]
+                thinking = not thinking
+                continue
+            keep = next((n for n in range(min(len(pending), len(tag)-1), 0, -1)
+                         if tag.startswith(pending[-n:])), 0)
+            visible = pending[:-keep] if keep else pending
+            if not thinking and visible:
+                yield visible
+            pending = pending[-keep:] if keep else ''
+            break
+    # Never display a partial reasoning marker or any unfinished reasoning.
+
 
 def health(key):
     try:
@@ -87,9 +153,10 @@ def text_from_gpt(data):
     return '\n'.join(parts).strip()
 
 class Gateway:
-    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json):
+    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local):
         self.token, self.local_key, self.local_ready = token, local_key, local_ready
         self.gpt_key, self.gpt_model, self.limit, self.transport = gpt_key, gpt_model, limit, transport
+        self.stream_transport = stream_transport
         self.gpt_calls = 0
         self.lock = threading.Lock()
 
@@ -104,13 +171,7 @@ class Gateway:
             if source == 'local':
                 if not self.local_key or not self.local_ready():
                     return {'ok': False, 'error': 'local_unavailable'}
-                # Qwen3 defaults to reasoning. Keep normal chat concise and
-                # request non-thinking mode both via template and soft switch.
-                # Copy the current turn; do not persist the control suffix.
-                local_messages = messages[:-1] + [dict(messages[-1], content=messages[-1]['content'] + '\n/no_think')]
-                payload = {'messages': [{'role': 'system', 'content': INSTRUCTIONS + ' Trả lời trực tiếp, ngắn gọn, không trình bày suy nghĩ nội bộ.'}] + local_messages,
-                           'temperature': 0.7, 'max_tokens': LOCAL_MAX_TOKENS, 'stream': False,
-                           'chat_template_kwargs': {'enable_thinking': False}}
+                payload = local_payload(messages)
                 started = time.monotonic()
                 print('A03_LOCAL_CHAT_START', flush=True)
                 try:
@@ -136,6 +197,40 @@ class Gateway:
             # Never print input, API key, upstream bodies, or stack traces with secrets.
             return {'ok': False, 'error': 'model_error'}
         finally:
+            self.lock.release()
+
+    def chat_stream(self, body, emit):
+        source, messages = parse_messages(body)
+        if source != 'local':
+            return {'ok': False, 'error': 'invalid_request'}
+        if not self.lock.acquire(blocking=False):
+            return {'ok': False, 'error': 'busy'}
+        started = None
+        try:
+            if not self.local_key or not self.local_ready():
+                return {'ok': False, 'error': 'local_unavailable'}
+            started = time.monotonic()
+            print('A03_LOCAL_CHAT_START', flush=True)
+            total = ''
+            with contextlib.closing(self.stream_transport(local_payload(messages, streaming=True), self.local_key)) as chunks:
+                for delta in visible_deltas(chunks):
+                    delta = delta[:8000 - len(total)]
+                    if not delta:
+                        break
+                    if not total.strip() and delta.strip():
+                        print('A03_FIRST_TEXT_SECONDS=%.1f' % (time.monotonic() - started), flush=True)
+                    total += delta
+                    emit({'delta': delta})
+                    if len(total) >= 8000:
+                        break
+            if not total.strip():
+                return {'ok': False, 'error': 'empty_response'}
+            return {'ok': True, 'text': total.strip()}
+        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, urllib.error.URLError):
+            return {'ok': False, 'error': 'model_error'}
+        finally:
+            if started is not None:
+                print('A03_LOCAL_CHAT_END_SECONDS=%.1f' % (time.monotonic() - started), flush=True)
             self.lock.release()
 
 def handler_for(gateway):
@@ -167,7 +262,7 @@ def handler_for(gateway):
         def do_POST(self):
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
-            if self.path != '/chat':
+            if self.path not in ('/chat', '/chat-stream'):
                 return self.reply(404, {'ok': False, 'error': 'not_found'})
             try:
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
@@ -178,8 +273,25 @@ def handler_for(gateway):
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ValueError('truncated')
-                result = gateway.chat(json.loads(raw.decode('utf-8')))
-                self.reply(200, result)
+                body = json.loads(raw.decode('utf-8'))
+                if self.path == '/chat-stream':
+                    source, _ = parse_messages(body)
+                    if source != 'local':
+                        raise ValueError('local stream only')
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    def emit(frame):
+                        self.wfile.write(json.dumps(frame, ensure_ascii=False).encode('utf-8') + b'\n')
+                        self.wfile.flush()
+                    try:
+                        emit(gateway.chat_stream(body, emit))
+                    except OSError:
+                        pass  # Closed client; never dump prompt or credentials.
+                else:
+                    self.reply(200, gateway.chat(body))
             except (ValueError, UnicodeError, TimeoutError):
                 self.reply(400, {'ok': False, 'error': 'invalid_request'})
     return Handler

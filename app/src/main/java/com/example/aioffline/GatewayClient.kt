@@ -61,6 +61,56 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
         val data = request("/status") ?: return GatewayStatus(false, false, false)
         GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"))
     }.getOrDefault(GatewayStatus(false, false, false))
+    override fun chatStreaming(turns: List<Turn>, onPartial: (String) -> Unit): ModelResult {
+        if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return ModelResult(error = "Chưa ghép nối cổng AI.")
+        val messages = JSONArray()
+        turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.text)) }
+        val body = JSONObject().put("source", "local").put("messages", messages).toString().toByteArray(Charsets.UTF_8)
+        val c = connection(BASE + "/chat-stream")
+        val partial = StringBuilder()
+        fun interrupted(error: String): ModelResult = if (partial.isNotBlank())
+            ModelResult(partial.toString().trim() + "\n\n[Phản hồi bị gián đoạn]") else ModelResult(error = error)
+        try {
+            require(body.size <= 32768)
+            c.setRequestProperty("Authorization", "Bearer $pairing")
+            c.setRequestProperty("Accept", "application/x-ndjson")
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setFixedLengthStreamingMode(body.size)
+            c.outputStream.use { it.write(body) }
+            val code = c.responseCode
+            // Old gateway: safe fallback only when the stream endpoint does not exist.
+            if (code == 404) { c.disconnect(); return chat("local", turns) }
+            if (code != 200) return ModelResult(error = "Chưa kết nối được cổng AI. Kiểm tra ghép nối trong Termux.")
+            c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                var total = 0
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    total += line.length
+                    require(total <= 131072 && line.length <= MAX_BODY)
+                    val frame = JSONObject(line)
+                    if (frame.has("delta")) {
+                        val delta = frame.optString("delta", "")
+                        require(partial.length + delta.length <= 8000)
+                        partial.append(delta)
+                        onPartial(partial.toString())
+                    } else {
+                        if (frame.optBoolean("ok")) {
+                            val text = frame.optString("text", "").take(8000)
+                            if (text.isNotBlank()) return ModelResult(text)
+                        }
+                        return interrupted(when (frame.optString("error")) {
+                            "local_unavailable" -> "Mô hình GGUF ngoại tuyến chưa chạy."
+                            "busy" -> "AI đang xử lý yêu cầu khác."
+                            else -> "Mô hình không trả lời được lúc này."
+                        })
+                    }
+                }
+            }
+            return interrupted("Không nhận được phản hồi hoàn chỉnh từ cổng AI.")
+        } catch (_: Exception) { return interrupted("Không nhận được phản hồi từ cổng AI.") }
+        finally { c.disconnect() }
+    }
     override fun chat(source: String, turns: List<Turn>): ModelResult = runCatching {
         if (source != "local" && source != "gpt") return ModelResult(error = "Chế độ không hợp lệ.")
         val messages = JSONArray()

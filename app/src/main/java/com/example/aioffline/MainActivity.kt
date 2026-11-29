@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,13 +62,15 @@ private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
     var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
     var status by remember { mutableStateOf("Chưa kiểm tra kết nối") }
     val contextHistory = remember { mutableStateListOf<Turn>() }
+    val liveText = remember { MutableStateFlow("") }
+    val preview by liveText.collectAsState()
     LaunchedEffect(Unit) { pairing = withContext(Dispatchers.IO) { pairingStore.load() } }
 
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(messages.size, responding, preview.length / 80) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex + if (responding) 1 else 0)
     }
 
     Column(
@@ -77,7 +80,7 @@ private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AI Ngoại Tuyến", style = MaterialTheme.typography.headlineSmall)
-                Text("Trợ lý A03 • Tự ghi nhớ", style = MaterialTheme.typography.labelMedium,
+                Text("Trợ lý A03 • Phản hồi trực tiếp", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
             OutlinedButton(enabled = !responding, onClick = { connectionDialog = true }) { Text("Kết nối") }
@@ -112,6 +115,18 @@ private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
                     }
                 }
             }
+            if (responding) item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    Surface(modifier = Modifier.fillMaxWidth(0.88f), shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (preview.isBlank()) "Đang xử lý…" else "AI ngoại tuyến • Đang trả lời", style = MaterialTheme.typography.labelSmall)
+                            if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodyLarge)
+                            else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -126,13 +141,14 @@ private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
                 lastQuestion = question
                 messages.add(ChatMessage(question, true))
                 input = ""
+                liveText.value = ""
                 responding = true
                 scope.launch {
                     val history = contextHistory.toList()
                     val selectedMode = mode
                     val client = GatewayClient(pairing)
                     val reply = withContext(Dispatchers.IO) {
-                        runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) }
+                        runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) { liveText.value = it } }
                             .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
                     }
                     messages.add(ChatMessage(reply.text, false, reply.source))
@@ -140,6 +156,7 @@ private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
                     contextHistory.add(Turn("assistant", reply.text))
                     while (contextHistory.size > 12) contextHistory.removeAt(0)
                     responding = false
+                    liveText.value = ""
                 }
             }) { Text(if (responding) "…" else "Gửi") }
         }

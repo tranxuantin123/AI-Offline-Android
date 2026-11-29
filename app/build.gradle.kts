@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.aioffline"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // Isolated install for A01 acceptance testing; the normal debug/release IDs stay unchanged.
@@ -30,6 +30,12 @@ android {
         create("smartTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a03test"
+            matchingFallbacks += listOf("debug")
+        }
+        // Side-by-side A03 Live build; existing A03 memory remains untouched.
+        create("liveTest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a03live"
             matchingFallbacks += listOf("debug")
         }
     }

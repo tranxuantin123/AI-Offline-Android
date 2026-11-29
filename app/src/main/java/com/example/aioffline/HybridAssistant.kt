@@ -5,17 +5,18 @@ internal data class Turn(val role: String, val text: String)
 internal data class ModelResult(val text: String? = null, val error: String = "Mô hình chưa sẵn sàng.")
 internal interface ModelGateway {
     fun chat(source: String, turns: List<Turn>): ModelResult
+    fun chatStreaming(turns: List<Turn>, onPartial: (String) -> Unit): ModelResult = chat("local", turns)
 }
 internal data class AssistantReply(val text: String, val source: String)
 
 /** Local memory always precedes model inference. Cloud is never used in the default mode. */
 internal class HybridAssistant(private val engine: OfflineEngine, private val gateway: ModelGateway) {
-    fun reply(question: String, localHistory: List<Turn>, mode: AssistantMode): AssistantReply {
+    fun reply(question: String, localHistory: List<Turn>, mode: AssistantMode, onPartial: (String) -> Unit = {}): AssistantReply {
         engine.handleMemory(question)?.let { return AssistantReply(it, "Bộ nhớ") }
         val current = Turn("user", question.take(2000))
         val localTurns = localHistory.filter { it.role == "user" || it.role == "assistant" }
             .takeLast(6).map { it.copy(text = it.text.take(1200)) } + current
-        val local = if (mode != AssistantMode.GPT) gateway.chat("local", localTurns) else null
+        val local = if (mode != AssistantMode.GPT) gateway.chatStreaming(localTurns, onPartial) else null
         local?.text?.takeIf { it.isNotBlank() }?.let { return AssistantReply(it, "AI ngoại tuyến") }
         val gpt = if (mode != AssistantMode.OFFLINE) gateway.chat("gpt", listOf(current)) else null
         gpt?.text?.takeIf { it.isNotBlank() }?.let { return AssistantReply(it, "GPT trực tuyến") }
