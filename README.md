@@ -20,3 +20,13 @@ gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ## Tiến độ
 
 Xem [nhật ký triển khai](docs/PROGRESS.md). Không chạm vào Termux Bridge, Agent, Vault hoặc quyền điện thoại.
+
+## A01: bản kiểm thử cài song song
+
+Nếu thiết bị đã có ứng dụng dùng gói `com.example.aioffline`, không gỡ ứng dụng cũ để thử A01. Build type `pilot` dùng package `com.example.aioffline.a01test` và nhãn **AI Ngoại Tuyến A01 Test**, có vùng dữ liệu riêng. Bản `debug` và `release` giữ nguyên package gốc. Bản pilot không di chuyển hoặc đọc dữ liệu của ứng dụng cũ và không thêm quyền Android.
+
+```sh
+gradle --no-daemon :app:testPilotUnitTest :app:assemblePilot
+```
+
+APK: `app/build/outputs/apk/pilot/app-pilot.apk`. Không coi đây là bản cập nhật của ứng dụng cũ.

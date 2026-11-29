@@ -30,3 +30,9 @@
 - APK signature v2, zipalign, ZIP integrity PASS; package com.example.aioffline, version 1.0, min SDK 26, target SDK 34. AndroidX merged manifest có permission nội bộ DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION; không có INTERNET, camera, mic hay quyền truy cập dữ liệu.
 - Chưa chạy trên thiết bị thật, chưa kiểm thử giao diện instrumented; đây là bản debug. Chưa chạy GitHub Actions vì connector tạo nhánh còn HTTP 403. Không merge main, không đổi bridge.
 - Gradle báo deprecated features không tương thích Gradle 9.0; giữ Gradle 8.7 đã kiểm chứng trong CI.
+
+### A01 — Ứng dụng hiện có xung đột gói; tạo bản pilot cài song song (29/11/2026)
+- Chủ dự án tải APK gốc nhưng Android báo gói xung đột với gói hiện có. Chưa xác định chữ ký/package của ứng dụng hiện có; không gỡ, không xóa dữ liệu hoặc ghi đè ứng dụng cũ.
+- Nhánh riêng `test/a01-side-by-side-20261129` từ baseline a08d6e256405c8600f8e1c1a54a45bcbf19b6d85: thêm build type `pilot` kế thừa debug, applicationIdSuffix `.a01test`, nhãn `AI Ngoại Tuyến A01 Test`. Debug/release giữ nguyên. Không đổi nguồn engine/UI, không thêm quyền, không di chuyển dữ liệu cũ.
+- `gradle --offline --no-daemon --max-workers=4 :app:testPilotUnitTest :app:assemblePilot`: BUILD SUCCESSFUL in 25s, 41/41 tasks executed; 5/5 JVM tests passed.
+- APK `AI-Offline-Android-A01-Test.apk`, 7,888,353 bytes, SHA256 b1c8e0e3379b939e57e7d900047482912a26447ad6652ef5a4d5b83646b4af01. Signature v2, zipalign, ZIP integrity PASS; package `com.example.aioffline.a01test`, SDK 26/34, chỉ có permission nội bộ AndroidX của package mới. APK gốc giữ nguyên SHA256. Chờ xác nhận cài và thử trên điện thoại thật; chưa xác nhận cài thành công.

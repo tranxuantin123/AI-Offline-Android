@@ -15,6 +15,15 @@ android {
         versionName = "1.0"
     }
 
+    // Isolated install for A01 acceptance testing; the normal debug/release IDs stay unchanged.
+    buildTypes {
+        create("pilot") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a01test"
+            matchingFallbacks += listOf("debug")
+        }
+    }
+
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.4" }
     compileOptions {
