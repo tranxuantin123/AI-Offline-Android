@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,7 @@ GATEWAY_HOST, GATEWAY_PORT = '127.0.0.1', 18787
 LLAMA_BASE = 'http://127.0.0.1:18788'
 OPENAI_URL = 'https://api.openai.com/v1/responses'
 MAX_BODY, MAX_REPLY = 32768, 65536
+LOCAL_MAX_TOKENS = 256
 INSTRUCTIONS = ('Bạn là trợ lý trò chuyện tiếng Việt hữu ích, tự nhiên và trung thực. '
                 'Không tự nhận đã hành động, truy cập thiết bị, tệp hay chạy lệnh. '
                 'Nếu chưa biết, hãy nói rõ. Không yêu cầu người dùng tiết lộ mật khẩu/mã khóa.')
@@ -102,10 +104,20 @@ class Gateway:
             if source == 'local':
                 if not self.local_key or not self.local_ready():
                     return {'ok': False, 'error': 'local_unavailable'}
-                payload = {'messages': [{'role': 'system', 'content': INSTRUCTIONS}] + messages,
-                           'temperature': 0.7, 'max_tokens': 512, 'stream': False}
-                data = self.transport(LLAMA_BASE + '/v1/chat/completions', payload, self.local_key)
-                text = data['choices'][0]['message']['content']
+                # Qwen3 defaults to reasoning. Keep normal chat concise and
+                # request non-thinking mode both via template and soft switch.
+                # Copy the current turn; do not persist the control suffix.
+                local_messages = messages[:-1] + [dict(messages[-1], content=messages[-1]['content'] + '\n/no_think')]
+                payload = {'messages': [{'role': 'system', 'content': INSTRUCTIONS + ' Trả lời trực tiếp, ngắn gọn, không trình bày suy nghĩ nội bộ.'}] + local_messages,
+                           'temperature': 0.7, 'max_tokens': LOCAL_MAX_TOKENS, 'stream': False,
+                           'chat_template_kwargs': {'enable_thinking': False}}
+                started = time.monotonic()
+                print('A03_LOCAL_CHAT_START', flush=True)
+                try:
+                    data = self.transport(LLAMA_BASE + '/v1/chat/completions', payload, self.local_key)
+                    text = data['choices'][0]['message']['content']
+                finally:
+                    print('A03_LOCAL_CHAT_END_SECONDS=%.1f' % (time.monotonic() - started), flush=True)
             else:
                 if not self.gpt_key:
                     return {'ok': False, 'error': 'gpt_unconfigured'}

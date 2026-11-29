@@ -4,7 +4,7 @@ import unittest
 import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer
-from a03_gateway import Gateway, handler_for, parse_messages, OPENAI_URL, LLAMA_BASE
+from a03_gateway import Gateway, handler_for, parse_messages, OPENAI_URL, LLAMA_BASE, LOCAL_MAX_TOKENS
 
 class GatewayTests(unittest.TestCase):
     def make(self):
@@ -20,9 +20,20 @@ class GatewayTests(unittest.TestCase):
     def test_local_context(self):
         g = self.make(); r = g.chat(self.request(messages=[{'role':'user','content':'Tên An'},{'role':'assistant','content':'Chào An'},{'role':'user','content':'Hỏi tiếp'}]))
         self.assertEqual(r['text'],'Trả lời GGUF'); self.assertEqual(self.calls[0][0], LLAMA_BASE+'/v1/chat/completions'); self.assertEqual(len(self.calls[0][1]['messages']),4)
+    def test_local_fast_mode_only_current_turn_and_bounded_response(self):
+        g = self.make()
+        body = self.request(messages=[{'role':'user','content':'Tên An'}, {'role':'assistant','content':'Chào An'}, {'role':'user','content':'Hỏi tiếp'}])
+        self.assertTrue(g.chat(body)['ok'])
+        payload = self.calls[0][1]
+        self.assertEqual(payload['max_tokens'], LOCAL_MAX_TOKENS)
+        self.assertLess(LOCAL_MAX_TOKENS, 512)
+        self.assertEqual(payload['chat_template_kwargs'], {'enable_thinking': False})
+        self.assertEqual(payload['messages'][-1]['content'], 'Hỏi tiếp\n/no_think')
+        self.assertEqual(payload['messages'][1]['content'], 'Tên An')
+        self.assertEqual(body['messages'][-1]['content'], 'Hỏi tiếp')
     def test_gpt_current_message_no_store_no_tools_limit(self):
         g = self.make(); self.assertEqual(g.chat(self.request('gpt'))['text'],'Trả lời GPT'); url, body, key = self.calls[0]
-        self.assertEqual(url, OPENAI_URL); self.assertEqual(body['input'],'Xin chào'); self.assertFalse(body['store']); self.assertEqual(body['tools'],[])
+        self.assertEqual(url, OPENAI_URL); self.assertEqual(body['input'],'Xin chào'); self.assertFalse(body['store']); self.assertEqual(body['tools'],[]); self.assertNotIn('chat_template_kwargs', body)
         self.assertEqual(g.chat(self.request('gpt'))['error'],'gpt_limit'); self.assertEqual(len(self.calls),1)
     def test_unconfigured_models_no_network(self):
         g = Gateway('test'); self.assertEqual(g.chat(self.request())['error'],'local_unavailable'); self.assertEqual(g.chat(self.request('gpt'))['error'],'gpt_unconfigured'); self.assertFalse(g.status()['gpt_configured'])
