@@ -69,3 +69,7 @@ gradle --offline --no-daemon :app:testSmartTestUnitTest :app:assembleSmartTest
 (cd gateway && python3 -B -m unittest -v test_a03_gateway.py)
 ```
 APK thử nghiệm: `app/build/outputs/apk/smartTest/app-smartTest.apk`. Chưa đóng gói weights/runtime GGUF, chưa có chứng cứ gọi GPT thật hoặc kết nối thiết bị Android thật. Không tuyên bố model inference đã PASS khi mới dùng fixture. Tạm dừng VPS.
+
+## A04: Claude Code trên điện thoại (Termux + Ubuntu)
+
+Cài Claude Code chính thức trong Ubuntu (proot-distro) bên trong Termux để Claude chạy lệnh, cài công cụ lập trình và dùng adb trên chính điện thoại. Không phải bản sao Termux, không sửa app Android hay Termux Bridge. Hướng dẫn, phạm vi và tiêu chí nghiệm thu: [docs/A04-CLAUDE-CODE-TERMUX.md](docs/A04-CLAUDE-CODE-TERMUX.md). Chưa nghiệm thu trên thiết bị thật.
