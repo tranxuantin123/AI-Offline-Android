@@ -579,6 +579,60 @@ def handler_for(gateway):
                 self.reply(400, {'ok': False, 'error': 'invalid_request'})
     return Handler
 
+def port_busy(port):
+    """True when something listens on the port. Sockets left in TIME_WAIT by a stopped server do not count."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(('127.0.0.1', port))
+            return False
+        except OSError:
+            return True
+
+
+def leftover_models(port):
+    """PIDs of this user's llama-server processes that an earlier gateway started on the port (key file in an a03-llama- folder)."""
+    pids = []
+    with contextlib.suppress(OSError):
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit() or int(entry) == os.getpid():
+                continue
+            try:
+                if os.stat('/proc/' + entry).st_uid != os.getuid():
+                    continue
+                with open('/proc/' + entry + '/cmdline', 'rb') as f:
+                    argv = [a.decode('utf-8', 'replace') for a in f.read().split(b'\0') if a]
+            except OSError:
+                continue
+            ours = any(os.path.basename(a).startswith('llama-server') for a in argv[:2])
+            on_port = '--port' in argv and argv.index('--port') + 1 < len(argv) and argv[argv.index('--port') + 1] == str(port)
+            if ours and on_port and any('a03-llama-' in a for a in argv):
+                pids.append(int(entry))
+    return pids
+
+
+def free_model_port(port, wait=10.0):
+    """Make the model port usable: stop a model server left over from an earlier gateway, then wait for the port."""
+    if not port_busy(port):
+        return True
+    pids = leftover_models(port)
+    if pids:
+        print('A05_CLEANUP: dừng model cũ còn sót (pid ' + ', '.join(map(str, pids)) + ')', flush=True)
+    for pid in pids:
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if not port_busy(port):
+            return True
+        time.sleep(0.5)
+    for pid in leftover_models(port):
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
+    time.sleep(1)
+    return not port_busy(port)
+
+
 @contextlib.contextmanager
 def local_model(args):
     if not args.model:
@@ -590,12 +644,9 @@ def local_model(args):
     executable = shutil.which(args.llama_server)
     if not executable:
         raise ValueError('Chưa có llama-server. Cần runtime llama.cpp tương thích Termux, không tự cài thêm gói.')
-    # Do not start or contact a model on an already occupied port.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        try:
-            probe.bind(('127.0.0.1', 18788))
-        except OSError:
-            raise ValueError('Cổng 18788 đang được dùng; không can thiệp dịch vụ hiện có.') from None
+    # Do not start or contact a model on a port another program holds; only our own leftover model server is stopped.
+    if not free_model_port(18788):
+        raise ValueError('Cổng 18788 đang bị chương trình khác dùng. Đóng chương trình đó (hoặc: pkill -f llama-server) rồi chạy lại ai-on.')
     key = secrets.token_urlsafe(32)
     with tempfile.TemporaryDirectory(prefix='a03-llama-') as folder:
         keyfile = Path(folder) / 'key.txt'
@@ -653,6 +704,12 @@ def main():
     p.add_argument('--allow-run', action='store_true', help='Cho app chạy lệnh Termux (mỗi lệnh do bạn xác nhận trong app)')
     p.add_argument('--pair-window', type=int, default=120, help='Số giây đầu cho phép app tự ghép nối (0 = tắt)')
     args = p.parse_args()
+    # Closing the Termux session (SIGHUP) or a kill (SIGTERM) must stop the model server too, like Ctrl+C does.
+    def stop_signal(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop_signal)
     if args.probe:
         candidates = [shutil.which(args.llama_server), str(Path.home() / 'llama.cpp/build/bin/llama-server'),
                       str(Path.home() / 'PDA_A03/llama.cpp/build/bin/llama-server')]

@@ -7,9 +7,20 @@
 set -euo pipefail
 GW="$HOME/a03_gateway.py"
 URL="https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/gateway/a03_gateway.py"
+SELF_URL="https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/scripts/a05/ai-on"
 if [ "${1:-}" = "--update" ] || [ ! -f "$GW" ]; then
     curl -fsSL -o "$GW.tmp" "$URL" && mv "$GW.tmp" "$GW"
-    [ "${1:-}" = "--update" ] && shift
+    if [ "${1:-}" = "--update" ]; then
+        shift
+        # Update this launcher too, then continue with the new one (without --update).
+        SELF="$(readlink -f "$0")"
+        if curl -fsSL -o "$SELF.tmp" "$SELF_URL" && ! cmp -s "$SELF.tmp" "$SELF"; then
+            chmod 700 "$SELF.tmp" && mv "$SELF.tmp" "$SELF"
+            echo "Đã cập nhật lệnh ai-on."
+            exec "$SELF" "$@"
+        fi
+        rm -f "$SELF.tmp"
+    fi
 fi
 # Already running? Then there is nothing to do.
 if pgrep -f "a03_gateway.py" >/dev/null 2>&1; then

@@ -151,3 +151,9 @@
 - Kiểm thử: app 67/67 PASS (2 bỏ qua có chủ đích; mới FileContextTest 6 ca), chạy cùng cổng thật (đọc/ghi/sao lưu/409/ngoài thư mục/thư mục không có → "Không tìm thấy" không bật thẻ cập nhật); cổng 29/29 PASS (đọc 350 KB OK, 1,1 MB báo quá lớn).
 - APK v1.3-a05.9, 8.325.711 byte, SHA-256 df6727f141b98ece…, apksigner OK. Chưa LIVE.
 - Quyết định Tín 22:2x: Google Drive làm theo **Cách 1 (rclone qua Termux)** — đang làm tiếp.
+
+### Cổng: khởi động lại không bị kẹt cổng 18788 (16/12/2026, Claude) — TESTED
+- LIVE 22:35 (ảnh Tín): app a05.9 đã cài; Ctrl+C cổng cũ (bản A05.6, còn lỗi BrokenPipe) rồi `ai-on --update --allow-run` → "Cổng 18788 đang được dùng". Nguyên nhân: kiểm tra cổng cũ coi socket TIME_WAIT (còn ~60 giây sau khi model dừng) là "đang dùng"; ngoài ra đóng phiên Termux/kill không dừng model → model sót chạy ngầm.
+- Sửa cổng: kiểm tra cổng bằng SO_REUSEADDR (bỏ qua TIME_WAIT); nếu có llama-server **do cổng A03 tạo** còn sót (cùng người dùng, --port 18788, khóa trong thư mục a03-llama-) thì dừng nó (in `A05_CLEANUP`), chờ tối đa 10 giây; chương trình khác giữ cổng → không đụng, báo cách xử lý. SIGTERM/SIGHUP (đóng phiên Termux) giờ dừng cổng như Ctrl+C và tắt model.
+- `ai-on --update` giờ cập nhật cả lệnh ai-on rồi chạy tiếp bằng bản mới (đã mô phỏng: thay tệp + chạy lại đúng tham số).
+- Kiểm thử: cổng 31/31 PASS (mới: TIME_WAIT không chặn, chỉ dừng model của mình, để yên chương trình lạ); đầu-cuối với llama-server giả: dọn model sót → READY; dừng bằng TERM/HUP/INT → không sót model, khởi động lại ngay sau 3 giây OK cả 3 lần. App không đổi (vẫn a05.9).

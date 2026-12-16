@@ -279,4 +279,50 @@ class LocalFilesTest(unittest.TestCase):
         gw = a03_gateway.Gateway('F' * 43, allow_run=True); gw.files = self.fs
         self.assertTrue(gw.fs('/fs/list', {'path': '~'})['ok'])
 
+class ModelPortTest(unittest.TestCase):
+    def free_port(self):
+        import socket
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+
+    def test_time_wait_does_not_block_restart(self):
+        import socket
+        port = self.free_port()
+        srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', port)); srv.listen(1)
+        cli = socket.create_connection(('127.0.0.1', port))
+        conn, _ = srv.accept(); conn.close()   # server side closes first -> TIME_WAIT on the model port
+        cli.recv(1); cli.close()
+        self.assertTrue(a03_gateway.port_busy(port))
+        srv.close()
+        self.assertFalse(a03_gateway.port_busy(port))
+        with socket.socket() as plain:          # what the old check did: fails while TIME_WAIT lasts
+            with self.assertRaises(OSError):
+                plain.bind(('127.0.0.1', port))
+
+    def test_stops_only_our_leftover_model(self):
+        import os, subprocess, sys, tempfile, textwrap
+        port = self.free_port()
+        folder = tempfile.mkdtemp()
+        fake = os.path.join(folder, 'llama-server')
+        with open(fake, 'w') as f:
+            f.write(textwrap.dedent('''
+                import socket, sys, time
+                s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind(('127.0.0.1', int(sys.argv[sys.argv.index('--port') + 1]))); s.listen(1)
+                print('ready', flush=True); time.sleep(60)
+            '''))
+        other = subprocess.Popen([sys.executable, fake, '--port', str(port)], stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (other.kill(), other.wait(), other.stdout.close()))
+        other.stdout.readline()
+        self.assertEqual(a03_gateway.leftover_models(port), [])        # not started by a gateway: left alone
+        self.assertFalse(a03_gateway.free_model_port(port, wait=1))
+        other.kill(); other.wait()
+        ours = subprocess.Popen([sys.executable, fake, '--port', str(port), '--api-key-file', '/tmp/a03-llama-x/key.txt'], stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (ours.poll() is None and ours.kill(), ours.wait(), ours.stdout.close()))
+        ours.stdout.readline()
+        self.assertEqual(a03_gateway.leftover_models(port), [ours.pid])
+        self.assertTrue(a03_gateway.free_model_port(port, wait=5))
+        self.assertIsNotNone(ours.wait(timeout=5))
+
 if __name__ == '__main__': unittest.main()

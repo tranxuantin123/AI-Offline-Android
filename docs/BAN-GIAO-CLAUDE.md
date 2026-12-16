@@ -36,6 +36,7 @@
 ## A05.9 (mới): tệp lớn + báo cổng cũ
 - GitHub/Trên máy mở tệp tới 1 MB, chia trang, tìm trong tệp; "Hỏi AI" chọn đoạn khớp câu hỏi (`FileContext.kt`). Cổng trả `no_such_path`; 404 khác = cổng cũ → app hiện lệnh `ai-on --update --allow-run`. TESTED, chưa LIVE.
 - Tín chọn Google Drive = Cách 1 (rclone qua Termux). Việc tiếp theo của Claude.
+- Cổng: hết kẹt "Cổng 18788 đang được dùng" (bỏ qua TIME_WAIT, tự dừng model sót của A03, đóng Termux cũng tắt model); `ai-on --update` tự cập nhật chính nó. TESTED.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
