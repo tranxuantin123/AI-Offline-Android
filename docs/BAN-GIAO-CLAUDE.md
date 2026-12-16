@@ -16,7 +16,7 @@
 
 ## A05.2 (mới): tự kết nối
 - Cài lệnh 1 lần: `curl -fsSL -o $PREFIX/bin/ai-on https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/scripts/a05/ai-on && chmod +x $PREFIX/bin/ai-on && ai-on --update`
-- Sau đó chỉ cần `ai-on` (hoặc `ai-on --gpt`), mở app → tự ghép nối. Chi tiết PROGRESS A05.2. LIVE: đã cài, 4 đèn xanh (21:17); chưa xác nhận tự ghép nối và GPT trả lời.
+- Sau đó chỉ cần `ai-on` (hoặc `ai-on --gpt`), mở app → tự ghép nối. Chi tiết PROGRESS A05.2. LIVE-VERIFIED: tự ghép nối PASS (21:22). Chưa xác nhận GPT trả lời.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
