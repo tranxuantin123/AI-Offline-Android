@@ -127,7 +127,7 @@ internal fun SettingsScreen(
             }
 
             Section("Giới thiệu") {
-                SettingRow("AI Ngoại Tuyến", appInfo, onClick = null) {}
+                SettingRow("A XT AI", appInfo, onClick = null) {}
             }
             Spacer(Modifier.height(24.dp))
         }

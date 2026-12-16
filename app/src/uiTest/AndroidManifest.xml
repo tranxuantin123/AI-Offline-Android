@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:networkSecurityConfig="@xml/smart_network_security" />
+    <application
+        android:networkSecurityConfig="@xml/smart_network_security"
+        android:icon="@drawable/a05_launcher"
+        android:roundIcon="@drawable/a05_launcher" />
 </manifest>
