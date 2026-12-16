@@ -40,6 +40,7 @@
 
 ## A05.10 (mới): AI tự đọc & sửa dự án
 - Chat → "+" → "AI tự đọc & sửa dự án": LIST/READ/FIND/EDIT/CREATE trong thư mục đang mở ở Kho mã → Trên máy; tối đa 10 bước, 3 lần ghi; mỗi lần ghi xem khác biệt rồi "Ghi/Bỏ qua" (Quyền → "AI tự sửa tệp dự án"), sao lưu ~/.a03/backups. Cổng thêm /fs/search. Mã: `ProjectAgent.kt`. TESTED (có chạy thật với cổng), chưa LIVE.
+- APK A05.10 tải tại Release: https://github.com/tranxuantin123/AI-Offline-Android/releases/tag/a05.10 (Tín tự tạo; phiên Claude không được tạo Release). Bản sau: Claude gửi APK + nội dung, Tín tạo Release.
 - Lưu ý phối hợp: phiên Claude khác cần đọc nhánh `claude/ui-chatgpt-20261216` (không phải main) và không push vào nhánh này.
 
 ## Rủi ro / việc chờ Tín
