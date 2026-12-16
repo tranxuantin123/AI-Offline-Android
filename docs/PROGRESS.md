@@ -115,3 +115,4 @@
 - Quyền: RUN_TERMUX khả dụng; không nằm trong "Chế độ lập trình".
 - Kiểm thử: app JVM 49/49 PASS (3 bỏ qua có chủ đích); cổng Python 21/21 PASS (mới: tắt mặc định 403, sai mã 401, đầu vào sai 400, bận 409, mã thoát/timeout/cắt kết quả/giữ thư mục/bỏ ANSI). Đầu-cuối trong container: cổng thật `--allow-run` + GatewayClient.run: echo/cd/mã thoát 4/timeout PASS. Ảnh: docs/screenshots/a05.6-terminal.png.
 - APK v1.3-a05.6, 8.172.835 byte, SHA-256 74a2b57c6f036546…, apksigner OK. Chưa LIVE. Trên điện thoại cần tải cổng mới: `ai-on --update --allow-run`.
+- LIVE 21:52 (ảnh Cài đặt): đã cài v1.3-a05.6; Cổng AI đã ghép nối, mô hình ngoại tuyến sẵn sàng, Bridge 200 (xanh); GPT đỏ vì cổng không bật --gpt (đúng thiết kế). Chưa xác nhận màn Terminal chạy lệnh. Việc nhỏ cho bản sau: thêm dòng "Chạy lệnh (Terminal): Bật/Tắt" vào Cài đặt → Kết nối.
