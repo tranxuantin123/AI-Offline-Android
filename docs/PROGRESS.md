@@ -56,3 +56,14 @@
 - Nhánh `dev/a04-claude-code-termux-20261130` từ A03 ec5342e. Thêm `scripts/a04/install_claude_code.sh` và `scripts/a04/setup_adb.sh`. Không sửa mã app Android, Bridge, VPS hay main.
 - Đã kiểm tra: `bash -n` và shellcheck PASS cho cả hai script và phần chạy trong Ubuntu; chạy thử installer với lệnh giả lập (stub `proot-distro`, `uname`): đúng thứ tự gọi, tạo lệnh `claude-phone` đúng nội dung.
 - Chưa kiểm chứng: chưa chạy trên Termux/điện thoại thật, chưa cài Ubuntu, chưa đăng nhập Claude Code, chưa thử adb. Trạng thái: chờ nghiệm thu trên thiết bị.
+
+### A05 — Giao diện phong cách ChatGPT (16/12/2026, Claude)
+- Nhánh `claude/ui-chatgpt-20261216` từ A04 31bcffa. Build type mới `uiTest`: package `com.example.aioffline.a05ui`, nhãn **AI Ngoại Tuyến A05**, v1.3-a05, cài song song, dữ liệu riêng. Không sửa gateway, model, Qwen, Bridge, main hay các nhánh A01–A04; logic HybridAssistant/GatewayClient giữ nguyên.
+- Giao diện: trắng/đen đơn sắc (tối: nền đen, chữ trắng, khung nhập xám đậm; sáng: nền trắng, chữ đen), không màu tím; tin AI không khung, tin người dùng bo tròn xám; icon nét mảnh tự vẽ; font sans hệ thống.
+- Thanh bên: cuộc trò chuyện mới, Kho mã (màn hình chờ, chưa có chức năng), lịch sử (nhấn giữ để xóa), Cài đặt. Lịch sử lưu `files/conversations.json` (ghi nguyên tử, tối đa 200 cuộc).
+- Markdown: tiêu đề, danh sách, trích dẫn, bảng, khối mã có nút Sao chép, mã nội dòng, đậm/nghiêng, link; nút sao chép cả câu trả lời. Hiệu ứng hiện từng chữ (≤ ~1,5 s), luồng trả lời trực tiếp vẫn hiển thị dần.
+- Chế độ AI chọn ở tiêu đề (Offline / Tự động + GPT / GPT, vẫn hỏi đồng ý GPT). Đèn trạng thái chỉ xanh/vàng/đỏ. Cài đặt: giao diện Hệ thống/Sáng/Tối (lưu lại), chế độ AI, kết nối cổng + mã ghép nối, trạng thái Cổng/Model/GPT/Bridge, dạy AI, xem/quên bộ nhớ, xóa lịch sử, phiên bản.
+- Kiểm thử (local, Gradle 8.14/AGP 8.5.2/SDK 34): `:app:testDebugUnitTest :app:assembleDebug :app:testUiTestUnitTest :app:assembleUiTest` SUCCESS; JVM 31/31 PASS (20 cũ + 11 mới: Markdown, lịch sử, đèn trạng thái). Ảnh chụp màn hình thật bằng Robolectric (sáng/tối, 4 màn hình): `docs/screenshots/a05-ui-preview.png`; chạy lại bằng `gradle -Pscreenshots :app:testUiTestUnitTest --tests '*ScreenshotTest*'`.
+- APK `app-uiTest.apk` 8,056,599 bytes, SHA256 b63fa929fbd12ce57ef1320c11b8ea9feca912ae58d5d941974cf8cb8218bc3c; apksigner PASS (debug key); quyền: INTERNET (chỉ loopback, như A03) + quyền nội bộ AndroidX.
+- CI: workflow chạy thêm cho `dev/**`, `claude/**`, build và upload artifact `ai-offline-a05-ui-apk`.
+- Trạng thái: TESTED (JVM + ảnh render). Chưa nghiệm thu trên điện thoại thật. Chưa làm: AI online trực tiếp, Kho mã, GitHub/Drive, trí nhớ dài hạn nâng cao.

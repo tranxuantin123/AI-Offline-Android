@@ -2,12 +2,10 @@ package com.example.aioffline
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
+import android.graphics.Canvas
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -56,9 +54,16 @@ class ScreenshotTest {
         ))
     }
 
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
     private fun shot(name: String) {
         compose.waitForIdle()
-        val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
+        lateinit var bmp: Bitmap
+        scenario.onActivity { a ->
+            val v = a.window.decorView
+            bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bmp))
+        }
         val dir = File(System.getProperty("screenshot.dir") ?: "build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -66,7 +71,7 @@ class ScreenshotTest {
     private fun run(theme: ThemeMode, suffix: String) {
         assumeTrue(System.getProperty("screenshot.dir") != null)
         seed(theme)
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).also { scenario = it }.use {
             shot("1-chat-trong-$suffix")
             compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             shot("2-thanh-ben-$suffix")

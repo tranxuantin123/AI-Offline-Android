@@ -57,7 +57,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
-            project.findProperty("screenshots")?.let { test.systemProperty("screenshot.dir", "${'$'}{project.rootDir}/build/screenshots") }
+            if (project.hasProperty("screenshots")) test.systemProperty("screenshot.dir", "${project.rootDir}/build/screenshots")
+            else test.exclude("**/ScreenshotTest*")
         }
     }
 }
