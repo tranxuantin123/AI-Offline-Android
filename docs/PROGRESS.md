@@ -72,3 +72,4 @@
 - Cài đặt → Quyền truy cập: 6 quyền AI (mặc định tắt, ghi "Chưa khả dụng" vì chưa có tính năng thật), "Chế độ lập trình" bật nhanh đọc/sửa mã/Internet/GitHub (có xác nhận), "Luôn hỏi trước khi" (mặc định bật hết), "Tạm dừng mọi quyền". Bỏ chọn "Dùng API tính phí" thì không hỏi lại khi chọn GPT. Đơn sắc, không tím.
 - LIVE (ảnh của Tín): A05 ghép nối cổng AI + Qwen3 1.7B xanh; Termux Bridge/Agent 8765 HTTP 200 xanh. Sau đó cổng AI báo chưa kết nối (chờ Tín kiểm tra phiên gateway/mã ghép nối).
 - Test JVM 35/35 PASS; ảnh `docs/screenshots/a05-permissions-preview.png`. APK uiTest SHA256 c11ed7f101712cf7… (cùng khóa debug phiên này → cài đè A05 được).
+- LIVE (Tín xác nhận 16/12): cổng AI + Qwen kết nối lại thành công trên A05.
