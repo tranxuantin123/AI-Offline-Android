@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.10 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.11 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -42,6 +42,9 @@
 - Chat → "+" → "AI tự đọc & sửa dự án": LIST/READ/FIND/EDIT/CREATE trong thư mục đang mở ở Kho mã → Trên máy; tối đa 10 bước, 3 lần ghi; mỗi lần ghi xem khác biệt rồi "Ghi/Bỏ qua" (Quyền → "AI tự sửa tệp dự án"), sao lưu ~/.a03/backups. Cổng thêm /fs/search. Mã: `ProjectAgent.kt`. TESTED (có chạy thật với cổng), chưa LIVE.
 - APK A05.10 tải tại Release: https://github.com/tranxuantin123/AI-Offline-Android/releases/tag/a05.10 (Tín tự tạo; phiên Claude không được tạo Release). Bản sau: Claude gửi APK + nội dung, Tín tạo Release.
 - Lưu ý phối hợp: phiên Claude khác cần đọc nhánh `claude/ui-chatgpt-20261216` (không phải main) và không push vào nhánh này.
+
+## A05.11 (mới): tên "A XT AI" (GPT) + build bằng khóa cũ
+- Mã GPT (PR #3, #4) + khóa ký cũ (chứng chỉ a420f913…3b1a) → cài đè được. TESTED. Khóa ký chỉ có ở máy Claude + bản Tín cất riêng; GPT/CI chưa được build APK để cài đè.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

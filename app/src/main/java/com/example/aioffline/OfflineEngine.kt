@@ -21,7 +21,7 @@ class OfflineEngine(private val memory: AnswerMemory) {
     private val builtIn = mapOf(
         "xin chào" to "Xin chào! Mình là trợ lý ngoại tuyến của bạn.",
         "chào" to "Xin chào! Mình có thể học câu trả lời do bạn cung cấp.",
-        "bạn là ai" to "Mình là AI Ngoại Tuyến, bản nền tảng hỏi đáp lưu trên thiết bị.",
+        "bạn là ai" to "Mình là A XT AI, trợ lý chạy trên điện thoại (ngoại tuyến với Qwen, trực tuyến với GPT khi bạn bật).",
         "bạn có dùng internet không" to "Không. Tính năng hỏi đáp này hoạt động hoàn toàn trên thiết bị.",
         "cách dạy ai" to "Hãy nói thông tin của bạn, ví dụ: Tôi tên An. Mình tự lưu trên thiết bị. Bạn cũng có thể hỏi: Bạn nhớ gì về tôi?",
         "cảm ơn" to "Rất vui được giúp bạn!"

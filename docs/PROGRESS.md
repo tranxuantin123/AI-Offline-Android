@@ -171,3 +171,10 @@
 - LIVE 22:46 (ảnh Tín): một phiên Claude khác ("Xây dựng dự án AI", môi trường Default) không thấy A05 vì A05 nằm ở nhánh `claude/ui-chatgpt-20261216` của AI-Offline-Android, không phải nhánh mặc định (tìm mã GitHub chỉ quét nhánh mặc định).
 - Tín muốn đưa APK lên GitHub Releases: phiên Claude không được phép tạo Release (HTTP 403 "not permitted for this session type"). Tín tự tạo Release `a05.10` trên web GitHub (nhánh `claude/ui-chatgpt-20261216`, đính kèm APK, SHA-256 486a0c340cca0095b027b1d55c9991d3fc3f64bf89be71cef0445e6aa4270f14). Mã A05.10 đã ở commit b37e6bd.
 - GIT-VERIFIED 23:05: Tín đã tạo Release `a05.10` (Pre-release) — https://github.com/tranxuantin123/AI-Offline-Android/releases/tag/a05.10 ; tag trỏ b0cab98 (= b37e6bd + 1 commit tài liệu, mã giống hệt); tệp AI-Offline-Android-A05-UI.10.apk 8.367.599 byte, sha256 khớp 486a0c34…0f14 (kiểm qua GitHub API).
+
+### A05.11 — Đổi tên "A XT AI" (GPT) + build lại bằng khóa cũ (16/12/2026, Claude) — TESTED
+- GPT đổi tên app thành **A XT AI** + biểu tượng nhiều màu (nhánh gpt/rename-a-xt-ai, gpt/a05-multicolor-icon-20261216, dev/gpt/fix-a05-sdk-20261216; Tín gộp vào nhánh này qua PR #3, #4 → 73e36e0).
+- LIVE 23:51 (ảnh Tín): APK A XT AI do GPT build báo "gói xung đột với một gói hiện có" = khác khóa ký (cùng package com.example.aioffline.a05ui).
+- Claude build lại từ 73e36e0 bằng khóa cũ (chứng chỉ SHA-256 a420f913…3b1a, giống A05.5→A05.10) → cài đè được, giữ dữ liệu. Thêm: câu "bạn là ai" ngoại tuyến đổi sang tên mới.
+- Kiểm thử: app 72/72 PASS (2 bỏ qua), chạy cùng cổng thật. APK v1.3-a05.11, nhãn "A XT AI", 8.383.054 byte, SHA-256 9894d61bf083e8c4ac63d8e759d2a8f7af1128c1d6390baf7dfdf88bf124cb43. Chưa LIVE.
+- RỦI RO KHÓA KÝ: khóa chỉ nằm trong máy chủ phiên Claude này (debug.keystore). Máy chủ bị thu hồi → mất khóa → mọi bản sau phải gỡ app (mất dữ liệu). Claude đã gửi tệp khóa cho Tín cất riêng (KHÔNG đưa lên GitHub công khai). GPT/CI không tự build APK để cài đè cho tới khi có khóa chung (bí mật GitHub Actions khi Tín sửa thanh toán).
