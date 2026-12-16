@@ -78,6 +78,8 @@ internal fun ChatScreen(
     onNewChat: () -> Unit,
     onModeSelect: (AssistantMode) -> Unit,
     onStatus: () -> Unit,
+    webOn: Boolean,
+    onToggleWeb: () -> Unit,
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -153,11 +155,20 @@ internal fun ChatScreen(
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.composer)
-                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
+                Box(
+                    Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape)
+                        .background(if (webOn) c.accent else c.composer)
+                        .clickable(enabled = !responding, onClick = onToggleWeb),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppIcons.Globe, if (webOn) "Tắt tra cứu web" else "Bật tra cứu web",
+                        tint = if (webOn) c.onAccent else c.textSecondary, modifier = Modifier.size(20.dp))
+                }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text("Nhắn tin", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(if (webOn) "Hỏi và tra cứu web" else "Nhắn tin", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },

@@ -77,7 +77,8 @@ internal fun PermissionsScreen(settings: PermissionSettings, onChange: (Permissi
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.title, style = MaterialTheme.typography.bodyLarge, color = c.text)
-                            if (!p.available) Text("Chưa khả dụng trong bản này", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            if (p == AiPermission.INTERNET) Text("Tra cứu Wikipedia khi bật nút quả địa cầu", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            else if (!p.available) Text("Chưa khả dụng trong bản này", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                         Switch(
                             checked = p in settings.granted,

@@ -87,3 +87,8 @@
 - 16/12 21:19: ai-on lần đầu báo cổng 18788 bận (llama-server cũ còn sót). Sửa ai-on: tự dọn llama-server cũ của cổng A03, báo nếu cổng đã chạy.
 - LIVE 16/12 21:21: `ai-on --update --gpt` chạy được trên máy Tín: cổng mới READY, mã cố định tạo lần đầu, cửa sổ tự ghép nối 120 s, GPT đã cấu hình. Chờ xác nhận app tự ghép nối (dòng A05_AUTO_PAIRED).
 - LIVE-VERIFIED 16/12 21:22: sau `ai-on` (mã mới), A05 tự ghép nối không cần dán mã — 4 đèn xanh (mã cũ trong app không thể hợp lệ với cổng mới). A05.2 tự kết nối: PASS.
+
+### A05.3 — Tra cứu web (16/12/2026, Claude) — TESTED
+- Quyền "Truy cập Internet" giờ có tác dụng: nút quả địa cầu ở khung nhập bật/tắt tra cứu (lần đầu hỏi cấp quyền). Câu hỏi được gửi tới Wikipedia (vi, dự phòng en; không key, không phí), ghép tối đa 1900 ký tự kèm câu hỏi gửi Qwen/GPT (chỉ giữ 2 lượt lịch sử để vừa ngữ cảnh 2048 token); câu trả lời kèm "Nguồn:" dạng link; không có model thì hiện đoạn tóm tắt Wikipedia. Bộ nhớ cá nhân vẫn xử lý trước, không gửi lên mạng.
+- Phiên bản hiển thị: v1.3-a05.3.
+- Test: JVM 39/39 PASS. Live từ cloud: en.wikipedia trả kết quả thật; vi.wikipedia trả 429 (giới hạn IP cloud dùng chung) → dự phòng en hoạt động đúng. Chưa LIVE trên điện thoại.

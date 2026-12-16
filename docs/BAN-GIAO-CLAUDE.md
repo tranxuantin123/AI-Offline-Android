@@ -18,6 +18,9 @@
 - Cài lệnh 1 lần: `curl -fsSL -o $PREFIX/bin/ai-on https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/scripts/a05/ai-on && chmod +x $PREFIX/bin/ai-on && ai-on --update`
 - Sau đó chỉ cần `ai-on` (hoặc `ai-on --gpt`), mở app → tự ghép nối. Chi tiết PROGRESS A05.2. LIVE-VERIFIED: tự ghép nối PASS (21:22). Chưa xác nhận GPT trả lời.
 
+## A05.3 (mới): tra cứu web
+- Nút quả địa cầu trong khung chat → Wikipedia → Qwen/GPT trả lời kèm nguồn. TESTED, chưa LIVE. Tiếp theo theo thứ tự Tín duyệt: GitHub → chạy lệnh Termux → Google Drive.
+
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
 - APK ký bằng debug key của phiên cloud hiện tại; phiên mới → khóa khác → không cài đè A05. Đề xuất lưu khóa ký cố định vào Google Drive của Tín (chưa duyệt).

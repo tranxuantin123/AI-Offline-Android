@@ -22,6 +22,7 @@ import com.example.aioffline.ui.ChatScreen
 import com.example.aioffline.ui.CodeRepoScreen
 import com.example.aioffline.ui.ConsentDialog
 import com.example.aioffline.ui.DrawerContent
+import com.example.aioffline.ui.MonoDialog
 import com.example.aioffline.ui.PermissionsScreen
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
@@ -107,6 +108,8 @@ private fun AppRoot(
     var teaching by remember { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
     var permissions by remember { mutableStateOf(permissionStore.load()) }
+    var webOn by rememberSaveable { mutableStateOf(false) }
+    var askInternet by remember { mutableStateOf(false) }
     fun selectMode(m: AssistantMode) {
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
@@ -172,9 +175,18 @@ private fun AppRoot(
         scope.launch {
             val selectedMode = mode
             val client = GatewayClient(pairing)
-            val reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) { liveText.value = it } }
+            val useWeb = webOn && permissions.allows(AiPermission.INTERNET)
+            val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(question) } else emptyList()
+            val prompt = if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
+            var reply = withContext(Dispatchers.IO) {
+                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
+            }
+            if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
+                val base = if (reply.source == "Cục bộ") AssistantReply(WebLookup.fallbackAnswer(results), "Wikipedia") else reply
+                reply = AssistantReply(base.text + WebLookup.sources(results), base.source + " • Web")
+            } else if (useWeb && results.isEmpty() && reply.source != "Bộ nhớ") {
+                reply = reply.copy(source = reply.source + " • không tìm thấy trên web")
             }
             val streamed = liveText.value.isNotBlank()
             messages += ChatMessage(nextMessageId++, reply.text, false, reply.source, animate = !streamed)
@@ -241,6 +253,10 @@ private fun AppRoot(
                 onNewChat = { if (!responding) show(null) },
                 onModeSelect = ::selectMode,
                 onStatus = { screen = Screen.SETTINGS },
+                webOn = webOn && permissions.allows(AiPermission.INTERNET),
+                onToggleWeb = {
+                    if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
+                },
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
@@ -287,6 +303,20 @@ private fun AppRoot(
     consentMode?.let { pending ->
         ConsentDialog(onConfirm = { mode = pending; consentMode = null }, onDismiss = { consentMode = null })
     }
+    if (askInternet) MonoDialog(
+        "Cho phép truy cập Internet?",
+        if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else "AI sẽ gửi câu hỏi của bạn tới Wikipedia để tra cứu (miễn phí). Có thể tắt trong Cài đặt → Quyền của AI.",
+        if (permissions.paused) "Đóng" else "Cho phép",
+        onConfirm = {
+            askInternet = false
+            if (!permissions.paused) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET)
+                permissionStore.save(permissions); webOn = true
+            }
+        },
+        onDismiss = { askInternet = false }
+    )
     if (teaching) {
         TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = { teaching = false })
     }
