@@ -100,7 +100,6 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(err.exception.code,404)
         finally: server.shutdown(); server.server_close(); t.join()
 
-if __name__ == '__main__': unittest.main()
 
 
 class AutoPairTest(unittest.TestCase):
@@ -139,3 +138,53 @@ class AutoPairTest(unittest.TestCase):
             self.assertEqual(first, a03_gateway.load_or_create_token(path))
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
             self.assertNotEqual(first, a03_gateway.load_or_create_token(path, rotate=True))
+
+class RunCommandTest(AutoPairTest):
+    TOKEN = 'R' * 43
+
+    def post_run(self, port, body, token=None):
+        import urllib.request, urllib.error
+        req = urllib.request.Request('http://127.0.0.1:%d/run' % port, data=json.dumps(body).encode(), method='POST',
+                                     headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (token or self.TOKEN)})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_disabled_by_default(self):
+        gw = a03_gateway.Gateway(self.TOKEN)
+        self.assertFalse(gw.status()['run_enabled'])
+        self.assertEqual(self.post_run(self.serve(gw), {'command': 'echo hi'}), (403, {'ok': False, 'error': 'run_disabled'}))
+
+    def test_requires_token_and_valid_input(self):
+        calls = []
+        port = self.serve(a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d: calls.append((c, t, d)) or {'ok': True}))
+        self.assertEqual(self.post_run(port, {'command': 'echo hi'}, token='X' * 43)[0], 401)
+        for bad in ({'command': ''}, {'command': 'a' * 2001}, {'command': 'ls', 'timeout': 0}, {'command': 'ls', 'timeout': True}, {'command': 3}):
+            self.assertEqual(self.post_run(port, bad)[0], 400, bad)
+        self.assertEqual(self.post_run(port, {'command': 'ls', 'timeout': 30, 'cwd': '/tmp'}), (200, {'ok': True}))
+        self.assertEqual(calls, [('ls', 30, '/tmp')])
+
+    def test_one_command_at_a_time(self):
+        gw = a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d: {'ok': True})
+        gw.run_lock.acquire()
+        self.assertEqual(self.post_run(self.serve(gw), {'command': 'ls'})[0], 409)
+
+    def test_real_shell_exit_output_timeout_and_cap(self):
+        r = a03_gateway.run_shell('echo "xin chào"; echo loi >&2; exit 3', 10)
+        self.assertEqual((r['exit'], r['timed_out']), (3, False))
+        self.assertIn('xin chào', r['output']); self.assertIn('loi', r['output'])
+        import time as t
+        start = t.monotonic(); r = a03_gateway.run_shell('sleep 30', 1)
+        self.assertTrue(r['timed_out']); self.assertLess(t.monotonic() - start, 6)
+        r = a03_gateway.run_shell("head -c 200000 /dev/zero | tr '\\0' a", 10)
+        self.assertLessEqual(len(r['output']), a03_gateway.RUN_MAX_OUTPUT + 30)
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, 'sub'))
+            r = a03_gateway.run_shell('cd sub && printf "\\033[31mdo\\033[0m"', 10, d)
+            self.assertEqual((r['cwd'], r['output']), (os.path.join(os.path.realpath(d), 'sub'), 'do'))
+            self.assertEqual(a03_gateway.run_shell('pwd', 10, '/khong/ton/tai')['output'].strip(), r['home'])
+
+if __name__ == '__main__': unittest.main()

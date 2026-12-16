@@ -9,6 +9,7 @@ import os
 import re
 from pathlib import Path
 import secrets
+import signal
 import shutil
 import socket
 import subprocess
@@ -153,8 +154,60 @@ def text_from_gpt(data):
                 parts.append(part['text'])
     return '\n'.join(parts).strip()
 
+RUN_MAX_COMMAND, RUN_MAX_OUTPUT, RUN_MAX_TIMEOUT = 2000, 6000, 300
+
+ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\r(?!\n)')
+
+def run_shell(command, timeout, cwd=None):
+    """Run one shell command (non-interactive) from cwd; keep only the tail of its output and report the new cwd."""
+    start = time.monotonic()
+    home = str(Path.home())
+    workdir = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else home
+    fd, cwd_file = tempfile.mkstemp(prefix='a05cwd'); os.close(fd)
+    script = command + '\n__a05_rc=$?; printf %s "$PWD" > "$A05_CWD_FILE"; exit $__a05_rc'
+    env = dict(os.environ, A05_CWD_FILE=cwd_file, TERM='dumb', COLUMNS='80', NO_COLOR='1')
+    proc = subprocess.Popen(['bash', '-c', script], cwd=workdir, stdin=subprocess.DEVNULL, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    buf, total = bytearray(), [0]
+    def pump():
+        for chunk in iter(lambda: proc.stdout.read(4096), b''):
+            total[0] += len(chunk); buf.extend(chunk)
+            if len(buf) > 4 * RUN_MAX_OUTPUT:
+                del buf[:-2 * RUN_MAX_OUTPUT]
+    reader = threading.Thread(target=pump, daemon=True); reader.start()
+    timed_out = False
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+    reader.join(3)
+    if not reader.is_alive():
+        proc.stdout.close()
+    try:
+        with open(cwd_file, encoding='utf-8', errors='replace') as f:
+            new_cwd = f.read().strip() or workdir
+    except OSError:
+        new_cwd = workdir
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(cwd_file)
+    text = ANSI.sub('', bytes(buf).decode('utf-8', 'replace'))
+    if len(text) > RUN_MAX_OUTPUT:
+        text = '…(đã cắt phần đầu)\n' + text[-RUN_MAX_OUTPUT:]
+    return {'ok': True, 'exit': proc.returncode, 'output': text, 'timed_out': timed_out,
+            'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
+
+class RunDisabled(Exception):
+    pass
+
+class RunBusy(Exception):
+    pass
+
 class Gateway:
-    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local, pair_window=0):
+    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local, pair_window=0, allow_run=False, runner=run_shell):
         self.token, self.local_key, self.local_ready = token, local_key, local_ready
         # Auto-pairing: hand the token to the first app that asks within pair_window seconds of start, once.
         self.pair_until, self.paired = time.monotonic() + pair_window, False
@@ -162,6 +215,7 @@ class Gateway:
         self.stream_transport = stream_transport
         self.gpt_calls = 0
         self.lock = threading.Lock()
+        self.allow_run, self.runner, self.run_lock = allow_run, runner, threading.Lock()
 
     def pair(self):
         with self.lock:
@@ -171,7 +225,26 @@ class Gateway:
             return self.token
 
     def status(self):
-        return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key)}
+        return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key), 'run_enabled': self.allow_run}
+
+    def run(self, body):
+        # Off unless Termux started the gateway with --allow-run; the app confirms every command.
+        if not self.allow_run:
+            raise RunDisabled()
+        command, timeout, cwd = body.get('command'), body.get('timeout', 60), body.get('cwd')
+        if not isinstance(command, str) or not command.strip() or len(command) > RUN_MAX_COMMAND or '\x00' in command:
+            raise ValueError('invalid command')
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= RUN_MAX_TIMEOUT:
+            raise ValueError('invalid timeout')
+        if cwd is not None and (not isinstance(cwd, str) or len(cwd) > 1024 or '\x00' in cwd):
+            raise ValueError('invalid cwd')
+        if not self.run_lock.acquire(blocking=False):
+            raise RunBusy()
+        try:
+            print('A05_RUN: ' + command.replace('\n', ' ; ')[:200], flush=True)
+            return self.runner(command, timeout, cwd)
+        finally:
+            self.run_lock.release()
 
     def chat(self, body):
         source, messages = parse_messages(body)
@@ -280,7 +353,7 @@ def handler_for(gateway):
                 return self.reply(200, {'ok': True, 'token': token})
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
-            if self.path not in ('/chat', '/chat-stream'):
+            if self.path not in ('/chat', '/chat-stream', '/run'):
                 return self.reply(404, {'ok': False, 'error': 'not_found'})
             try:
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
@@ -292,6 +365,15 @@ def handler_for(gateway):
                 if len(raw) != length:
                     raise ValueError('truncated')
                 body = json.loads(raw.decode('utf-8'))
+                if self.path == '/run':
+                    if not isinstance(body, dict):
+                        raise ValueError('invalid body')
+                    try:
+                        return self.reply(200, gateway.run(body))
+                    except RunDisabled:
+                        return self.reply(403, {'ok': False, 'error': 'run_disabled'})
+                    except RunBusy:
+                        return self.reply(409, {'ok': False, 'error': 'run_busy'})
                 if self.path == '/chat-stream':
                     source, _ = parse_messages(body)
                     if source != 'local':
@@ -385,6 +467,7 @@ def main():
     p.add_argument('--gpt-limit', type=int, choices=range(1,101), default=20)
     p.add_argument('--token-file', default='~/.a03/pairing_token', help='Lưu mã ghép nối để khởi động lại không phải nhập lại')
     p.add_argument('--new-token', action='store_true', help='Tạo mã ghép nối mới (app phải ghép nối lại)')
+    p.add_argument('--allow-run', action='store_true', help='Cho app chạy lệnh Termux (mỗi lệnh do bạn xác nhận trong app)')
     p.add_argument('--pair-window', type=int, default=120, help='Số giây đầu cho phép app tự ghép nối (0 = tắt)')
     args = p.parse_args()
     if args.probe:
@@ -414,7 +497,7 @@ def main():
                 raise ValueError('Chưa có API key.')
             with local_model(args) as (local_key, ready):
                 gateway = Gateway(token, local_key, ready, api_key, args.gpt_model, args.gpt_limit,
-                                  pair_window=max(0, min(args.pair_window, 600)))
+                                  pair_window=max(0, min(args.pair_window, 600)), allow_run=args.allow_run)
                 server.RequestHandlerClass = handler_for(gateway)
                 print('A03_GATEWAY_READY — 127.0.0.1:18787', flush=True)
                 print('Mã ghép nối riêng (nhập trong A03, KHÔNG gửi vào chat): ' + token, flush=True)
@@ -422,6 +505,7 @@ def main():
                     print('Tự ghép nối: mở app A05 trong ' + str(min(args.pair_window, 600)) + ' giây tới, không cần dán mã.', flush=True)
                 print('GGUF: ' + ('đang khởi động, kiểm tra qua A03' if local_key else 'chưa cấu hình') +
                       ' | GPT: ' + ('đã cấu hình, giới hạn ' + str(args.gpt_limit) + ' lượt' if api_key else 'tắt'), flush=True)
+                print('Chạy lệnh từ app: ' + ('BẬT (mỗi lệnh hiện ở đây với nhãn A05_RUN)' if args.allow_run else 'tắt (bật bằng --allow-run)'), flush=True)
                 print('Giữ phiên Termux này mở. Ctrl+C chỉ dừng cổng A03 và tiến trình llama do nó tạo.', flush=True)
                 server.serve_forever()
         finally:
