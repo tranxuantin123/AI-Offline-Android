@@ -105,3 +105,4 @@
 - Giới hạn hiện tại: chỉ nhánh mặc định của kho; câu hỏi tiếp theo không còn nội dung tệp; chưa ghi/sửa mã (bước sau, cần quyền WRITE_CODE + xác nhận).
 - Kiểm thử: JVM 45/45 PASS (2 bỏ qua có chủ đích). Live (LIVE_WEB=1, không token): liệt kê gốc kho dự án OK, đọc AGENTS.md OK, kho không tồn tại → báo lỗi đúng. Sửa lỗi: đường dẫn gốc "/contents/" bị GitHub trả 400 → bỏ dấu "/" cuối. Ảnh: docs/screenshots/a05.5-kho-ma.png.
 - APK v1.3-a05.5, 8.137.447 byte, SHA-256 d14115bbf952e922…, apksigner OK. Chưa LIVE.
+- LIVE 21:42 (điện thoại Tín, ảnh chụp): token GitHub lưu & kiểm tra OK → "tranxuantin123 • Đã kết nối • 8 kho", đèn xanh, danh sách kho (riêng tư + công khai) hiển thị đúng. Chưa xác nhận: duyệt thư mục, đọc tệp, "Hỏi AI về tệp này".

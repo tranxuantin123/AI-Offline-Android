@@ -22,7 +22,7 @@
 - Nút quả địa cầu trong khung chat → Wikipedia → Qwen/GPT trả lời kèm nguồn. TESTED, chưa LIVE. Tiếp theo theo thứ tự Tín duyệt: GitHub → chạy lệnh Termux → Google Drive.
 
 ## A05.5 (mới): GitHub trong Kho mã (chỉ đọc)
-- Kho mã → Cho phép GitHub → mở kho "chủ/kho" hoặc chọn từ danh sách (khi có token) → duyệt, đọc tệp → "Hỏi AI về tệp này" gửi ≤1500 ký tự đầu tệp vào chat. Token tùy chọn, lưu mã hóa Keystore. TESTED (45/45 + live đọc kho công khai), chưa LIVE. Mã: `GitHubClient.kt`, `ui/CodeRepoScreen.kt`. Tiếp theo: chạy lệnh Termux → Google Drive → ghi/sửa mã qua GitHub.
+- Kho mã → Cho phép GitHub → mở kho "chủ/kho" hoặc chọn từ danh sách (khi có token) → duyệt, đọc tệp → "Hỏi AI về tệp này" gửi ≤1500 ký tự đầu tệp vào chat. Token tùy chọn, lưu mã hóa Keystore. TESTED (45/45 + live đọc kho công khai). LIVE 21:42: token + danh sách 8 kho OK; chưa xác nhận đọc tệp/Hỏi AI. Mã: `GitHubClient.kt`, `ui/CodeRepoScreen.kt`. Tiếp theo: chạy lệnh Termux → Google Drive → ghi/sửa mã qua GitHub.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
