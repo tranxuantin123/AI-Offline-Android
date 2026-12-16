@@ -169,3 +169,4 @@
 - APK v1.3-a05.10, 8.367.599 byte, SHA-256 486a0c340cca0095…, apksigner OK. Chưa LIVE.
 - Giới hạn: mỗi lượt AI chỉ thấy ~900 ký tự tệp (giới hạn 2000 ký tự/tin của cổng); Qwen 1.7B dễ sai cú pháp hành động, nên dùng GPT; mỗi bước là 1 lượt GPT (giới hạn --gpt-limit mặc định 20 lượt/phiên cổng).
 - LIVE 22:46 (ảnh Tín): một phiên Claude khác ("Xây dựng dự án AI", môi trường Default) không thấy A05 vì A05 nằm ở nhánh `claude/ui-chatgpt-20261216` của AI-Offline-Android, không phải nhánh mặc định (tìm mã GitHub chỉ quét nhánh mặc định).
+- Tín muốn đưa APK lên GitHub Releases: phiên Claude không được phép tạo Release (HTTP 403 "not permitted for this session type"). Tín tự tạo Release `a05.10` trên web GitHub (nhánh `claude/ui-chatgpt-20261216`, đính kèm APK, SHA-256 486a0c340cca0095b027b1d55c9991d3fc3f64bf89be71cef0445e6aa4270f14). Mã A05.10 đã ở commit b37e6bd.
