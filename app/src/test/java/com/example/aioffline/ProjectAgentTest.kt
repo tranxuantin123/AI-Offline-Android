@@ -1,0 +1,106 @@
+package com.example.aioffline
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class ProjectAgentTest {
+    @Test fun parsesActions() {
+        assertEquals(ProjectAction.ListDir("src"), ProjectAgent.parse("Mình xem thư mục.\nLIST src"))
+        assertEquals(ProjectAction.ListDir("."), ProjectAgent.parse("LIST"))
+        assertEquals(ProjectAction.Read("app/Main.kt", 10, 40), ProjectAgent.parse("**READ** `app/Main.kt 10-40`"))
+        assertEquals(ProjectAction.Read("app/Main.kt", 5, 9), ProjectAgent.parse("READ app/Main.kt:5–9"))
+        assertEquals(ProjectAction.Read("README.md", null, null), ProjectAgent.parse("- READ README.md"))
+        assertEquals(ProjectAction.Read("a.kt", 50, null), ProjectAgent.parse("READ a.kt 50"))
+        assertEquals(ProjectAction.Find("hienThi"), ProjectAgent.parse("FIND hienThi"))
+        assertEquals(ProjectAction.Edit("a.kt", 3, 4, "val x = 1\nval y = 2"),
+            ProjectAgent.parse("Sửa hai dòng.\nEDIT a.kt 3-4\n```kotlin\nval x = 1\nval y = 2\n```"))
+        assertEquals(ProjectAction.Edit("a.kt", 7, 7, "x"), ProjectAgent.parse("```\nEDIT a.kt 7\nx\n```"))
+        assertEquals(ProjectAction.Create("src/Moi.kt", "fun moi() = 1"), ProjectAgent.parse("CREATE src/Moi.kt\n```\nfun moi() = 1\n```"))
+        assertTrue(ProjectAgent.parse("EDIT a.kt 3-4 nhưng quên khối mã") is ProjectAction.Invalid)
+        assertTrue(ProjectAgent.parse("EDIT a.kt\n```\nx\n```") is ProjectAction.Invalid)
+        assertTrue(ProjectAgent.parse("EDIT a.kt 5-2\n```\nx\n```") is ProjectAction.Invalid)
+        // A final answer in prose is not an action, even with lower-case "read"/"list" words.
+        assertNull(ProjectAgent.parse("Mình đã read xong, list các tệp: Main.kt và README.md. Hoàn tất."))
+    }
+
+    @Test fun staysInsideTheProject() {
+        val root = "/home/u/proj"; val home = "/home/u"
+        assertEquals("/home/u/proj/src/a.kt", ProjectAgent.resolve(root, home, "src/a.kt"))
+        assertEquals("/home/u/proj/a.kt", ProjectAgent.resolve(root, home, "./src/../a.kt"))
+        assertEquals("/home/u/proj", ProjectAgent.resolve(root, home, "."))
+        assertEquals("/home/u/proj/x", ProjectAgent.resolve(root, home, "~/proj/x"))
+        assertEquals("/home/u/proj/x", ProjectAgent.resolve(root, home, "/home/u/proj/x"))
+        assertNull(ProjectAgent.resolve(root, home, "../other"))
+        assertNull(ProjectAgent.resolve(root, home, "~/.ssh/id_rsa"))
+        assertNull(ProjectAgent.resolve(root, home, "/home/u/projX/a"))
+        assertNull(ProjectAgent.resolve(root, home, "/etc/passwd"))
+        assertEquals("src/a.kt", ProjectAgent.relative(root, "/home/u/proj/src/a.kt"))
+    }
+
+    @Test fun readViewNumbersLinesAndPointsToTheRest() {
+        val text = (1..500).joinToString("\n") { "dòng số $it của tệp" }
+        val (view, last) = ProjectAgent.readView(text, 100, null)
+        assertTrue(view.startsWith("100| dòng số 100"))
+        assertTrue(view.length <= ProjectAgent.VIEW_CHARS + 80)
+        assertTrue(view.contains("READ từ ${last + 1}"))
+        assertEquals("Tệp chỉ có 500 dòng.", ProjectAgent.readView(text, 900, null).first)
+        assertTrue(ProjectAgent.readView("a\nb", null, null).first.endsWith("(hết tệp, 2 dòng)"))
+    }
+
+    @Test fun promptsFitTheGatewayLimit() {
+        val big = "x".repeat(5000)
+        assertTrue(ProjectAgent.firstPrompt("q".repeat(3000), "~/p", big).length <= 2000)
+        val p = ProjectAgent.nextPrompt("nhiệm vụ", "~/p", List(12) { "Đọc src/rat-dai-$it.kt dòng 1–40" }, big, 0, 0)
+        assertTrue(p.length <= 2000)
+        assertTrue(p.contains("Đã hết lượt"))
+        assertTrue(ProjectAgent.nextPrompt("n", "~/p", listOf("a"), "v", 3, 0).contains("Không được sửa thêm"))
+    }
+
+    /** Scripted model + real gateway: list, read, find, edit (with backup), create, refused edit, outside path, final answer. */
+    @Test fun liveRunReadsAndEdits() = runBlocking {
+        val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
+        val files = LocalFiles(token!!)
+        val home = files.list(null).path
+        val dir = "a05-agent-test"
+        GatewayClient(token).run("rm -rf ~/$dir && mkdir -p ~/$dir/src && printf '// Màn hình chính\\nfun hienThi() = 1\\nfun khac() = 0\\n' > ~/$dir/src/Main.kt && echo '# Dự án thử' > ~/$dir/README.md", null, 30)
+        val script = ArrayDeque(listOf(
+            "Xem thư mục src.\nLIST src",
+            "READ src/Main.kt 1-3",
+            "FIND hienthi",
+            "EDIT src/Main.kt 2-2\n```kotlin\nfun hienThi() = 2\n```",
+            "CREATE src/Moi.kt\n```kotlin\nfun moi() = 1\n```",
+            "EDIT src/Khac.kt 1-1\n```\nx\n```",
+            "LIST ../..",
+            "Đã đổi hienThi thành 2 và tạo Moi.kt."
+        ))
+        val prompts = mutableListOf<String>(); val said = mutableListOf<String>(); val asked = mutableListOf<String>()
+        val runner = ProjectRunner(files,
+            ask = { p -> prompts += p; AssistantReply(script.removeFirst(), "Qwen") },
+            confirm = { path, _, _ -> asked += path; true },
+            say = { t, _ -> said += t })
+        val final = runner.run("Đổi hienThi thành 2", "$home/$dir")
+        assertEquals("Đã đổi hienThi thành 2 và tạo Moi.kt.", final?.text)
+        assertTrue(prompts.all { it.length <= 2000 })
+        assertTrue(prompts[0].contains("README.md") && prompts[0].contains("src/"))
+        assertTrue(prompts[1].contains("Main.kt"))
+        assertTrue(prompts[2].contains("2| fun hienThi() = 1"))
+        assertTrue(prompts[3].contains("src/Main.kt:2: fun hienThi() = 1"))
+        assertTrue(prompts[4].contains("Đã ghi (có sao lưu)") && prompts[4].contains("2| fun hienThi() = 2"))
+        assertTrue(prompts[6].contains("Hãy READ"))
+        assertTrue(prompts[7].contains("Chỉ làm việc trong thư mục dự án"))
+        assertEquals(listOf("src/Main.kt", "src/Moi.kt"), asked)
+        assertEquals("// Màn hình chính\nfun hienThi() = 2\nfun khac() = 0\n", files.read("$home/$dir/src/Main.kt").text)
+        assertEquals("fun moi() = 1", files.read("$home/$dir/src/Moi.kt").text)
+        assertTrue(said.any { it.startsWith("**Đã sửa** `src/Main.kt`") && it.contains("Bản cũ: `~/.a03/backups/") })
+
+        // Declined write: stops, file unchanged.
+        var turn = 0
+        val declined = ProjectRunner(files,
+            ask = { _ -> AssistantReply(if (turn++ == 0) "READ src/Moi.kt" else "EDIT src/Moi.kt 1-1\n```\nfun moi() = 9\n```", "Qwen") },
+            confirm = { _, _, _ -> false }, say = { _, _ -> })
+        assertNull(declined.run("sửa", "$home/$dir"))
+        assertEquals("fun moi() = 1", files.read("$home/$dir/src/Moi.kt").text)
+    }
+}

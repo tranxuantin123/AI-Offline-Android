@@ -85,6 +85,10 @@ internal fun ChatScreen(
     agentOn: Boolean = false,
     agentAsks: Boolean = true,
     onToggleAgent: () -> Unit = {},
+    projectOn: Boolean = false,
+    projectLabel: String = "",
+    projectAsks: Boolean = true,
+    onToggleProject: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -180,7 +184,19 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (webOn && attachment == null && !agentOn) Row(
+            if (projectOn && attachment == null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onToggleProject).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Folder, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("AI đọc & sửa: $projectLabel", style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
+            if (webOn && attachment == null && !agentOn && !projectOn) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -227,10 +243,22 @@ internal fun ChatScreen(
                             trailingIcon = { if (agentOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             onClick = { tools = false; onToggleAgent() }
                         )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Folder, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("AI tự đọc & sửa dự án", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("Thư mục đang mở ở Kho mã → Trên máy. " + if (projectAsks) "Hỏi trước khi ghi" else "Ghi không hỏi, có sao lưu",
+                                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            trailingIcon = { if (projectOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            onClick = { tools = false; onToggleProject() }
+                        )
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },

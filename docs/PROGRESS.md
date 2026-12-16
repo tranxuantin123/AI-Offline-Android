@@ -157,3 +157,15 @@
 - Sửa cổng: kiểm tra cổng bằng SO_REUSEADDR (bỏ qua TIME_WAIT); nếu có llama-server **do cổng A03 tạo** còn sót (cùng người dùng, --port 18788, khóa trong thư mục a03-llama-) thì dừng nó (in `A05_CLEANUP`), chờ tối đa 10 giây; chương trình khác giữ cổng → không đụng, báo cách xử lý. SIGTERM/SIGHUP (đóng phiên Termux) giờ dừng cổng như Ctrl+C và tắt model.
 - `ai-on --update` giờ cập nhật cả lệnh ai-on rồi chạy tiếp bằng bản mới (đã mô phỏng: thay tệp + chạy lại đúng tham số).
 - Kiểm thử: cổng 31/31 PASS (mới: TIME_WAIT không chặn, chỉ dừng model của mình, để yên chương trình lạ); đầu-cuối với llama-server giả: dọn model sót → READY; dừng bằng TERM/HUP/INT → không sót model, khởi động lại ngay sau 3 giây OK cả 3 lần. App không đổi (vẫn a05.9).
+
+### A05.10 — AI tự đọc & sửa dự án (16/12/2026, Claude) — TESTED
+- Yêu cầu Tín: "Làm AI tự đọc dự án và kể cả chỉnh".
+- Chat → "+" → **AI tự đọc & sửa dự án** (cần quyền "Đọc tệp dự án"; tắt Terminal/Web khi bật). Làm trong thư mục đang mở ở Kho mã → Trên máy (chưa mở thì ~). Chip "AI đọc & sửa: <thư mục>".
+- AI dùng 5 hành động: LIST (xem thư mục), READ tệp từ-đến (có số dòng, ~900 ký tự/lượt), FIND (tìm tên tệp + nội dung, bỏ dấu), EDIT tệp từ-đến + khối mã, CREATE tệp + khối mã. Tối đa 10 bước, 3 lần ghi mỗi câu hỏi. Mỗi bước hiện 1 dòng trong chat; mỗi lần ghi hiện khác biệt (```diff) + nơi sao lưu.
+- An toàn: chỉ trong thư mục dự án (chặn ../, ~/khác, đường dẫn tuyệt đối ngoài); phải READ trước khi EDIT, tệp đổi sau khi đọc → bắt đọc lại; mỗi lần ghi hiện hộp thoại khác biệt "Ghi / Bỏ qua" (tắt được: Quyền → "AI tự sửa tệp dự án", mặc định BẬT); bấm Ghi khi chưa có quyền "Ghi và sửa mã" sẽ bật quyền đó; Bỏ qua → AI dừng. Bản cũ luôn sao lưu ~/.a03/backups.
+- Cổng: thêm /fs/search (bỏ qua thư mục ẩn/build/node_modules, liên kết, tệp nhị phân, >1 MB; tối đa 3000 tệp, 40 kết quả, 8 giây). Cần `ai-on --update --allow-run`.
+- Mã: `ProjectAgent.kt` (ProjectAction, ProjectAgent, ProjectRunner), MainActivity.runProject, ChatScreen (+ menu/chip), LocalFilesView (DiffRow, EditConfirmDialog), Permissions (AI_EDIT_FILE), LocalFiles.search.
+- Kiểm thử: app 72/72 PASS (2 bỏ qua có chủ đích; mới ProjectAgentTest 5 ca gồm 1 ca chạy thật với cổng: AI giả LIST→READ→FIND→EDIT→CREATE→EDIT chưa đọc→LIST ra ngoài→trả lời; kiểm nội dung tệp, sao lưu, mọi lượt ≤2000 ký tự; ca từ chối ghi → dừng, tệp không đổi); cổng 32/32 PASS.
+- APK v1.3-a05.10, 8.367.599 byte, SHA-256 486a0c340cca0095…, apksigner OK. Chưa LIVE.
+- Giới hạn: mỗi lượt AI chỉ thấy ~900 ký tự tệp (giới hạn 2000 ký tự/tin của cổng); Qwen 1.7B dễ sai cú pháp hành động, nên dùng GPT; mỗi bước là 1 lượt GPT (giới hạn --gpt-limit mặc định 20 lượt/phiên cổng).
+- LIVE 22:46 (ảnh Tín): một phiên Claude khác ("Xây dựng dự án AI", môi trường Default) không thấy A05 vì A05 nằm ở nhánh `claude/ui-chatgpt-20261216` của AI-Offline-Android, không phải nhánh mặc định (tìm mã GitHub chỉ quét nhánh mặc định).

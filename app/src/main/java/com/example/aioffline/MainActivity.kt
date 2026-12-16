@@ -40,6 +40,8 @@ import com.example.aioffline.ui.BottomBar
 import com.example.aioffline.ui.MemoryScreen
 import com.example.aioffline.ui.LocalBrowserState
 import com.example.aioffline.ui.LocalFilesPane
+import com.example.aioffline.ui.PendingEdit
+import com.example.aioffline.ui.EditConfirmDialog
 import com.example.aioffline.ui.Tab
 import kotlinx.coroutines.CompletableDeferred
 import com.example.aioffline.ui.SettingsScreen
@@ -133,6 +135,10 @@ private fun AppRoot(
     var agentOn by rememberSaveable { mutableStateOf(false) }
     var askTerminal by remember { mutableStateOf(false) }
     var askWrite by remember { mutableStateOf(false) }
+    // "AI tự đọc & sửa dự án": the AI works in the folder open in Kho mã → Trên máy.
+    var projectOn by rememberSaveable { mutableStateOf(false) }
+    var askProject by remember { mutableStateOf(false) }
+    var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     val repoState = remember { RepoBrowserState() }
@@ -203,6 +209,43 @@ private fun AppRoot(
         return try { answer.await() } finally { pendingRun = null }
     }
 
+    /** Shows the diff of a write the AI wants; true when the user accepts (which also grants "Ghi và sửa mã" if missing). */
+    suspend fun confirmEdit(path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean): Boolean {
+        val grants = !permissions.allows(AiPermission.WRITE_CODE)
+        if (!grants && !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE)) return true
+        val answer = CompletableDeferred<Boolean>()
+        pendingEdit = PendingEdit(path, diff, isNew, grants, answer)
+        val ok = try { answer.await() } finally { pendingEdit = null }
+        if (ok && grants) {
+            permissions = permissions.copy(granted = permissions.granted + AiPermission.WRITE_CODE)
+            permissionStore.save(permissions)
+        }
+        return ok
+    }
+
+    /** The AI reads (LIST/READ/FIND, no confirmation) and edits (EDIT/CREATE, diff + backup) files in one project folder. */
+    suspend fun runProject(question: String, selectedMode: AssistantMode) {
+        val client = GatewayClient(pairing)
+        val runner = ProjectRunner(
+            LocalFiles(pairing),
+            ask = { prompt ->
+                liveText.value = ""
+                withContext(Dispatchers.IO) {
+                    runCatching { HybridAssistant(engine, client).reply(question, emptyList(), selectedMode, { liveText.value = it }, prompt) }
+                        .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
+                }
+            },
+            confirm = { path, diff, isNew -> confirmEdit(path, diff, isNew) },
+            say = { text, source -> liveText.value = ""; messages += ChatMessage(nextMessageId++, text, false, source); persist() },
+            canRead = { permissions.allows(AiPermission.READ_FILES) }
+        )
+        val final = runner.run(question, localState.path ?: "~") ?: return
+        val streamed = liveText.value.isNotBlank()
+        liveText.value = ""
+        messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án", animate = !streamed)
+        persist()
+    }
+
     fun needsConfirm(command: String) = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND) ||
         (permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE) && TerminalAgent.isDestructive(command)) ||
         (permissions.mustConfirm(ConfirmAction.INSTALL_APP) && TerminalAgent.installs(command))
@@ -249,6 +292,14 @@ private fun AppRoot(
         responding = true
         scope.launch {
             val selectedMode = mode
+            if (attached == null && projectOn && permissions.allows(AiPermission.READ_FILES)) {
+                runProject(question, selectedMode)
+                responding = false
+                liveText.value = ""
+                persist()
+                refreshStatus()
+                return@launch
+            }
             if (attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
                 runAgent(question, history, selectedMode)
                 responding = false
@@ -342,15 +393,25 @@ private fun AppRoot(
                 onStatus = { screen = Screen.SETTINGS },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
-                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) agentOn = false } else askInternet = true
+                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { agentOn = false; projectOn = false } } else askInternet = true
                 },
                 agentOn = agentOn && permissions.allows(AiPermission.RUN_TERMUX),
                 agentAsks = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND),
                 onToggleAgent = {
                     when {
                         agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = false
-                        permissions.allows(AiPermission.RUN_TERMUX) -> { agentOn = true; webOn = false }
+                        permissions.allows(AiPermission.RUN_TERMUX) -> { agentOn = true; webOn = false; projectOn = false }
                         else -> askTerminal = true
+                    }
+                },
+                projectOn = projectOn && permissions.allows(AiPermission.READ_FILES),
+                projectLabel = localState.path?.let { LocalFiles.label(it, localState.home) } ?: "~",
+                projectAsks = permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE),
+                onToggleProject = {
+                    when {
+                        projectOn && permissions.allows(AiPermission.READ_FILES) -> projectOn = false
+                        permissions.allows(AiPermission.READ_FILES) -> { projectOn = true; agentOn = false; webOn = false }
+                        else -> askProject = true
                     }
                 },
                 attachment = attachment?.label,
@@ -508,7 +569,7 @@ private fun AppRoot(
             askTerminal = false
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.RUN_TERMUX)
-                permissionStore.save(permissions); agentOn = true; webOn = false
+                permissionStore.save(permissions); agentOn = true; webOn = false; projectOn = false
             }
         },
         onDismiss = { askTerminal = false }
@@ -527,6 +588,22 @@ private fun AppRoot(
         },
         onDismiss = { askWrite = false }
     )
+    if (askProject) MonoDialog(
+        "Cho AI tự đọc & sửa dự án?",
+        if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else "AI tự xem thư mục, đọc và tìm trong tệp của thư mục đang mở ở Kho mã → Trên máy (cổng ai-on --allow-run). " +
+            "Khi AI muốn sửa hoặc tạo tệp, bạn xem thay đổi trước; bản cũ luôn được sao lưu.",
+        if (permissions.paused) "Đóng" else "Cho phép",
+        onConfirm = {
+            askProject = false
+            if (!permissions.paused) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)
+                permissionStore.save(permissions); projectOn = true; agentOn = false; webOn = false
+            }
+        },
+        onDismiss = { askProject = false }
+    )
+    pendingEdit?.let { e -> EditConfirmDialog(e, onConfirm = { e.answer.complete(true) }, onDismiss = { e.answer.complete(false) }) }
     pendingRun?.let { (command, answer) ->
         val notes = buildString {
             append("$ ").append(command.take(600))

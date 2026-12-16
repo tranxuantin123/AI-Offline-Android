@@ -8,6 +8,8 @@ import java.net.URL
 
 internal data class FsEntry(val name: String, val path: String, val isDir: Boolean, val size: Long)
 internal data class FsListing(val path: String, val home: String, val entries: List<FsEntry>, val truncated: Boolean)
+internal data class FsHit(val path: String, val line: Int, val text: String)
+internal data class FsSearch(val path: String, val names: List<String>, val hits: List<FsHit>, val truncated: Boolean)
 internal data class FsFile(val path: String, val size: Long, val sha: String, val text: String?, val binary: Boolean, val tooLarge: Boolean)
 /** [setup]: the gateway must be started or updated in Termux (ai-on --update --allow-run) before files can be opened. */
 internal class FsException(message: String, val setup: Boolean = false) : Exception(message)
@@ -44,6 +46,14 @@ internal class LocalFiles(private val pairing: String) {
             o.optString("path"), o.optLong("size"), o.optString("sha"),
             if (o.isNull("text")) null else o.optString("text"), o.optBoolean("binary"), o.optBoolean("too_large")
         )
+
+        fun parseSearch(o: JSONObject): FsSearch {
+            val names = o.optJSONArray("names").let { a -> (0 until (a?.length() ?: 0)).map { a!!.optString(it) } }
+            val hits = o.optJSONArray("hits").let { a ->
+                (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map { FsHit(it.optString("path"), it.optInt("line"), it.optString("text")) }
+            }
+            return FsSearch(o.optString("path"), names, hits, o.optBoolean("truncated"))
+        }
 
         /** Like Termux: the home folder shows as "~". */
         fun label(path: String, home: String) = Terminal.label(path, home.ifEmpty { null })
@@ -84,6 +94,8 @@ internal class LocalFiles(private val pairing: String) {
 
     fun list(path: String?): FsListing = parseListing(call("/fs/list", JSONObject().put("path", path ?: "~")))
     fun read(path: String): FsFile = parseFile(call("/fs/read", JSONObject().put("path", path)))
+    /** File names and lines under [path] containing [query] (case and Vietnamese marks ignored). */
+    fun search(path: String, query: String): FsSearch = parseSearch(call("/fs/search", JSONObject().put("path", path).put("query", query), 30_000))
     /** [sha] is the hash the file had when read ("" for a new file); returns the backup path ("" when new). */
     fun write(path: String, text: String, sha: String): Pair<String, String> {
         val o = call("/fs/write", JSONObject().put("path", path).put("text", text).put("sha", sha), 60_000)

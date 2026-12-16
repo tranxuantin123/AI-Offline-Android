@@ -16,7 +16,8 @@ internal enum class ConfirmAction(val title: String) {
     DELETE_OVERWRITE("Xóa hoặc ghi đè tệp"),
     INSTALL_APP("Cài đặt ứng dụng"),
     PAID_API("Dùng API tính phí"),
-    RUN_AI_COMMAND("AI tự chạy lệnh Terminal")
+    RUN_AI_COMMAND("AI tự chạy lệnh Terminal"),
+    AI_EDIT_FILE("AI tự sửa tệp dự án")
 }
 
 internal data class PermissionSettings(

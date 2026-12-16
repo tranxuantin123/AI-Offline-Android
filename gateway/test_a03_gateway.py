@@ -272,6 +272,25 @@ class LocalFilesTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.fs.list({'path': '~/khong-co'})
 
+    def test_search_names_and_lines(self):
+        import os
+        os.makedirs(os.path.join(self.home, 'proj', 'node_modules'))
+        os.makedirs(os.path.join(self.home, 'proj', '.git'))
+        with open(os.path.join(self.home, 'proj', 'src', 'Main.kt'), 'w') as f:
+            f.write('// Màn hình chính\nfun hienThi() = 1\n')
+        for skip in ('node_modules/x.js', '.git/config'):
+            with open(os.path.join(self.home, 'proj', skip), 'w') as f:
+                f.write('hienThi\n')
+        r = self.fs.search({'path': '~/proj', 'query': 'MAN HINH'})
+        self.assertEqual([(os.path.basename(h['path']), h['line']) for h in r['hits']], [('Main.kt', 1)])
+        r = self.fs.search({'path': '~/proj', 'query': 'hienthi'})
+        self.assertEqual([os.path.basename(h['path']) for h in r['hits']], ['Main.kt'])
+        self.assertEqual([os.path.basename(n) for n in self.fs.search({'path': '~/proj', 'query': 'main'})['names']], ['Main.kt'])
+        with self.assertRaises(ValueError):
+            self.fs.search({'path': '~/proj', 'query': '  '})
+        with self.assertRaises(PermissionError):
+            self.fs.search({'path': '/etc', 'query': 'root'})
+
     def test_endpoint_needs_allow_run(self):
         gw = a03_gateway.Gateway('F' * 43)
         with self.assertRaises(a03_gateway.RunDisabled):

@@ -242,7 +242,9 @@ def run_shell(command, timeout, cwd=None, session=None):
             'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
 
 FS_MAX_FILE, FS_MAX_BODY, FS_MAX_ENTRIES = 1_000_000, 6_000_000, 500
-FS_PATHS = ('/fs/list', '/fs/read', '/fs/write')
+FS_PATHS = ('/fs/list', '/fs/read', '/fs/write', '/fs/search')
+FS_SKIP_DIRS = {'node_modules', 'build', 'dist', '__pycache__', 'venv', 'site-packages', 'Android', 'DCIM'}
+FS_SEARCH_FILES, FS_SEARCH_HITS, FS_SEARCH_SECONDS = 3000, 40, 8.0
 
 class FsConflict(Exception):
     pass
@@ -303,6 +305,54 @@ class LocalFiles:
             except UnicodeDecodeError:
                 binary = True
         return {'ok': True, 'path': path, 'size': size, 'too_large': False, 'binary': binary, 'text': text, 'sha': self.sha(data)}
+
+    @staticmethod
+    def fold(text):
+        import unicodedata
+        return ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not unicodedata.combining(c)).replace('đ', 'd')
+
+    def search(self, body):
+        """File names and text lines under a folder containing the query (case and Vietnamese marks ignored).
+        Skips hidden and build folders, links, binary files and files over the read limit; bounded in files, hits and time."""
+        root, query = self.resolve(body.get('path') or '~'), body.get('query')
+        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 200:
+            raise ValueError('invalid query')
+        if not os.path.exists(root):
+            raise FileNotFoundError(root)
+        if not os.path.isdir(root):
+            raise NotADirectoryError(root)
+        q = self.fold(query.strip())
+        names, hits, scanned, truncated = [], [], 0, False
+        deadline = time.monotonic() + FS_SEARCH_SECONDS
+        for folder, dirs, files in os.walk(root):
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in FS_SKIP_DIRS)
+            for name in sorted(files):
+                if scanned >= FS_SEARCH_FILES or time.monotonic() > deadline:
+                    truncated = True
+                    break
+                full = os.path.join(folder, name)
+                if q in self.fold(name) and len(names) < FS_SEARCH_HITS:
+                    names.append(full)
+                if len(hits) >= FS_SEARCH_HITS or name.startswith('.') or os.path.islink(full):
+                    continue
+                try:
+                    if os.path.getsize(full) > FS_MAX_FILE:
+                        continue
+                    with open(full, 'rb') as f:
+                        data = f.read()
+                except OSError:
+                    continue
+                scanned += 1
+                if b'\x00' in data[:8000]:
+                    continue
+                for number, line in enumerate(data.decode('utf-8', 'replace').splitlines(), 1):
+                    if q in self.fold(line):
+                        hits.append({'path': full, 'line': number, 'text': line.strip()[:200]})
+                        if len(hits) >= FS_SEARCH_HITS:
+                            break
+            if truncated:
+                break
+        return {'ok': True, 'path': root, 'names': names, 'hits': hits, 'truncated': truncated or len(hits) >= FS_SEARCH_HITS}
 
     def write(self, body):
         path, text, expected = self.resolve(body.get('path')), body.get('text'), body.get('sha')
@@ -403,7 +453,8 @@ class Gateway:
         # Same switch as commands: files are reachable only when Termux started the gateway with --allow-run.
         if not self.allow_run:
             raise RunDisabled()
-        return {'/fs/list': self.files.list, '/fs/read': self.files.read, '/fs/write': self.files.write}[path](body)
+        return {'/fs/list': self.files.list, '/fs/read': self.files.read, '/fs/write': self.files.write,
+                '/fs/search': self.files.search}[path](body)
 
     def stop_run(self):
         if not self.allow_run:

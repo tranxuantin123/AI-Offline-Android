@@ -306,17 +306,7 @@ private fun ProposalView(p: EditProposal, onWrite: () -> Unit, onEdit: () -> Uni
         if (p.truncated) Note("Đoạn AI trả về ngắn hơn nhiều so với bản gốc, có thể bị cắt. Kiểm tra kỹ trước khi ghi.", StatusLight.YELLOW)
         if (p.note.isNotBlank()) Text(p.note, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(p.diff) { d ->
-                Row(Modifier.fillMaxWidth().background(if (d.kind == '+') c.composer else c.background)) {
-                    Text((d.newNo ?: d.oldNo)?.toString().orEmpty(), fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary, modifier = Modifier.width(44.dp).padding(end = 6.dp))
-                    Text(if (d.kind == ' ') " " else if (d.kind == '+') "+" else "−", fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp, color = c.text, modifier = Modifier.width(14.dp))
-                    Text(
-                        d.text, fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp,
-                        color = if (d.kind == '-' || d.kind == ' ') c.textSecondary else c.text,
-                        textDecoration = if (d.kind == '-') TextDecoration.LineThrough else null
-                    )
-                }
-            }
+            items(p.diff) { d -> DiffRow(d) }
         }
     }
 }
@@ -372,3 +362,47 @@ private fun GatewaySetup(problem: String, onRetry: () -> Unit) {
         PillButton("Kiểm tra lại", primary = true, onClick = onRetry)
     }
 }
+
+/** One diff line: − removed (struck through), + added (on the input background), unchanged lines dimmed. */
+@Composable
+internal fun DiffRow(d: CodeEdit.DiffLine, inDialog: Boolean = false) {
+    val c = LocalChatColors.current
+    Row(Modifier.fillMaxWidth().background(if (d.kind == '+') c.composer else if (inDialog) c.drawer else c.background)) {
+        Text((d.newNo ?: d.oldNo)?.toString().orEmpty(), fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary, modifier = Modifier.width(44.dp).padding(end = 6.dp))
+        Text(if (d.kind == ' ') " " else if (d.kind == '+') "+" else "−", fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp, color = c.text, modifier = Modifier.width(14.dp))
+        Text(
+            d.text, fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp,
+            color = if (d.kind == '-' || d.kind == ' ') c.textSecondary else c.text,
+            textDecoration = if (d.kind == '-') TextDecoration.LineThrough else null
+        )
+    }
+}
+
+/** A write the AI wants to make, waiting for the user. */
+internal class PendingEdit(val path: String, val diff: List<CodeEdit.DiffLine>, val isNew: Boolean, val grantsWrite: Boolean,
+                           val answer: kotlinx.coroutines.CompletableDeferred<Boolean>)
+
+@Composable
+internal fun EditConfirmDialog(edit: PendingEdit, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalChatColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.drawer,
+        title = { Text(if (edit.isNew) "AI muốn tạo tệp" else "AI muốn sửa tệp", style = MaterialTheme.typography.titleMedium, color = c.text) },
+        text = {
+            Column {
+                Text(edit.path, fontFamily = Mono, fontSize = 13.sp, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "− dòng bỏ, + dòng mới. Bản cũ được sao lưu trong ~/.a03/backups." +
+                        (if (edit.grantsWrite) " Bấm Ghi cũng bật quyền \"Ghi và sửa mã\"." else "") +
+                        " Tắt hỏi: Quyền của AI → \"AI tự sửa tệp dự án\".",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(vertical = 6.dp)
+                )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) { items(edit.diff) { DiffRow(it, inDialog = true) } }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Ghi", color = c.text) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Bỏ qua", color = c.textSecondary) } }
+    )
+}
+

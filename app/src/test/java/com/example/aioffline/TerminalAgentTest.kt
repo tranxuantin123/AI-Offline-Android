@@ -65,7 +65,7 @@ class PermissionStoreMigrationTest {
         ctx.getSharedPreferences("ai_permissions", Context.MODE_PRIVATE).edit().putString("confirm", "PAID_API").commit()
         val store = PermissionStore(ctx)
         val loaded = store.load()
-        assertEquals(setOf(ConfirmAction.PAID_API, ConfirmAction.RUN_AI_COMMAND), loaded.confirm)
+        assertEquals(setOf(ConfirmAction.PAID_API, ConfirmAction.RUN_AI_COMMAND, ConfirmAction.AI_EDIT_FILE), loaded.confirm)
         store.save(loaded.copy(confirm = setOf(ConfirmAction.PAID_API)))
         Thread.sleep(50)
         assertEquals(setOf(ConfirmAction.PAID_API), PermissionStore(ctx).load().confirm)
