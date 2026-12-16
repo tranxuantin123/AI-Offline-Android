@@ -108,7 +108,7 @@ internal fun ChatScreen(
                     Modifier.clip(RoundedCornerShape(10.dp)).clickable { modeMenu = true }.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("AI Ngoại Tuyến", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text("A XT AI", style = MaterialTheme.typography.titleMedium, color = c.text)
                     Spacer(Modifier.width(6.dp))
                     Text(mode.label(), style = MaterialTheme.typography.titleMedium, color = c.textSecondary)
                     Icon(AppIcons.ChevronDown, null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
