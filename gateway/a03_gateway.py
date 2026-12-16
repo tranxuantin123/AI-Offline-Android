@@ -241,6 +241,105 @@ def run_shell(command, timeout, cwd=None, session=None):
     return {'ok': True, 'exit': proc.returncode, 'output': text, 'timed_out': timed_out, 'stopped': stopped,
             'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
 
+FS_MAX_FILE, FS_MAX_BODY, FS_MAX_ENTRIES = 200_000, 1_000_000, 500
+FS_PATHS = ('/fs/list', '/fs/read', '/fs/write')
+
+class FsConflict(Exception):
+    pass
+
+class LocalFiles:
+    """Project files for the app: only inside the Termux home and the phone's shared storage. Every write is backed up."""
+    def __init__(self, home=None, extra_roots=('/storage/emulated/0',), backup_dir=None):
+        self.home = os.path.realpath(home or str(Path.home()))
+        self.roots = [self.home] + [os.path.realpath(r) for r in extra_roots if os.path.isdir(r)]
+        self.backup_dir = backup_dir or os.path.join(self.home, '.a03', 'backups')
+
+    def resolve(self, path):
+        if not isinstance(path, str) or not path or len(path) > 1024 or '\x00' in path:
+            raise ValueError('invalid path')
+        if path == '~' or path.startswith('~/'):
+            path = self.home + path[1:]
+        elif not os.path.isabs(path):
+            path = os.path.join(self.home, path)
+        real = os.path.realpath(path)
+        if not any(real == r or real.startswith(r + os.sep) for r in self.roots):
+            raise PermissionError('outside_root')
+        return real
+
+    @staticmethod
+    def sha(data):
+        import hashlib
+        return hashlib.sha256(data).hexdigest()
+
+    def list(self, body):
+        path = self.resolve(body.get('path') or '~')
+        if not os.path.isdir(path):
+            raise NotADirectoryError(path)
+        entries = []
+        with os.scandir(path) as it:
+            for e in it:
+                with contextlib.suppress(OSError):
+                    is_dir = e.is_dir()
+                    entries.append({'name': e.name, 'dir': is_dir, 'size': 0 if is_dir else e.stat().st_size})
+        entries.sort(key=lambda x: (not x['dir'], x['name'].lower()))
+        return {'ok': True, 'path': path, 'home': self.home, 'truncated': len(entries) > FS_MAX_ENTRIES, 'entries': entries[:FS_MAX_ENTRIES]}
+
+    def read(self, body):
+        path = self.resolve(body.get('path'))
+        size = os.path.getsize(path)
+        if os.path.isdir(path):
+            raise IsADirectoryError(path)
+        if size > FS_MAX_FILE:
+            return {'ok': True, 'path': path, 'size': size, 'too_large': True, 'binary': False, 'text': None, 'sha': ''}
+        with open(path, 'rb') as f:
+            data = f.read()
+        binary = b'\x00' in data[:8000]
+        text = None
+        if not binary:
+            try:
+                text = data.decode('utf-8')
+            except UnicodeDecodeError:
+                binary = True
+        return {'ok': True, 'path': path, 'size': size, 'too_large': False, 'binary': binary, 'text': text, 'sha': self.sha(data)}
+
+    def write(self, body):
+        path, text, expected = self.resolve(body.get('path')), body.get('text'), body.get('sha')
+        if not isinstance(text, str) or len(text) > FS_MAX_FILE or not isinstance(expected, str):
+            raise ValueError('invalid write')
+        if os.path.isdir(path):
+            raise IsADirectoryError(path)
+        exists = os.path.exists(path)
+        backup = ''
+        if exists:
+            with open(path, 'rb') as f:
+                old = f.read()
+            # Written elsewhere since the app read it: do not overwrite someone else's change.
+            if self.sha(old) != expected:
+                raise FsConflict()
+            root = next(r for r in self.roots if path == r or path.startswith(r + os.sep))
+            backup = os.path.join(self.backup_dir, time.strftime('%Y%m%d-%H%M%S'), os.path.basename(root) + path[len(root):])
+            os.makedirs(os.path.dirname(backup), mode=0o700, exist_ok=True)
+            shutil.copy2(path, backup)
+        elif expected:
+            raise FsConflict()
+        if not os.path.isdir(os.path.dirname(path)):
+            raise FileNotFoundError(os.path.dirname(path))
+        data = text.encode('utf-8')
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.a05w')
+        try:
+            with os.fdopen(fd, 'wb') as f:
+                f.write(data)
+            if exists:
+                with contextlib.suppress(OSError):
+                    shutil.copymode(path, tmp)
+            os.replace(tmp, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        print('A05_WRITE: ' + path + (' (sao lưu: ' + backup + ')' if backup else ' (tệp mới)'), flush=True)
+        return {'ok': True, 'path': path, 'sha': self.sha(data), 'backup': backup}
+
 class RunDisabled(Exception):
     pass
 
@@ -258,6 +357,7 @@ class Gateway:
         self.lock = threading.Lock()
         self.allow_run, self.runner, self.run_lock = allow_run, runner, threading.Lock()
         self.shell = ShellSession()
+        self.files = LocalFiles()
 
     def pair(self):
         with self.lock:
@@ -292,6 +392,12 @@ class Gateway:
             return self.runner(command, timeout, cwd, self.shell)
         finally:
             self.run_lock.release()
+
+    def fs(self, path, body):
+        # Same switch as commands: files are reachable only when Termux started the gateway with --allow-run.
+        if not self.allow_run:
+            raise RunDisabled()
+        return {'/fs/list': self.files.list, '/fs/read': self.files.read, '/fs/write': self.files.write}[path](body)
 
     def stop_run(self):
         if not self.allow_run:
@@ -414,27 +520,37 @@ def handler_for(gateway):
                 return None
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
-            if self.path not in ('/chat', '/chat-stream', '/run', '/run-stop'):
+            if self.path not in ('/chat', '/chat-stream', '/run', '/run-stop') + FS_PATHS:
                 return self.reply(404, {'ok': False, 'error': 'not_found'})
             try:
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
                     raise ValueError('invalid encoding')
                 length = int(self.headers.get('Content-Length', '0'))
-                if not 1 <= length <= MAX_BODY:
+                if not 1 <= length <= (FS_MAX_BODY if self.path == '/fs/write' else MAX_BODY):
                     raise ValueError('invalid length')
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ValueError('truncated')
                 body = json.loads(raw.decode('utf-8'))
-                if self.path in ('/run', '/run-stop'):
+                if self.path in ('/run', '/run-stop') + FS_PATHS:
                     if not isinstance(body, dict):
                         raise ValueError('invalid body')
                     try:
+                        if self.path in FS_PATHS:
+                            return self.reply(200, gateway.fs(self.path, body))
                         return self.reply(200, gateway.run(body) if self.path == '/run' else gateway.stop_run())
                     except RunDisabled:
                         return self.reply(403, {'ok': False, 'error': 'run_disabled'})
                     except RunBusy:
                         return self.reply(409, {'ok': False, 'error': 'run_busy'})
+                    except FsConflict:
+                        return self.reply(409, {'ok': False, 'error': 'changed'})
+                    except PermissionError:
+                        return self.reply(403, {'ok': False, 'error': 'outside_root'})
+                    except FileNotFoundError:
+                        return self.reply(404, {'ok': False, 'error': 'not_found'})
+                    except (IsADirectoryError, NotADirectoryError):
+                        return self.reply(400, {'ok': False, 'error': 'wrong_type'})
                 if self.path == '/chat-stream':
                     source, _ = parse_messages(body)
                     if source != 'local':

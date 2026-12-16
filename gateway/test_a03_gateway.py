@@ -217,4 +217,49 @@ class RunCommandTest(AutoPairTest):
             self.assertEqual(json.loads(r.read()), {'ok': True, 'stopped': False})
         self.assertEqual(self.post_run(self.serve(a03_gateway.Gateway(self.TOKEN)), {'command': 'ls'})[0], 403)
 
+class LocalFilesTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile, os
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.home = os.path.realpath(self.tmp.name)
+        os.makedirs(os.path.join(self.home, 'proj', 'src'))
+        with open(os.path.join(self.home, 'proj', 'src', 'a.kt'), 'w') as f:
+            f.write('fun a() = 1\n')
+        self.fs = a03_gateway.LocalFiles(self.home, extra_roots=())
+
+    def test_list_read_write_with_backup(self):
+        import os
+        listing = self.fs.list({'path': '~/proj'})
+        self.assertEqual([e['name'] for e in listing['entries']], ['src'])
+        r = self.fs.read({'path': '~/proj/src/a.kt'})
+        self.assertEqual(r['text'], 'fun a() = 1\n')
+        w = self.fs.write({'path': '~/proj/src/a.kt', 'text': 'fun a() = 2\n', 'sha': r['sha']})
+        self.assertEqual(self.fs.read({'path': 'proj/src/a.kt'})['text'], 'fun a() = 2\n')
+        with open(w['backup']) as f:
+            self.assertEqual(f.read(), 'fun a() = 1\n')
+        with self.assertRaises(a03_gateway.FsConflict):
+            self.fs.write({'path': '~/proj/src/a.kt', 'text': 'x', 'sha': r['sha']})
+        self.assertEqual(self.fs.write({'path': '~/proj/src/new.kt', 'text': 'moi', 'sha': ''})['backup'], '')
+        with self.assertRaises(a03_gateway.FsConflict):
+            self.fs.write({'path': '~/proj/src/new.kt', 'text': 'de', 'sha': ''})
+
+    def test_stays_inside_roots_and_flags_binary(self):
+        import os
+        for bad in ('/etc/passwd', '~/../x', '../../etc'):
+            with self.assertRaises(PermissionError):
+                self.fs.read({'path': bad})
+        os.symlink('/etc', os.path.join(self.home, 'link'))
+        with self.assertRaises(PermissionError):
+            self.fs.list({'path': '~/link'})
+        with open(os.path.join(self.home, 'b.bin'), 'wb') as f:
+            f.write(b'\x00\x01')
+        self.assertTrue(self.fs.read({'path': '~/b.bin'})['binary'])
+
+    def test_endpoint_needs_allow_run(self):
+        gw = a03_gateway.Gateway('F' * 43)
+        with self.assertRaises(a03_gateway.RunDisabled):
+            gw.fs('/fs/list', {'path': '~'})
+        gw = a03_gateway.Gateway('F' * 43, allow_run=True); gw.files = self.fs
+        self.assertTrue(gw.fs('/fs/list', {'path': '~'})['ok'])
+
 if __name__ == '__main__': unittest.main()
