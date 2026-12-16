@@ -3,24 +3,31 @@ package com.example.aioffline
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.core.view.WindowCompat
+import com.example.aioffline.ui.AppTheme
+import com.example.aioffline.ui.ChatMessage
+import com.example.aioffline.ui.ChatScreen
+import com.example.aioffline.ui.CodeRepoScreen
+import com.example.aioffline.ui.ConsentDialog
+import com.example.aioffline.ui.DrawerContent
+import com.example.aioffline.ui.SettingsScreen
+import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 
 private class LocalAnswerMemory(context: Context) : AnswerMemory {
     private val prefs = context.getSharedPreferences("offline_answers", Context.MODE_PRIVATE)
@@ -30,219 +37,219 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-private data class ChatMessage(val text: String, val fromUser: Boolean, val source: String = "")
+internal enum class Screen { CHAT, CODE, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val engine = OfflineEngine(LocalAnswerMemory(applicationContext))
         val pairingStore = PairingStore(applicationContext)
+        val prefs = UiPrefs(applicationContext)
+        val store = ConversationStore(File(filesDir, "conversations.json"))
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
-                    OfflineChat(engine, pairingStore)
+            var themeMode by remember { mutableStateOf(prefs.themeMode) }
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
                 }
+            }
+            AppTheme(dark) {
+                AppRoot(
+                    engine, pairingStore, store, themeMode,
+                    onThemeChange = { themeMode = it; prefs.themeMode = it },
+                    appInfo = "$packageName • v$version"
+                )
             }
         }
     }
 }
 
 @Composable
-private fun OfflineChat(engine: OfflineEngine, pairingStore: PairingStore) {
-    val messages = remember {
-        mutableStateListOf(ChatMessage("Xin chào! Mình tự ghi nhớ thông tin của bạn. Kết nối cổng AI để trò chuyện với mô hình ngôn ngữ ngoại tuyến; GPT chỉ dùng khi bạn chọn.", false))
-    }
-    var input by rememberSaveable { mutableStateOf("") }
-    var teaching by rememberSaveable { mutableStateOf(false) }
-    var lastQuestion by rememberSaveable { mutableStateOf("") }
-    var responding by remember { mutableStateOf(false) }
-    var pairing by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(AssistantMode.OFFLINE) }
-    var connectionDialog by remember { mutableStateOf(false) }
-    var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
-    var status by remember { mutableStateOf("Chưa kiểm tra kết nối") }
-    val contextHistory = remember { mutableStateListOf<Turn>() }
-    val liveText = remember { MutableStateFlow("") }
-    val preview by liveText.collectAsState()
-    LaunchedEffect(Unit) { pairing = withContext(Dispatchers.IO) { pairingStore.load() } }
-
+private fun AppRoot(
+    engine: OfflineEngine,
+    pairingStore: PairingStore,
+    store: ConversationStore,
+    themeMode: ThemeMode,
+    onThemeChange: (ThemeMode) -> Unit,
+    appInfo: String
+) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    // One writer so history snapshots reach disk in the order they were taken.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val writer = remember { Dispatchers.IO.limitedParallelism(1) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    val conversations = remember { mutableStateListOf<Conversation>() }
+    var currentId by rememberSaveable { mutableStateOf<String?>(null) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    var nextMessageId by remember { mutableLongStateOf(1L) }
+    var responding by remember { mutableStateOf(false) }
+    val liveText = remember { MutableStateFlow("") }
+    var mode by remember { mutableStateOf(AssistantMode.OFFLINE) }
+    var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
+    var pairing by remember { mutableStateOf("") }
+    var connection by remember { mutableStateOf(ConnectionState()) }
+    var checking by remember { mutableStateOf(false) }
+    var teaching by remember { mutableStateOf(false) }
+    var lastQuestion by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(messages.size, responding, preview.length / 80) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex + if (responding) 1 else 0)
+    fun show(conversation: Conversation?) {
+        messages.clear()
+        conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
+        currentId = conversation?.id
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("AI Ngoại Tuyến", style = MaterialTheme.typography.headlineSmall)
-                Text("Trợ lý A03 • Phản hồi trực tiếp", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary)
+    fun persist() {
+        if (messages.isEmpty()) return
+        val id = currentId ?: UUID.randomUUID().toString().also { currentId = it }
+        val existing = conversations.firstOrNull { it.id == id }
+        val updated = Conversation(
+            id = id,
+            title = existing?.title ?: ConversationStore.titleFrom(messages.first { it.fromUser }.text),
+            updatedAt = System.currentTimeMillis(),
+            messages = messages.map { StoredMessage(it.text, it.fromUser, it.source) }
+        )
+        conversations.removeAll { it.id == id }
+        conversations.add(0, updated)
+        val snapshot = conversations.toList()
+        scope.launch(writer) { store.save(snapshot) }
+    }
+
+    fun refreshStatus(code: String = pairing) {
+        if (checking) return
+        checking = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ConnectionState(true, GatewayClient(code).status(), GatewayClient.bridgeHealth())
             }
-            OutlinedButton(enabled = !responding, onClick = { connectionDialog = true }) { Text("Kết nối") }
+            connection = result
+            checking = false
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AssistChip(onClick = { mode = AssistantMode.OFFLINE }, enabled = !responding,
-                label = { Text(if (mode == AssistantMode.OFFLINE) "✓ Offline" else "Offline") })
-            AssistChip(onClick = { if (mode != AssistantMode.AUTO_GPT) consentMode = AssistantMode.AUTO_GPT }, enabled = !responding,
-                label = { Text(if (mode == AssistantMode.AUTO_GPT) "✓ Tự động + GPT" else "Tự động + GPT") })
-            AssistChip(onClick = { if (mode != AssistantMode.GPT) consentMode = AssistantMode.GPT }, enabled = !responding,
-                label = { Text(if (mode == AssistantMode.GPT) "✓ GPT" else "GPT") })
-        }
-        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        HorizontalDivider()
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(messages) { message ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = if (message.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(0.88f),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (message.fromUser) "Bạn" else if (message.source.isBlank()) "AI" else message.source, style = MaterialTheme.typography.labelSmall)
-                            Text(message.text, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
+    }
+
+    LaunchedEffect(Unit) {
+        val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
+        conversations.clear(); conversations.addAll(loaded)
+        pairing = code
+        currentId?.let { id -> loaded.firstOrNull { it.id == id }?.let { show(it) } }
+        refreshStatus(code)
+    }
+
+    fun send(question: String) {
+        lastQuestion = question
+        val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
+        messages += ChatMessage(nextMessageId++, question, true)
+        persist()
+        liveText.value = ""
+        responding = true
+        scope.launch {
+            val selectedMode = mode
+            val client = GatewayClient(pairing)
+            val reply = withContext(Dispatchers.IO) {
+                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) { liveText.value = it } }
+                    .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
-            if (responding) item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                    Surface(modifier = Modifier.fillMaxWidth(0.88f), shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (preview.isBlank()) "Đang xử lý…" else "AI ngoại tuyến • Đang trả lời", style = MaterialTheme.typography.labelSmall)
-                            if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodyLarge)
-                            else LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            }
+            val streamed = liveText.value.isNotBlank()
+            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source, animate = !streamed)
+            responding = false
+            liveText.value = ""
+            persist()
+            refreshStatus()
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { if (it.length <= 2000) input = it },
-                label = { Text("Nhập câu hỏi") },
-                maxLines = 3,
-                modifier = Modifier.weight(1f)
+    }
+
+    BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+    BackHandler(enabled = !drawerState.isOpen && screen != Screen.CHAT) { screen = Screen.CHAT }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = screen != Screen.SETTINGS || drawerState.isOpen,
+        drawerContent = {
+            DrawerContent(
+                conversations = conversations,
+                currentId = if (screen == Screen.CHAT) currentId else null,
+                codeSelected = screen == Screen.CODE,
+                onNewChat = {
+                    if (!responding) show(null)
+                    screen = Screen.CHAT
+                    scope.launch { drawerState.close() }
+                },
+                onOpen = { c ->
+                    if (!responding) show(c)
+                    screen = Screen.CHAT
+                    scope.launch { drawerState.close() }
+                },
+                onDelete = { c ->
+                    conversations.removeAll { it.id == c.id }
+                    if (currentId == c.id && !responding) show(null)
+                    val snapshot = conversations.toList()
+                    scope.launch(writer) { store.save(snapshot) }
+                },
+                onCode = { screen = Screen.CODE; scope.launch { drawerState.close() } },
+                onSettings = { screen = Screen.SETTINGS; scope.launch { drawerState.close() } }
             )
-            Button(enabled = input.isNotBlank() && !responding, onClick = {
-                val question = input.trim()
-                lastQuestion = question
-                messages.add(ChatMessage(question, true))
-                input = ""
-                liveText.value = ""
-                responding = true
-                scope.launch {
-                    val history = contextHistory.toList()
-                    val selectedMode = mode
-                    val client = GatewayClient(pairing)
-                    val reply = withContext(Dispatchers.IO) {
-                        runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode) { liveText.value = it } }
-                            .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
-                    }
-                    messages.add(ChatMessage(reply.text, false, reply.source))
-                    contextHistory.add(Turn("user", question))
-                    contextHistory.add(Turn("assistant", reply.text))
-                    while (contextHistory.size > 12) contextHistory.removeAt(0)
-                    responding = false
-                    liveText.value = ""
-                }
-            }) { Text(if (responding) "…" else "Gửi") }
         }
-        Text("Offline mặc định. GPT chỉ được dùng nếu bạn chọn; có thể tính phí.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ) {
+        when (screen) {
+            Screen.CHAT -> ChatScreen(
+                messages = messages,
+                liveText = liveText,
+                responding = responding,
+                mode = mode,
+                connection = connection,
+                onMenu = { scope.launch { drawerState.open() } },
+                onNewChat = { if (!responding) show(null) },
+                onModeSelect = { m -> if (m == AssistantMode.OFFLINE) mode = m else if (m != mode) consentMode = m },
+                onStatus = { screen = Screen.SETTINGS },
+                onSend = ::send,
+                onAnimationDone = { id ->
+                    val i = messages.indexOfFirst { it.id == id }
+                    if (i >= 0) messages[i] = messages[i].copy(animate = false)
+                }
+            )
+            Screen.CODE -> CodeRepoScreen(onMenu = { scope.launch { drawerState.open() } })
+            Screen.SETTINGS -> SettingsScreen(
+                themeMode = themeMode,
+                onThemeChange = onThemeChange,
+                mode = mode,
+                onModeSelect = { m -> if (m == AssistantMode.OFFLINE) mode = m else if (m != mode) consentMode = m },
+                connection = connection,
+                checking = checking,
+                pairing = pairing,
+                onSavePairing = { code ->
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) { pairingStore.save(code) }
+                        if (saved) pairing = code
+                        refreshStatus(code)
+                    }
+                },
+                onRefresh = { refreshStatus() },
+                onTeach = { teaching = true },
+                memoryQuery = { command -> withContext(Dispatchers.IO) { runCatching { engine.handleMemory(command) }.getOrNull() } },
+                onClearHistory = {
+                    conversations.clear()
+                    if (!responding) show(null)
+                    scope.launch(writer) { store.save(emptyList()) }
+                },
+                historyCount = conversations.size,
+                appInfo = appInfo,
+                onBack = { screen = Screen.CHAT }
+            )
+        }
     }
 
-    if (consentMode != null) {
-        AlertDialog(onDismissRequest = { consentMode = null }, title = { Text("Cho phép GPT trực tuyến?") },
-            text = { Text("GPT sẽ nhận riêng tin nhắn bạn gửi trong chế độ này. Không tự gửi bộ nhớ hoặc lịch sử cục bộ. API có thể tính phí. Tùy chọn có hiệu lực trong phiên mở ứng dụng này.") },
-            confirmButton = { Button(onClick = { mode = consentMode ?: AssistantMode.OFFLINE; consentMode = null }) { Text("Đồng ý") } },
-            dismissButton = { TextButton(onClick = { consentMode = null }) { Text("Hủy") } })
-    }
-    if (connectionDialog) {
-        var draft by remember { mutableStateOf(pairing) }
-        var checking by remember { mutableStateOf(false) }
-        var details by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { if (!checking) connectionDialog = false }, title = { Text("Kết nối cổng AI") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chạy cổng AI A03 riêng trong Termux. Nhập mã ghép nối hiện trên Termux; không nhập API key GPT vào APK.")
-                OutlinedTextField(value = draft, onValueChange = { if (it.length <= 100) draft = it }, enabled = !checking,
-                    singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("Mã ghép nối") })
-                if (details.isNotBlank()) Text(details)
-                TextButton(enabled = !checking, onClick = { connectionDialog = false; teaching = true }) { Text("Dạy thêm thủ công (tùy chọn)") }
-            } },
-            confirmButton = { Button(enabled = !checking, onClick = {
-                checking = true
-                scope.launch {
-                    val code = draft.trim()
-                    val result = withContext(Dispatchers.IO) {
-                        val saved = pairingStore.save(code)
-                        Triple(saved, GatewayClient(code).status(), GatewayClient.bridgeHealth())
-                    }
-                    if (result.first) pairing = code
-                    val g = result.second
-                    details = (if (!result.first) "Không lưu được mã; kiểm tra mã ghép nối.\n" else "") +
-                        "Cổng AI: ${if (g.reachable) "đã ghép nối" else "chưa kết nối"}\n" +
-                        "Mô hình GGUF: ${if (g.localReady) "sẵn sàng" else "chưa sẵn sàng"}\n" +
-                        "GPT: ${if (g.gptConfigured) "đã cấu hình (chưa gọi API)" else "chưa cấu hình"}\n" +
-                        "Termux Bridge /health: ${if (result.third) "HTTP 200" else "chưa phản hồi"} (chỉ đọc)"
-                    status = if (g.reachable) "AI: ${if (g.localReady) "Offline ✓" else "Offline chưa chạy"} • GPT ${if (g.gptConfigured) "đã cấu hình" else "chưa cấu hình"} • Bridge ${if (result.third) "✓" else "?"}" else "Cổng AI chưa kết nối • Bridge ${if (result.third) "✓" else "?"}"
-                    checking = false
-                }
-            }) { Text(if (checking) "Đang kiểm tra…" else "Lưu & kiểm tra") } },
-            dismissButton = { TextButton(enabled = !checking, onClick = { connectionDialog = false }) { Text("Đóng") } })
+    consentMode?.let { pending ->
+        ConsentDialog(onConfirm = { mode = pending; consentMode = null }, onDismiss = { consentMode = null })
     }
     if (teaching) {
-        TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = {
-            teaching = false
-            messages.add(ChatMessage("Đã lưu câu trả lời mới trên thiết bị.", false))
-        })
+        TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = { teaching = false })
     }
-}
-
-@Composable
-private fun TeachDialog(engine: OfflineEngine, initialQuestion: String, onDismiss: () -> Unit, onSaved: () -> Unit) {
-    var question by rememberSaveable { mutableStateOf(initialQuestion) }
-    var answer by rememberSaveable { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("Dạy AI một câu trả lời") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = question, onValueChange = { if (it.length <= 200) question = it },
-                    enabled = !saving, label = { Text("Câu hỏi") }, maxLines = 3)
-                OutlinedTextField(value = answer, onValueChange = { if (it.length <= 1000) answer = it },
-                    enabled = !saving, label = { Text("Câu trả lời") }, minLines = 2, maxLines = 5)
-                if (error) Text("Không lưu được. Hãy thử lại.", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            Button(enabled = !saving && question.isNotBlank() && answer.isNotBlank(), onClick = {
-                saving = true
-                error = false
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching { engine.teach(question, answer) }.getOrDefault(false)
-                    }
-                    saving = false
-                    if (ok) onSaved() else error = true
-                }
-            }) { Text(if (saving) "Đang lưu…" else "Lưu") }
-        },
-        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("Hủy") } }
-    )
 }

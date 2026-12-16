@@ -38,6 +38,13 @@ android {
             applicationIdSuffix = ".a03live"
             matchingFallbacks += listOf("debug")
         }
+        // A05: ChatGPT-style UI, installs beside A01-A03 Live with its own data.
+        create("uiTest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".a05ui"
+            versionNameSuffix = "-a05"
+            matchingFallbacks += listOf("debug")
+        }
     }
 
     buildFeatures { compose = true }
@@ -47,6 +54,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            project.findProperty("screenshots")?.let { test.systemProperty("screenshot.dir", "${'$'}{project.rootDir}/build/screenshots") }
+        }
+    }
 }
 
 dependencies {
@@ -57,4 +70,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")
+    // UI screenshots on the JVM (Robolectric native graphics); test-only, not packaged in the APK.
+    testImplementation(platform("androidx.compose:compose-bom:2024.04.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.12.2")
 }

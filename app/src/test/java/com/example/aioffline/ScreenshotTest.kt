@@ -1,0 +1,83 @@
+package com.example.aioffline
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Renders the real screens to PNG for visual review. Run with -Pscreenshots (skipped otherwise). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w392dp-h850dp-xhdpi")
+class ScreenshotTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val sample = """
+        Đây là ví dụ **Markdown** với `mã nội dòng` và *chữ nghiêng*.
+
+        ## Bảng so sánh
+        | Chế độ | Mạng | Chi phí |
+        |---|---|---|
+        | Offline | Không | 0đ |
+        | GPT | Có | Theo API |
+
+        ```kotlin
+        fun xinChao(ten: String) = "Xin chào, ${'$'}ten!"
+        ```
+
+        - Hiểu tiếng Việt có dấu và không dấu
+        - Ghi nhớ trên thiết bị
+    """.trimIndent()
+
+    private fun seed(theme: ThemeMode) {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        UiPrefs(ctx).themeMode = theme
+        ConversationStore(File(ctx.filesDir, "conversations.json")).save(listOf(
+            Conversation("1", "Giải thích Markdown và bảng", 3, listOf(
+                StoredMessage("Cho mình ví dụ Markdown có bảng và code nhé", true),
+                StoredMessage(sample, false, "AI ngoại tuyến"))),
+            Conversation("2", "Tôi tên Tín", 2, emptyList()),
+            Conversation("3", "Kế hoạch dự án AI Online", 1, emptyList())
+        ))
+    }
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        val bmp = compose.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File(System.getProperty("screenshot.dir") ?: "build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun run(theme: ThemeMode, suffix: String) {
+        assumeTrue(System.getProperty("screenshot.dir") != null)
+        seed(theme)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            shot("1-chat-trong-$suffix")
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
+            shot("2-thanh-ben-$suffix")
+            compose.onNodeWithText("Giải thích Markdown và bảng").performClick()
+            shot("3-hoi-thoai-$suffix")
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
+            compose.onNodeWithText("Cài đặt").performClick()
+            shot("4-cai-dat-$suffix")
+        }
+    }
+
+    @Test fun dark() = run(ThemeMode.DARK, "toi")
+    @Test fun light() = run(ThemeMode.LIGHT, "sang")
+}
