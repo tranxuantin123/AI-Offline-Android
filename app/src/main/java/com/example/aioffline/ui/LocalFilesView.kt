@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -54,6 +55,10 @@ internal class LocalBrowserState {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var info by mutableStateOf<String?>(null)
+    /** The gateway is missing, old, or started without --allow-run: show the Termux command. */
+    var setup by mutableStateOf(false)
+    /** First line (0-based) on screen; "Hỏi AI" starts there when the question matches nothing. */
+    var focusLine by mutableIntStateOf(0)
     internal var job: Job? = null
 }
 
@@ -80,7 +85,7 @@ internal fun LocalFilesPane(
         state.job?.cancel()
         state.error = null; state.info = null; state.loading = true
         state.job = scope.launch {
-            try { block() } catch (e: FsException) { state.error = e.message } finally { state.loading = false }
+            try { block(); state.setup = false } catch (e: FsException) { state.error = e.message; state.setup = e.setup } finally { state.loading = false }
         }
     }
     fun openDir(path: String?) = run {
@@ -118,7 +123,7 @@ internal fun LocalFilesPane(
 
     Column(Modifier.fillMaxSize()) {
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.text, trackColor = c.composer)
-        state.error?.let { Note(it, StatusLight.RED) }
+        if (!state.setup || state.file != null) state.error?.let { Note(it, StatusLight.RED) }
         state.info?.let { Note(it, StatusLight.GREEN) }
         val file = state.file
         val proposal = state.proposal
@@ -128,8 +133,12 @@ internal fun LocalFilesPane(
                 onEdit = { state.editor = proposal.newText; state.proposal = null }, onDiscard = { state.proposal = null })
             editor != null && file != null -> EditorView(file, editor, onChange = { state.editor = it }, onSave = { requestWrite(editor) },
                 onCancel = { if (editor != file.text) discardEditor = true else state.editor = null })
-            file != null -> FileLines(file, state.home,
-                onAsk = { f -> onAskChat("Tệp: " + f.path.substringAfterLast('/')) { q -> CodeEdit.filePrompt(LocalFiles.label(f.path, state.home), f.text.orEmpty(), q) } },
+            state.setup && file == null -> GatewaySetup(state.error ?: "", onRetry = { openDir(state.path) })
+            file != null -> FileLines(file, state.home, onFocus = { state.focusLine = it },
+                onAsk = { f ->
+                    val focus = state.focusLine
+                    onAskChat("Tệp: " + f.path.substringAfterLast('/')) { q -> CodeEdit.filePrompt(LocalFiles.label(f.path, state.home), f.text.orEmpty(), q, focus) }
+                },
                 onAiEdit = { editDialog = true },
                 onManual = { state.editor = file.text })
             else -> FolderView(state, onOpen = { e -> if (e.isDir) openDir(e.path) else openFile(e.path) }, onGo = { openDir(it) }, onUp = {
@@ -230,9 +239,12 @@ private fun FolderView(state: LocalBrowserState, onOpen: (FsEntry) -> Unit, onGo
 private fun fileSize(bytes: Long) = if (bytes < 1024) "$bytes B" else "%.1f KB".format(bytes / 1024.0)
 
 @Composable
-private fun FileLines(file: FsFile, home: String, onAsk: (FsFile) -> Unit, onAiEdit: () -> Unit, onManual: () -> Unit) {
+private fun FileLines(file: FsFile, home: String, onFocus: (Int) -> Unit, onAsk: (FsFile) -> Unit, onAiEdit: () -> Unit, onManual: () -> Unit) {
     val c = LocalChatColors.current
     val lines = remember(file.text) { file.text?.let { CodeEdit.lines(it) } ?: emptyList() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect { onFocus(it) } }
     Column(Modifier.fillMaxSize()) {
         Text(LocalFiles.label(file.path, home) + " • " + fileSize(file.size), fontFamily = Mono, fontSize = 12.sp, color = c.textSecondary,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
@@ -243,13 +255,16 @@ private fun FileLines(file: FsFile, home: String, onAsk: (FsFile) -> Unit, onAiE
             PillButton("Hỏi AI", enabled = ok) { onAsk(file) }
         }
         when {
-            file.tooLarge -> Text("Tệp quá lớn để mở (giới hạn 200 KB).", color = c.textSecondary, modifier = Modifier.padding(18.dp))
+            file.tooLarge -> Text("Tệp quá lớn để mở (giới hạn 1 MB).", color = c.textSecondary, modifier = Modifier.padding(18.dp))
             file.binary -> Text("Tệp nhị phân, không hiển thị được.", color = c.textSecondary, modifier = Modifier.padding(18.dp))
-            else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                itemsIndexed(lines) { i, line ->
-                    Row {
-                        Text("${i + 1}", fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary, modifier = Modifier.width(44.dp).padding(end = 8.dp))
-                        Text(line, fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp, color = c.text)
+            else -> {
+                if (lines.size > 120) FindBar(lines, { list.firstVisibleItemIndex }) { line -> scope.launch { list.scrollToItem(line) } }
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
+                    itemsIndexed(lines) { i, line ->
+                        Row {
+                            Text("${i + 1}", fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.sp, color = c.textSecondary, modifier = Modifier.width(44.dp).padding(end = 8.dp))
+                            Text(line, fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 18.sp, color = c.text)
+                        }
                     }
                 }
             }
@@ -342,4 +357,18 @@ private fun AiEditDialog(text: String, onDismiss: () -> Unit, onSend: (IntRange,
         confirmButton = { TextButton(onClick = { if (ok) onSend(range!!, request.trim()) }, enabled = ok) { Text("Gửi cho AI", color = if (ok) c.text else c.disabled) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy", color = c.textSecondary) } }
     )
+}
+
+/** Shown when the gateway cannot serve files yet: the one Termux command that fixes it. */
+@Composable
+private fun GatewaySetup(problem: String, onRetry: () -> Unit) {
+    val c = LocalChatColors.current
+    Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(16.dp)).background(c.drawer).padding(14.dp)) {
+        Text(problem, style = MaterialTheme.typography.bodyMedium, color = c.text)
+        Text("Mở Termux, dừng cổng đang chạy (Ctrl+C) rồi chạy lệnh dưới đây (bấm Sao chép):", style = MaterialTheme.typography.bodySmall,
+            color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+        CodeBlock("bash", "ai-on --update --allow-run")
+        Spacer(Modifier.height(10.dp))
+        PillButton("Kiểm tra lại", primary = true, onClick = onRetry)
+    }
 }

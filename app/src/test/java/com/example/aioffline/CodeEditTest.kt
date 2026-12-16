@@ -51,6 +51,8 @@ class CodeEditTest {
         assertNull(f.text); assertTrue(f.binary)
         assertEquals(Terminal.NOT_ENABLED, LocalFiles.error(403, "run_disabled"))
         assertTrue(LocalFiles.error(409, "changed").contains("sửa ở nơi khác"))
+        assertEquals(LocalFiles.OLD_GATEWAY, LocalFiles.error(404, "not_found"))
+        assertEquals("Không tìm thấy tệp/thư mục.", LocalFiles.error(404, "no_such_path"))
     }
 
     /** App client against a real gateway started with --allow-run; runs only with LIVE_GATEWAY=<token>. */
@@ -71,6 +73,9 @@ class CodeEditTest {
         val conflict = runCatching { fs.write(path, "x", read.sha) }.exceptionOrNull()
         assertTrue(conflict?.message.orEmpty().contains("nơi khác"))
         assertTrue(runCatching { fs.read("/etc/passwd") }.exceptionOrNull()?.message.orEmpty().contains("Chỉ mở được"))
+        val missing = runCatching { fs.list("~/khong-co-thu-muc-nay") }.exceptionOrNull() as FsException
+        assertEquals("Không tìm thấy tệp/thư mục.", missing.message)
+        assertFalse(missing.setup)
         val big = "x".repeat(150_000)
         fs.write(path, big, fs.read(path).sha)
         assertEquals(150_000, fs.read(path).text!!.length)

@@ -24,7 +24,8 @@ class GitHubClientTest {
         val f = GitHubClient.decodeFile(fileJson("src/Main.kt", "fun main() = println(\"xin chào\")".toByteArray()))
         assertEquals("fun main() = println(\"xin chào\")", f.text)
         assertTrue(GitHubClient.decodeFile(fileJson("a.png", byteArrayOf(1, 0, 2))).binary)
-        assertTrue(GitHubClient.decodeFile(fileJson("big.txt", "x".toByteArray(), 999_999)).tooLarge)
+        assertTrue(GitHubClient.decodeFile(fileJson("big.txt", "x".toByteArray(), 2_000_000)).tooLarge)
+        assertEquals("x", GitHubClient.decodeFile(fileJson("mid.md", "x".toByteArray(), 350_000)).text)
     }
 
     @Test fun validatesInputsAndEncodesPath() {

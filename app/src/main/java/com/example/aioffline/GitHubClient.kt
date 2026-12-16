@@ -14,7 +14,8 @@ internal class GhException(message: String) : Exception(message)
 /** Read-only GitHub REST client. The token is sent only to api.github.com in the Authorization header. */
 internal class GitHubClient(private val token: String, private val base: String = "https://api.github.com") {
     companion object {
-        const val MAX_FILE_BYTES = 200_000L
+        /** The contents API sends file bodies only up to 1 MB. */
+        const val MAX_FILE_BYTES = 1_048_576L
         const val AI_CONTEXT_CHARS = 1500
         private val REPO = Regex("[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 
@@ -41,7 +42,7 @@ internal class GitHubClient(private val token: String, private val base: String 
         fun decodeFile(o: JSONObject): GhFile {
             val size = o.optLong("size")
             val path = o.optString("path")
-            if (size > MAX_FILE_BYTES || o.optString("encoding") != "base64") return GhFile(path, size, null, tooLarge = true)
+            if (size > MAX_FILE_BYTES || o.optString("encoding") != "base64" || (size > 0 && o.optString("content").isEmpty())) return GhFile(path, size, null, tooLarge = true)
             val bytes = java.util.Base64.getMimeDecoder().decode(o.optString("content"))
             if (bytes.take(8000).any { it == 0.toByte() }) return GhFile(path, size, null, binary = true)
             return GhFile(path, size, String(bytes, Charsets.UTF_8))
@@ -53,12 +54,9 @@ internal class GitHubClient(private val token: String, private val base: String 
             "yml", "yaml" -> "yaml"; "html" -> "html"; "css" -> "css"; "gradle" -> "groovy"; else -> ""
         }
 
-        /** The file as context for a model, bounded by the gateway's 2000-character message limit. */
-        fun filePrompt(repo: String, file: GhFile, question: String): String {
-            val text = file.text.orEmpty()
-            val cut = if (text.length > AI_CONTEXT_CHARS) text.take(AI_CONTEXT_CHARS) + "\n… (đã cắt, tệp dài ${text.length} ký tự)" else text
-            return "Tệp ${file.path} trong kho $repo:\n```\n$cut\n```\n\nCâu hỏi: ${question.take(300)}"
-        }
+        /** The file as context for a model: the part matching the question, else from [focusLine]; within the gateway's limit. */
+        fun filePrompt(repo: String, file: GhFile, question: String, focusLine: Int = 0): String =
+            FileContext.prompt("Tệp ${file.path} trong kho $repo", file.text.orEmpty(), question, focusLine)
 
         fun errorMessage(code: Int): String = when (code) {
             401 -> "Token GitHub không hợp lệ hoặc đã hết hạn."

@@ -258,7 +258,7 @@ private fun AppRoot(
                 return@launch
             }
             val client = GatewayClient(pairing)
-            val filePrompt = attached?.prompt?.invoke(question)
+            val filePrompt = attached?.prompt?.let { p -> withContext(Dispatchers.Default) { p(question) } }
             val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
             val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(question) } else emptyList()
             val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
@@ -372,7 +372,8 @@ private fun AppRoot(
                 },
                 onSaveToken = { t -> githubToken = t; scope.launch(Dispatchers.IO) { githubBox.save(t) } },
                 onAskAi = { repo, file ->
-                    attachment = ChatAttachment("Tệp: " + file.path, AiPermission.GITHUB) { q -> GitHubClient.filePrompt(repo, file, q) }
+                    val focus = repoState.focusLine
+                    attachment = ChatAttachment("Tệp: " + file.path, AiPermission.GITHUB) { q -> GitHubClient.filePrompt(repo, file, q, focus) }
                     screen = Screen.CHAT
                 },
                 onMenu = { scope.launch { drawerState.open() } },

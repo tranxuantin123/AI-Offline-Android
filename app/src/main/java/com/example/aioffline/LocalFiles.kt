@@ -9,18 +9,21 @@ import java.net.URL
 internal data class FsEntry(val name: String, val path: String, val isDir: Boolean, val size: Long)
 internal data class FsListing(val path: String, val home: String, val entries: List<FsEntry>, val truncated: Boolean)
 internal data class FsFile(val path: String, val size: Long, val sha: String, val text: String?, val binary: Boolean, val tooLarge: Boolean)
-internal class FsException(message: String) : Exception(message)
+/** [setup]: the gateway must be started or updated in Termux (ai-on --update --allow-run) before files can be opened. */
+internal class FsException(message: String, val setup: Boolean = false) : Exception(message)
 
 /** Project files in Termux through the gateway (/fs/list, /fs/read, /fs/write): read, and write with a backup of the old version. */
 internal class LocalFiles(private val pairing: String) {
     companion object {
         private const val BASE = "http://127.0.0.1:18787"
-        private const val MAX_RESPONSE = 2_000_000
+        private const val MAX_RESPONSE = 4_000_000
+        const val OLD_GATEWAY = "Cổng Termux trên máy là bản cũ, chưa có đọc tệp."
 
         fun error(code: Int, error: String?): String = when {
             code == 403 && error == "run_disabled" -> Terminal.NOT_ENABLED
             code == 403 -> "Chỉ mở được tệp trong thư mục Termux và bộ nhớ điện thoại."
-            code == 404 -> "Không tìm thấy tệp/thư mục."
+            code == 404 && error == "no_such_path" -> "Không tìm thấy tệp/thư mục."
+            code == 404 -> OLD_GATEWAY
             code == 409 -> "Tệp đã bị sửa ở nơi khác sau khi mở. Mở lại tệp rồi sửa tiếp."
             code == 401 -> "Chưa ghép nối với cổng Termux."
             code == 400 -> "Yêu cầu không hợp lệ (tệp quá lớn hoặc sai loại)."
@@ -48,7 +51,7 @@ internal class LocalFiles(private val pairing: String) {
 
     private fun call(path: String, body: JSONObject, readTimeoutMs: Int = 20_000): JSONObject {
         if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) throw FsException(error(401, null))
-        val c = try { URL(BASE + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection } catch (e: Exception) { throw FsException("Không kết nối được cổng Termux.") }
+        val c = try { URL(BASE + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection } catch (e: Exception) { throw FsException("Không kết nối được cổng Termux.", setup = true) }
         try {
             c.instanceFollowRedirects = false; c.connectTimeout = 2000; c.readTimeout = readTimeoutMs; c.useCaches = false
             val bytes = body.toString().toByteArray(Charsets.UTF_8)
@@ -69,10 +72,13 @@ internal class LocalFiles(private val pairing: String) {
                 }
             }
             val json = runCatching { JSONObject(out.toString(Charsets.UTF_8.name())) }.getOrNull()
-            if (code != 200) throw FsException(error(code, json?.optString("error")))
+            if (code != 200) {
+                val err = json?.optString("error")
+                throw FsException(error(code, err), setup = (code == 404 && err != "no_such_path") || err == "run_disabled")
+            }
             return json ?: throw FsException("Cổng Termux trả kết quả lỗi.")
         } catch (e: FsException) { throw e }
-        catch (e: Exception) { throw FsException("Không kết nối được cổng Termux. Trong Termux chạy: ai-on --allow-run") }
+        catch (e: Exception) { throw FsException("Không kết nối được cổng Termux.", setup = true) }
         finally { c.disconnect() }
     }
 

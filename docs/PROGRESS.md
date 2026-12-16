@@ -141,3 +141,13 @@
 - Kiểm thử: app 61/61 PASS (2 bỏ qua có chủ đích; mới: CodeEditTest — dải dòng, áp dụng, khác biệt, giới hạn 2000 ký tự); cổng 28/28 PASS; đầu-cuối với cổng thật: tạo tệp mới, sửa có sao lưu, chặn ghi đè khi tệp đổi (409), chặn /etc/passwd, ghi 150 KB OK. Ảnh: docs/screenshots/a05.8-kho-ma-tren-may.png.
 - APK v1.3-a05.8, 8.302.419 byte, SHA-256 6826c03c29716fa8…, apksigner OK. Chưa LIVE. Cần `ai-on --update --allow-run` để có /fs.
 - Giới hạn: AI sửa từng đoạn ≤1400 ký tự (giới hạn mô hình trên máy); chưa ghi lên GitHub (commit/push) từ app — làm sau (cần token quyền ghi hoặc git trong Terminal).
+
+### A05.9 — Tệp lớn + báo cổng cũ (16/12/2026, Claude) — TESTED
+- LIVE 22:26 (ảnh Tín): A05.8 đã cài; GitHub → PROJECT_TASKS.md 350,5 KB báo "Tệp quá lớn (giới hạn 200 KB)".
+- LIVE 22:29 (ảnh Tín): Trên máy → "~ Termux" / "Bộ nhớ máy" báo "Không tìm thấy tệp/thư mục", nhấp nháy. Nguyên nhân: cổng trên máy còn bản A05.7 (chưa `ai-on --update`), cổng cũ trả 404 cho đường dẫn lạ nên app hiểu nhầm.
+- Sửa: cổng trả lỗi riêng `no_such_path` khi tệp không có; app gặp 404 khác/không kết nối/chưa --allow-run → hiện thẻ "Cổng Termux trên máy là bản cũ" + lệnh `ai-on --update --allow-run` (nút Sao chép) + "Kiểm tra lại".
+- Tệp lớn: GitHub mở tới 1 MB (giới hạn của GitHub API), cổng /fs/read tới 1 MB. Tệp dài chia trang (300 dòng/20 KB, không cắt giữa khối ```), nút ‹ › và "Trang sau", ô "Tìm trong tệp" (bỏ dấu, không phân biệt hoa thường; "Tiếp" tìm lần sau). Trên máy: ô tìm nhảy tới dòng.
+- Hỏi AI về tệp dài: AI đọc ~1500 ký tự **khớp câu hỏi nhất** (tìm theo từ khóa, bỏ dấu, cặp từ tiếng Việt); không khớp thì đọc từ trang/dòng đang xem. Tạo đoạn trích chạy ngoài luồng giao diện.
+- Kiểm thử: app 67/67 PASS (2 bỏ qua có chủ đích; mới FileContextTest 6 ca), chạy cùng cổng thật (đọc/ghi/sao lưu/409/ngoài thư mục/thư mục không có → "Không tìm thấy" không bật thẻ cập nhật); cổng 29/29 PASS (đọc 350 KB OK, 1,1 MB báo quá lớn).
+- APK v1.3-a05.9, 8.325.711 byte, SHA-256 df6727f141b98ece…, apksigner OK. Chưa LIVE.
+- Quyết định Tín 22:2x: Google Drive làm theo **Cách 1 (rclone qua Termux)** — đang làm tiếp.

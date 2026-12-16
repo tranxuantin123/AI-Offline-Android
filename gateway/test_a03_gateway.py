@@ -259,6 +259,19 @@ class LocalFilesTest(unittest.TestCase):
             f.write(b'\x00\x01')
         self.assertTrue(self.fs.read({'path': '~/b.bin'})['binary'])
 
+    def test_reads_files_up_to_one_megabyte(self):
+        import os
+        with open(os.path.join(self.home, 'tasks.md'), 'w') as f:
+            f.write('# Nhiệm vụ\n' + 'x' * 350_000)
+        r = self.fs.read({'path': '~/tasks.md'})
+        self.assertFalse(r['too_large'])
+        self.assertEqual(len(r['text']), 350_000 + len('# Nhiệm vụ\n'))
+        with open(os.path.join(self.home, 'huge.log'), 'w') as f:
+            f.write('y' * 1_100_000)
+        self.assertTrue(self.fs.read({'path': '~/huge.log'})['too_large'])
+        with self.assertRaises(FileNotFoundError):
+            self.fs.list({'path': '~/khong-co'})
+
     def test_endpoint_needs_allow_run(self):
         gw = a03_gateway.Gateway('F' * 43)
         with self.assertRaises(a03_gateway.RunDisabled):

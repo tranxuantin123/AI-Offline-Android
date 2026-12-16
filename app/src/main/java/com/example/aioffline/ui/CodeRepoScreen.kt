@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.aioffline.FileContext
 import com.example.aioffline.GhEntry
 import com.example.aioffline.GhFile
 import com.example.aioffline.GhRepo
@@ -41,6 +42,8 @@ internal class RepoBrowserState {
     var repoInput by mutableStateOf("tranxuantin123/AI-Offline-Android")
     /** Which source Kho mã shows: project files on the phone (Termux) or GitHub. */
     var onDevice by mutableStateOf(true)
+    /** First line (0-based) of the page being read; "Hỏi AI" starts there when the question matches nothing. */
+    var focusLine by mutableIntStateOf(0)
     internal var job: Job? = null
 }
 
@@ -138,7 +141,7 @@ internal fun CodeRepoScreen(
             )
             state.repo == null -> RepoHome(state, token, onOpen = { openDir(it, "") }, onVerify = { loadAccount(it, save = true) },
                 onClearToken = { onSaveToken(""); state.login = null; state.repos = emptyList(); state.error = null })
-            state.file != null -> FileView(state.file!!, onAsk = { onAskAi(state.repo!!, state.file!!) })
+            state.file != null -> FileView(state.file!!, onFocus = { state.focusLine = it }, onAsk = { onAskAi(state.repo!!, state.file!!) })
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
                 if (state.entries.isEmpty() && !state.loading) item {
                     Text("Thư mục trống.", color = c.textSecondary, modifier = Modifier.padding(20.dp))
@@ -253,24 +256,73 @@ private fun RepoHome(state: RepoBrowserState, token: String, onOpen: (String) ->
 }
 
 @Composable
-private fun FileView(file: GhFile, onAsk: () -> Unit) {
+private fun FileView(file: GhFile, onFocus: (Int) -> Unit, onAsk: () -> Unit) {
     val c = LocalChatColors.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(sizeLabel(file.size), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
-            PillButton("Hỏi AI về tệp này", primary = true, enabled = file.text != null, onClick = onAsk)
+    val text = file.text
+    val lines = remember(text) { text?.let { FileContext.lines(it) } ?: emptyList() }
+    val starts = remember(lines) { FileContext.pages(lines) }
+    var page by remember(file) { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(file, page) { scroll.scrollTo(0); onFocus(starts.getOrElse(page) { 0 }) }
+    val from = starts.getOrElse(page) { 0 }
+    val to = starts.getOrElse(page + 1) { lines.size }
+    val shown = remember(lines, page) { if (starts.size == 1) text.orEmpty() else lines.subList(from, to).joinToString("\n") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(sizeLabel(file.size) + if (lines.size > 1) " • ${lines.size} dòng" else "", style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary, modifier = Modifier.weight(1f))
+            PillButton("Hỏi AI về tệp này", primary = true, enabled = text != null, onClick = onAsk)
         }
-        Spacer(Modifier.height(12.dp))
-        when {
-            file.tooLarge -> Text("Tệp quá lớn để xem trên điện thoại (giới hạn ${GitHubClient.MAX_FILE_BYTES / 1000} KB).", color = c.textSecondary)
-            file.binary -> Text("Tệp nhị phân, không hiển thị được.", color = c.textSecondary)
-            GitHubClient.languageOf(file.path) == "markdown" -> MarkdownView(file.text.orEmpty())
-            else -> CodeBlock(GitHubClient.languageOf(file.path).ifEmpty { file.path.substringAfterLast('/') }, file.text.orEmpty())
+        if (starts.size > 1) {
+            FindBar(lines, { from }) { line -> page = FileContext.pageOf(starts, line) }
+            PageBar(page, starts.size, from, to) { page = it }
         }
-        if (file.text != null && file.text.length > GitHubClient.AI_CONTEXT_CHARS) Text(
-            "AI chỉ đọc ${GitHubClient.AI_CONTEXT_CHARS} ký tự đầu của tệp (giới hạn mô hình trên máy).",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp)
-        )
-        Spacer(Modifier.height(24.dp))
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            when {
+                file.tooLarge -> Text("Tệp lớn hơn 1 MB: GitHub không gửi nội dung qua API. Tải tệp về máy rồi mở ở thẻ \"Trên máy\".", color = c.textSecondary)
+                file.binary -> Text("Tệp nhị phân, không hiển thị được.", color = c.textSecondary)
+                GitHubClient.languageOf(file.path) == "markdown" -> MarkdownView(shown)
+                else -> CodeBlock(GitHubClient.languageOf(file.path).ifEmpty { file.path.substringAfterLast('/') }, shown)
+            }
+            if (starts.size > 1 && page < starts.size - 1) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                PillButton("Trang sau ›") { page++ }
+            }
+            if (text != null && text.length > GitHubClient.AI_CONTEXT_CHARS) Text(
+                "Tệp dài: mỗi câu hỏi AI đọc khoảng ${GitHubClient.AI_CONTEXT_CHARS} ký tự — đoạn khớp câu hỏi nhất, nếu không khớp thì từ trang đang xem.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** "Tìm trong tệp": jumps to the next line containing the text (marks and case ignored). */
+@Composable
+internal fun FindBar(lines: List<String>, startLine: () -> Int, onFound: (Int) -> Unit) {
+    val c = LocalChatColors.current
+    var query by remember(lines) { mutableStateOf("") }
+    var last by remember(lines) { mutableStateOf<Int?>(null) }
+    var note by remember(lines) { mutableStateOf<String?>(null) }
+    fun go() {
+        val hit = FileContext.find(lines, query, last ?: (startLine() - 1))
+        last = hit
+        note = if (hit == null) "Không thấy." else "Dòng ${hit + 1}"
+        if (hit != null) onFound(hit)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MonoField(query, { query = it; last = null; note = null }, "Tìm trong tệp", singleLine = true, modifier = Modifier.weight(1f))
+        PillButton(if (last == null) "Tìm" else "Tiếp", enabled = query.isNotBlank()) { go() }
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)) }
+}
+
+@Composable
+private fun PageBar(page: Int, count: Int, from: Int, to: Int, onPage: (Int) -> Unit) {
+    val c = LocalChatColors.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton("‹", enabled = page > 0) { onPage(page - 1) }
+        Text("Trang ${page + 1}/$count • dòng ${from + 1}–$to", style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+            textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        PillButton("›", enabled = page < count - 1) { onPage(page + 1) }
     }
 }

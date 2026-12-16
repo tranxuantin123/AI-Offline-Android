@@ -241,7 +241,7 @@ def run_shell(command, timeout, cwd=None, session=None):
     return {'ok': True, 'exit': proc.returncode, 'output': text, 'timed_out': timed_out, 'stopped': stopped,
             'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
 
-FS_MAX_FILE, FS_MAX_BODY, FS_MAX_ENTRIES = 200_000, 1_000_000, 500
+FS_MAX_FILE, FS_MAX_BODY, FS_MAX_ENTRIES = 1_000_000, 6_000_000, 500
 FS_PATHS = ('/fs/list', '/fs/read', '/fs/write')
 
 class FsConflict(Exception):
@@ -273,6 +273,8 @@ class LocalFiles:
 
     def list(self, body):
         path = self.resolve(body.get('path') or '~')
+        if not os.path.exists(path):
+            raise FileNotFoundError(path)
         if not os.path.isdir(path):
             raise NotADirectoryError(path)
         entries = []
@@ -552,7 +554,7 @@ def handler_for(gateway):
                     except PermissionError:
                         return self.reply(403, {'ok': False, 'error': 'outside_root'})
                     except FileNotFoundError:
-                        return self.reply(404, {'ok': False, 'error': 'not_found'})
+                        return self.reply(404, {'ok': False, 'error': 'no_such_path'})
                     except (IsADirectoryError, NotADirectoryError):
                         return self.reply(400, {'ok': False, 'error': 'wrong_type'})
                 if self.path == '/chat-stream':

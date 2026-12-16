@@ -75,11 +75,9 @@ internal object CodeEdit {
         return out
     }
 
-    /** A local file as chat context (first 1500 characters). */
-    fun filePrompt(path: String, text: String, question: String): String {
-        val cut = if (text.length > 1500) text.take(1500) + "\n… (đã cắt, tệp dài ${text.length} ký tự)" else text
-        return "Tệp ${path.substringAfterLast('/')} ($path):\n```\n$cut\n```\n\nCâu hỏi: ${question.take(300)}"
-    }
+    /** A local file as chat context: the part matching the question, else from [focusLine]. */
+    fun filePrompt(path: String, text: String, question: String, focusLine: Int = 0): String =
+        FileContext.prompt("Tệp ${path.substringAfterLast('/')} ($path)", text, question, focusLine)
 
     /** A folder as chat context: its entries and the start of its README, if any. */
     fun folderPrompt(path: String, entries: List<FsEntry>, readme: String?, question: String): String {

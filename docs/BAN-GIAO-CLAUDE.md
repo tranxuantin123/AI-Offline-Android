@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.8 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.9 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -32,6 +32,10 @@
 
 ## A05.8 (mới): đọc dự án + sửa mã trên máy
 - Kho mã → Trên máy: duyệt ~ và bộ nhớ máy, xem tệp, Hỏi AI (tệp/thư mục), Sửa tay, Sửa bằng AI (chọn dòng → AI viết lại → xem khác biệt → ghi). Cổng /fs/list|read|write (trong ~ và /storage/emulated/0, sao lưu ~/.a03/backups, chống ghi đè khi tệp đổi). TESTED (61/61 + 28/28 + đầu-cuối), chưa LIVE. Mã: `LocalFiles.kt`, `CodeEdit.kt`, `ui/LocalFilesView.kt`, gateway `LocalFiles`. Tiếp theo: commit/push GitHub từ app; Google Drive (chờ Tín chọn).
+
+## A05.9 (mới): tệp lớn + báo cổng cũ
+- GitHub/Trên máy mở tệp tới 1 MB, chia trang, tìm trong tệp; "Hỏi AI" chọn đoạn khớp câu hỏi (`FileContext.kt`). Cổng trả `no_such_path`; 404 khác = cổng cũ → app hiện lệnh `ai-on --update --allow-run`. TESTED, chưa LIVE.
+- Tín chọn Google Drive = Cách 1 (rclone qua Termux). Việc tiếp theo của Claude.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
