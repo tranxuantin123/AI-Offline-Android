@@ -166,15 +166,15 @@ class RunCommandTest(AutoPairTest):
 
     def test_requires_token_and_valid_input(self):
         calls = []
-        port = self.serve(a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d: calls.append((c, t, d)) or {'ok': True}))
+        port = self.serve(a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d, sh: calls.append((c, t, d)) or {'ok': True}))
         self.assertEqual(self.post_run(port, {'command': 'echo hi'}, token='X' * 43)[0], 401)
-        for bad in ({'command': ''}, {'command': 'a' * 2001}, {'command': 'ls', 'timeout': 0}, {'command': 'ls', 'timeout': True}, {'command': 3}):
+        for bad in ({'command': ''}, {'command': 'a' * 2001}, {'command': 'ls', 'timeout': 0}, {'command': 'ls', 'timeout': 1801}, {'command': 'ls', 'timeout': True}, {'command': 3}):
             self.assertEqual(self.post_run(port, bad)[0], 400, bad)
         self.assertEqual(self.post_run(port, {'command': 'ls', 'timeout': 30, 'cwd': '/tmp'}), (200, {'ok': True}))
         self.assertEqual(calls, [('ls', 30, '/tmp')])
 
     def test_one_command_at_a_time(self):
-        gw = a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d: {'ok': True})
+        gw = a03_gateway.Gateway(self.TOKEN, allow_run=True, runner=lambda c, t, d, sh: {'ok': True})
         gw.run_lock.acquire()
         self.assertEqual(self.post_run(self.serve(gw), {'command': 'ls'})[0], 409)
 
@@ -193,5 +193,28 @@ class RunCommandTest(AutoPairTest):
             r = a03_gateway.run_shell('cd sub && printf "\\033[31mdo\\033[0m"', 10, d)
             self.assertEqual((r['cwd'], r['output']), (os.path.join(os.path.realpath(d), 'sub'), 'do'))
             self.assertEqual(a03_gateway.run_shell('pwd', 10, '/khong/ton/tai')['output'].strip(), r['home'])
+
+    def test_exports_carried_and_stop_interrupts(self):
+        sh = a03_gateway.ShellSession()
+        a03_gateway.run_shell('export A05_X=1 MY_KEY="a b"; cd /', 10, None, sh)
+        r = a03_gateway.run_shell('echo "$MY_KEY|$A05_X"', 10, None, sh)
+        self.assertEqual(r['output'].strip(), 'a b|')
+        a03_gateway.run_shell('unset MY_KEY', 10, None, sh)
+        self.assertEqual(a03_gateway.run_shell('echo "[$MY_KEY]"', 10, None, sh)['output'].strip(), '[]')
+        import threading, time as t
+        threading.Timer(0.5, sh.stop).start()
+        start = t.monotonic(); r = a03_gateway.run_shell('sleep 30; echo khong', 60, None, sh)
+        self.assertTrue(r['stopped']); self.assertLess(t.monotonic() - start, 5); self.assertNotIn('khong', r['output'])
+        self.assertFalse(sh.stop())
+
+    def test_stop_endpoint(self):
+        gw = a03_gateway.Gateway(self.TOKEN, allow_run=True)
+        port = self.serve(gw)
+        import urllib.request
+        req = urllib.request.Request('http://127.0.0.1:%d/run-stop' % port, data=b'{}', method='POST',
+                                     headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self.TOKEN})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as r:
+            self.assertEqual(json.loads(r.read()), {'ok': True, 'stopped': False})
+        self.assertEqual(self.post_run(self.serve(a03_gateway.Gateway(self.TOKEN)), {'command': 'ls'})[0], 403)
 
 if __name__ == '__main__': unittest.main()

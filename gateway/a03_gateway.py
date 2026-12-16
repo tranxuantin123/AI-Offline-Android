@@ -154,24 +154,58 @@ def text_from_gpt(data):
                 parts.append(part['text'])
     return '\n'.join(parts).strip()
 
-RUN_MAX_COMMAND, RUN_MAX_OUTPUT, RUN_MAX_TIMEOUT = 2000, 6000, 300
+RUN_MAX_COMMAND, RUN_MAX_OUTPUT, RUN_MAX_TIMEOUT, RUN_MAX_ENV = 2000, 6000, 1800, 65536
 
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\r(?!\n)')
+# Variables that describe one run, not the user's session: never carried to the next command.
+ENV_SKIP = re.compile(r'^declare -x (PWD|OLDPWD|SHLVL|_|A05_[A-Z_]*|TERM|COLUMNS|NO_COLOR)(=|$)')
 
-def run_shell(command, timeout, cwd=None):
-    """Run one shell command (non-interactive) from cwd; keep only the tail of its output and report the new cwd."""
+class ShellSession:
+    """What the app's terminal keeps between commands (exported variables) and the command now running."""
+    def __init__(self):
+        self.exports, self.proc, self.stopped = '', None, False
+        self.lock = threading.Lock()
+
+    def stop(self):
+        # Like Ctrl+C: interrupt the whole process group, then kill it if it is still alive 3 s later.
+        with self.lock:
+            proc = self.proc
+            if proc is None:
+                return False
+            self.stopped = True
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGINT)
+        def force():
+            time.sleep(3)
+            if proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+        threading.Thread(target=force, daemon=True).start()
+        return True
+
+def run_shell(command, timeout, cwd=None, session=None):
+    """Run one shell command (non-interactive) from cwd; keep only the tail of its output, report the new cwd
+    and carry exported variables in session."""
+    session = session or ShellSession()
     start = time.monotonic()
     home = str(Path.home())
     workdir = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else home
-    fd, cwd_file = tempfile.mkstemp(prefix='a05cwd'); os.close(fd)
-    script = command + '\n__a05_rc=$?; printf %s "$PWD" > "$A05_CWD_FILE"; exit $__a05_rc'
-    env = dict(os.environ, A05_CWD_FILE=cwd_file, TERM='dumb', COLUMNS='80', NO_COLOR='1')
+    state = tempfile.mkdtemp(prefix='a05run')
+    files = {k: os.path.join(state, k) for k in ('cwd', 'env_in', 'env_out')}
+    with open(files['env_in'], 'w', encoding='utf-8') as f:
+        f.write(session.exports)
+    script = ('[ -s "$A05_ENV_IN" ] && . "$A05_ENV_IN"; ' + command +
+              '\n__a05_rc=$?; printf %s "$PWD" > "$A05_CWD_FILE"; export -p > "$A05_ENV_OUT"; exit $__a05_rc')
+    env = dict(os.environ, A05_CWD_FILE=files['cwd'], A05_ENV_IN=files['env_in'], A05_ENV_OUT=files['env_out'],
+               TERM='dumb', COLUMNS='80', NO_COLOR='1')
     proc = subprocess.Popen(['bash', '-c', script], cwd=workdir, stdin=subprocess.DEVNULL, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-    buf, total = bytearray(), [0]
+    with session.lock:
+        session.proc, session.stopped = proc, False
+    buf = bytearray()
     def pump():
         for chunk in iter(lambda: proc.stdout.read(4096), b''):
-            total[0] += len(chunk); buf.extend(chunk)
+            buf.extend(chunk)
             if len(buf) > 4 * RUN_MAX_OUTPUT:
                 del buf[:-2 * RUN_MAX_OUTPUT]
     reader = threading.Thread(target=pump, daemon=True); reader.start()
@@ -183,21 +217,28 @@ def run_shell(command, timeout, cwd=None):
         with contextlib.suppress(OSError):
             os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
+    with session.lock:
+        session.proc, stopped = None, session.stopped
     reader.join(3)
     if not reader.is_alive():
         proc.stdout.close()
-    try:
-        with open(cwd_file, encoding='utf-8', errors='replace') as f:
-            new_cwd = f.read().strip() or workdir
-    except OSError:
-        new_cwd = workdir
-    finally:
-        with contextlib.suppress(OSError):
-            os.unlink(cwd_file)
+    def read(name):
+        try:
+            with open(files[name], encoding='utf-8', errors='replace') as f:
+                return f.read()
+        except OSError:
+            return None
+    new_cwd = (read('cwd') or '').strip() or workdir
+    exported = read('env_out')
+    if exported is not None:  # None when the command ended the shell itself (exit, stop): keep the old variables.
+        kept = '\n'.join(l for l in exported.splitlines() if l.startswith('declare -x ') and not ENV_SKIP.match(l))
+        if len(kept) <= RUN_MAX_ENV:
+            session.exports = kept
+    shutil.rmtree(state, ignore_errors=True)
     text = ANSI.sub('', bytes(buf).decode('utf-8', 'replace'))
     if len(text) > RUN_MAX_OUTPUT:
         text = '…(đã cắt phần đầu)\n' + text[-RUN_MAX_OUTPUT:]
-    return {'ok': True, 'exit': proc.returncode, 'output': text, 'timed_out': timed_out,
+    return {'ok': True, 'exit': proc.returncode, 'output': text, 'timed_out': timed_out, 'stopped': stopped,
             'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
 
 class RunDisabled(Exception):
@@ -216,6 +257,7 @@ class Gateway:
         self.gpt_calls = 0
         self.lock = threading.Lock()
         self.allow_run, self.runner, self.run_lock = allow_run, runner, threading.Lock()
+        self.shell = ShellSession()
 
     def pair(self):
         with self.lock:
@@ -247,9 +289,17 @@ class Gateway:
             raise RunBusy()
         try:
             print('A05_RUN: ' + command.replace('\n', ' ; ')[:200], flush=True)
-            return self.runner(command, timeout, cwd)
+            return self.runner(command, timeout, cwd, self.shell)
         finally:
             self.run_lock.release()
+
+    def stop_run(self):
+        if not self.allow_run:
+            raise RunDisabled()
+        stopped = self.shell.stop()
+        if stopped:
+            print('A05_RUN_STOP', flush=True)
+        return {'ok': True, 'stopped': stopped}
 
     def chat(self, body):
         source, messages = parse_messages(body)
@@ -364,7 +414,7 @@ def handler_for(gateway):
                 return None
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
-            if self.path not in ('/chat', '/chat-stream', '/run'):
+            if self.path not in ('/chat', '/chat-stream', '/run', '/run-stop'):
                 return self.reply(404, {'ok': False, 'error': 'not_found'})
             try:
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
@@ -376,11 +426,11 @@ def handler_for(gateway):
                 if len(raw) != length:
                     raise ValueError('truncated')
                 body = json.loads(raw.decode('utf-8'))
-                if self.path == '/run':
+                if self.path in ('/run', '/run-stop'):
                     if not isinstance(body, dict):
                         raise ValueError('invalid body')
                     try:
-                        return self.reply(200, gateway.run(body))
+                        return self.reply(200, gateway.run(body) if self.path == '/run' else gateway.stop_run())
                     except RunDisabled:
                         return self.reply(403, {'ok': False, 'error': 'run_disabled'})
                     except RunBusy:
