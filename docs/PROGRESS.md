@@ -74,3 +74,4 @@
 - Test JVM 35/35 PASS; ảnh `docs/screenshots/a05-permissions-preview.png`. APK uiTest SHA256 c11ed7f101712cf7… (cùng khóa debug phiên này → cài đè A05 được).
 - LIVE (Tín xác nhận 16/12): cổng AI + Qwen kết nối lại thành công trên A05.
 - Quy tắc mới (Tín, 16/12): lưu tiến trình lên GitHub sau mỗi thay đổi — ghi trong `CLAUDE.md`.
+- 16/12: Tín yêu cầu kết nối GPT (qua cổng A03 `--gpt`, API key OpenAI nhập ẩn trong Termux, có tính phí). Đã gửi hướng dẫn; chờ kết quả.
