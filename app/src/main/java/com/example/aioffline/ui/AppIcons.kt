@@ -72,4 +72,19 @@ internal object AppIcons {
     val Shield = line("shield") { moveTo(12f, 3f); lineTo(20f, 6f); lineTo(20f, 12f); arcTo(9f, 9f, 0f, false, true, 12f, 21f); arcTo(9f, 9f, 0f, false, true, 4f, 12f); lineTo(4f, 6f); close(); moveTo(8.5f, 12f); lineTo(11f, 14.5f); lineTo(15.5f, 9.5f) }
     val Plus = line("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Pause = line("pause") { moveTo(9f, 6f); lineTo(9f, 18f); moveTo(15f, 6f); lineTo(15f, 18f) }
+    val Chat = line("chat") {
+        moveTo(5f, 5f); lineTo(19f, 5f); arcTo(2f, 2f, 0f, false, true, 21f, 7f); lineTo(21f, 15f)
+        arcTo(2f, 2f, 0f, false, true, 19f, 17f); lineTo(10f, 17f); lineTo(6f, 20.5f); lineTo(6f, 17f); lineTo(5f, 17f)
+        arcTo(2f, 2f, 0f, false, true, 3f, 15f); lineTo(3f, 7f); arcTo(2f, 2f, 0f, false, true, 5f, 5f); close()
+    }
+    val Memory = line("memory") {
+        moveTo(4f, 6f); arcTo(8f, 2.6f, 0f, true, true, 20f, 6f); arcTo(8f, 2.6f, 0f, true, true, 4f, 6f)
+        moveTo(4f, 6f); lineTo(4f, 18f); arcTo(8f, 2.6f, 0f, false, false, 20f, 18f); lineTo(20f, 6f)
+        moveTo(4f, 12f); arcTo(8f, 2.6f, 0f, false, false, 20f, 12f)
+    }
+    val Commands = line("commands") {
+        moveTo(9f, 6f); lineTo(20f, 6f); moveTo(9f, 12f); lineTo(20f, 12f); moveTo(9f, 18f); lineTo(20f, 18f)
+        moveTo(4.5f, 6f); lineTo(4.6f, 6f); moveTo(4.5f, 12f); lineTo(4.6f, 12f); moveTo(4.5f, 18f); lineTo(4.6f, 18f)
+    }
+    val Stop = line("stop") { moveTo(7f, 7f); lineTo(17f, 7f); lineTo(17f, 17f); lineTo(7f, 17f); close() }
 }

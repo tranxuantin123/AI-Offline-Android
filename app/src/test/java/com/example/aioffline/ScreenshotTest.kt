@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assume.assumeTrue
@@ -78,24 +80,24 @@ class ScreenshotTest {
             shot("2-thanh-ben-$suffix")
             compose.onNodeWithText("Giải thích Markdown và bảng").performClick()
             shot("3-hoi-thoai-$suffix")
-            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Cài đặt").performClick()
             shot("4-cai-dat-$suffix")
             compose.onNodeWithText("Quyền của AI").performScrollTo().performClick()
             shot("5-quyen-$suffix")
-            compose.onNodeWithContentDescription("Quay lại").performClick()
-            compose.onNodeWithContentDescription("Quay lại").performClick()
-            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Kho mã").performClick()
             shot("6-kho-ma-xin-quyen-$suffix")
             compose.onNodeWithText("Cho phép GitHub").performClick()
             shot("7-kho-ma-$suffix")
-            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Terminal").performClick()
             shot("8-terminal-xin-quyen-$suffix")
             compose.onNodeWithText("Cho phép Terminal").performClick()
-            compose.onNodeWithText("ls -la").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("ls -la ~/storage")
             shot("9-terminal-$suffix")
+            compose.onNodeWithText("Bộ nhớ").performClick()
+            shot("11-bo-nho-$suffix")
+            compose.onNodeWithText("Chat").performClick()
+            compose.onNodeWithContentDescription("Công cụ").performClick()
+            shot("12-cong-cu-$suffix")
         }
     }
 

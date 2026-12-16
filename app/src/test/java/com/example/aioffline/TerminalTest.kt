@@ -41,5 +41,11 @@ class TerminalTest {
         val r2 = gw.run("pwd; exit 4", r.cwd, 20)
         assertEquals(4, r2.exit); assertTrue(r2.output.trim().endsWith("/a05-test"))
         assertTrue(gw.run("sleep 10", null, 1).timedOut)
+        gw.run("export TEN_TEST=Tin", null, 20)
+        assertEquals("Tin", gw.run("echo \"\$TEN_TEST\"", null, 20).output.trim())
+        Thread { Thread.sleep(700); println("LIVE_STOP=" + gw.stopRun()) }.start()
+        val stopped = gw.run("sleep 30; echo khong", null, 60)
+        println("LIVE_STOPPED=" + stopped)
+        assertTrue(stopped.stopped); assertFalse(stopped.output.contains("khong"))
     }
 }

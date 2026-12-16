@@ -15,7 +15,8 @@ internal enum class AiPermission(val title: String, val available: Boolean) {
 internal enum class ConfirmAction(val title: String) {
     DELETE_OVERWRITE("Xóa hoặc ghi đè tệp"),
     INSTALL_APP("Cài đặt ứng dụng"),
-    PAID_API("Dùng API tính phí")
+    PAID_API("Dùng API tính phí"),
+    RUN_AI_COMMAND("AI tự chạy lệnh Terminal")
 }
 
 internal data class PermissionSettings(
@@ -41,12 +42,15 @@ internal class PermissionStore(context: Context) {
     private val prefs = context.getSharedPreferences("ai_permissions", Context.MODE_PRIVATE)
     fun load() = PermissionSettings(
         PermissionSettings.decodePermissions(prefs.getString("granted", null)),
-        PermissionSettings.decodeConfirm(prefs.getString("confirm", null)),
+        // Confirmations added after the user last saved start switched on (always ask), never silently off.
+        PermissionSettings.decodeConfirm(prefs.getString("confirm", null)) +
+            ConfirmAction.entries.filter { prefs.contains("confirm") && it.name !in prefs.getString("confirm_known", "DELETE_OVERWRITE,INSTALL_APP,PAID_API")!!.split(',') },
         prefs.getBoolean("paused", false)
     )
     fun save(s: PermissionSettings) {
         prefs.edit().putString("granted", PermissionSettings.encode(s.granted))
             .putString("confirm", PermissionSettings.encode(s.confirm))
+            .putString("confirm_known", ConfirmAction.entries.joinToString(",") { it.name })
             .putBoolean("paused", s.paused).apply()
     }
 }

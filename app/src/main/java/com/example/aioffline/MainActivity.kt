@@ -29,6 +29,17 @@ import com.example.aioffline.ui.LocalRunCommand
 import com.example.aioffline.ui.TerminalScreen
 import com.example.aioffline.ui.TerminalState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.Modifier
+import com.example.aioffline.ui.BottomBar
+import com.example.aioffline.ui.MemoryScreen
+import com.example.aioffline.ui.Tab
+import kotlinx.coroutines.CompletableDeferred
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +58,7 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-internal enum class Screen { CHAT, CODE, TERMINAL, SETTINGS, PERMISSIONS }
+internal enum class Screen { CHAT, CODE, TERMINAL, MEMORY, SETTINGS, PERMISSIONS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,6 +128,10 @@ private fun AppRoot(
     var permissions by remember { mutableStateOf(permissionStore.load()) }
     var webOn by rememberSaveable { mutableStateOf(false) }
     var askInternet by remember { mutableStateOf(false) }
+    var agentOn by rememberSaveable { mutableStateOf(false) }
+    var askTerminal by remember { mutableStateOf(false) }
+    // A command the AI wants to run, waiting for the user's answer in a dialog.
+    var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     val repoState = remember { RepoBrowserState() }
     var githubToken by remember { mutableStateOf("") }
     val terminal = remember { TerminalState() }
@@ -178,6 +193,47 @@ private fun AppRoot(
         refreshStatus(code)
     }
 
+    suspend fun confirmRun(command: String): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        pendingRun = command to answer
+        return try { answer.await() } finally { pendingRun = null }
+    }
+
+    fun needsConfirm(command: String) = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND) ||
+        (permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE) && TerminalAgent.isDestructive(command)) ||
+        (permissions.mustConfirm(ConfirmAction.INSTALL_APP) && TerminalAgent.installs(command))
+
+    /** The AI works in Terminal: each ```bash block in its reply is run (after confirmation), the result goes back to it. */
+    suspend fun runAgent(question: String, history: List<Turn>, selectedMode: AssistantMode) {
+        val client = GatewayClient(pairing)
+        var prompt = TerminalAgent.firstPrompt(question, Terminal.label(terminal.cwd, terminal.home))
+        val done = mutableListOf<Pair<String, RunResult>>()
+        while (true) {
+            liveText.value = ""
+            val reply = withContext(Dispatchers.IO) {
+                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
+                    .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
+            }
+            val streamed = liveText.value.isNotBlank()
+            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + " • Terminal", animate = !streamed)
+            liveText.value = ""
+            persist()
+            val command = TerminalAgent.commandIn(reply.text)
+            if (command == null || reply.source == "Bộ nhớ" || reply.source == "Cục bộ" || done.size >= TerminalAgent.MAX_COMMANDS) break
+            if (!permissions.allows(AiPermission.RUN_TERMUX)) break
+            if (needsConfirm(command) && !confirmRun(command)) {
+                messages += ChatMessage(nextMessageId++, "Đã bỏ qua lệnh, AI dừng tại đây.", false, "Terminal")
+                break
+            }
+            val result = terminal.execute(command, pairing, byAi = true) ?: RunResult(error = "Terminal đang chạy lệnh khác.")
+            messages += ChatMessage(nextMessageId++, TerminalAgent.resultMessage(command, result), false, "Terminal • " + TerminalAgent.status(result))
+            persist()
+            done += command to result
+            if (result.error != null) break
+            prompt = TerminalAgent.nextPrompt(question, done)
+        }
+    }
+
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
@@ -189,6 +245,14 @@ private fun AppRoot(
         responding = true
         scope.launch {
             val selectedMode = mode
+            if (attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
+                runAgent(question, history, selectedMode)
+                responding = false
+                liveText.value = ""
+                persist()
+                refreshStatus()
+                return@launch
+            }
             val client = GatewayClient(pairing)
             val filePrompt = attached?.prompt?.invoke(question)
             val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
@@ -238,8 +302,6 @@ private fun AppRoot(
             DrawerContent(
                 conversations = conversations,
                 currentId = if (screen == Screen.CHAT) currentId else null,
-                codeSelected = screen == Screen.CODE,
-                terminalSelected = screen == Screen.TERMINAL,
                 onNewChat = {
                     if (!responding) show(null)
                     screen = Screen.CHAT
@@ -255,13 +317,14 @@ private fun AppRoot(
                     if (currentId == c.id && !responding) show(null)
                     val snapshot = conversations.toList()
                     scope.launch(writer) { store.save(snapshot) }
-                },
-                onCode = { screen = Screen.CODE; scope.launch { drawerState.close() } },
-                onTerminal = { screen = Screen.TERMINAL; scope.launch { drawerState.close() } },
-                onSettings = { screen = Screen.SETTINGS; scope.launch { drawerState.close() } }
+                }
             )
         }
     ) {
+        @OptIn(ExperimentalLayoutApi::class)
+        val keyboardOpen = WindowInsets.isImeVisible
+        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
         when (screen) {
             Screen.CHAT -> CompositionLocalProvider(LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL }) { ChatScreen(
                 messages = messages,
@@ -275,7 +338,16 @@ private fun AppRoot(
                 onStatus = { screen = Screen.SETTINGS },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
-                    if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
+                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) agentOn = false } else askInternet = true
+                },
+                agentOn = agentOn && permissions.allows(AiPermission.RUN_TERMUX),
+                agentAsks = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND),
+                onToggleAgent = {
+                    when {
+                        agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = false
+                        permissions.allows(AiPermission.RUN_TERMUX) -> { agentOn = true; webOn = false }
+                        else -> askTerminal = true
+                    }
                 },
                 attachment = attachment?.label,
                 onClearAttachment = { attachment = null },
@@ -318,6 +390,18 @@ private fun AppRoot(
                     attachment = ChatAttachment("$ " + e.command.lineSequence().first().take(60), AiPermission.RUN_TERMUX) { q -> Terminal.prompt(e.command, r, q) }
                     screen = Screen.CHAT
                 },
+                onExplain = { cmd ->
+                    attachment = ChatAttachment("$ " + cmd.lineSequence().first().take(60), AiPermission.RUN_TERMUX) { q ->
+                        "Giải thích ngắn gọn bằng tiếng Việt lệnh Termux sau: lệnh, từng tùy chọn, tham số và tác dụng.\n`${cmd.take(500)}`\n\n${q.take(300)}"
+                    }
+                    screen = Screen.CHAT
+                    if (!responding) send("Lệnh này làm gì?")
+                },
+                onMenu = { scope.launch { drawerState.open() } }
+            )
+            Screen.MEMORY -> MemoryScreen(
+                memoryQuery = { command -> withContext(Dispatchers.IO) { runCatching { engine.handleMemory(command) }.getOrNull() } },
+                onTeach = { teaching = true },
                 onMenu = { scope.launch { drawerState.open() } }
             )
             Screen.SETTINGS -> SettingsScreen(
@@ -336,8 +420,6 @@ private fun AppRoot(
                     }
                 },
                 onRefresh = { refreshStatus() },
-                onTeach = { teaching = true },
-                memoryQuery = { command -> withContext(Dispatchers.IO) { runCatching { engine.handleMemory(command) }.getOrNull() } },
                 onClearHistory = {
                     conversations.clear()
                     if (!responding) show(null)
@@ -353,6 +435,20 @@ private fun AppRoot(
                 onChange = { permissions = it; permissionStore.save(it) },
                 onBack = { screen = Screen.SETTINGS }
             )
+        }
+        }
+        if (!keyboardOpen) BottomBar(
+            selected = when (screen) {
+                Screen.CHAT -> Tab.CHAT; Screen.TERMINAL -> Tab.TERMINAL; Screen.CODE -> Tab.CODE
+                Screen.MEMORY -> Tab.MEMORY; Screen.SETTINGS, Screen.PERMISSIONS -> Tab.SETTINGS
+            },
+            onSelect = { tab ->
+                screen = when (tab) {
+                    Tab.CHAT -> Screen.CHAT; Tab.TERMINAL -> Screen.TERMINAL; Tab.CODE -> Screen.CODE
+                    Tab.MEMORY -> Screen.MEMORY; Tab.SETTINGS -> Screen.SETTINGS
+                }
+            }
+        )
         }
     }
 
@@ -373,6 +469,32 @@ private fun AppRoot(
         },
         onDismiss = { askInternet = false }
     )
+    if (askTerminal) MonoDialog(
+        "Cho AI dùng Terminal?",
+        if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else "AI sẽ tự đề xuất và chạy lệnh trong Termux (cổng ai-on --allow-run). Mặc định hỏi bạn trước mỗi lệnh.",
+        if (permissions.paused) "Đóng" else "Cho phép",
+        onConfirm = {
+            askTerminal = false
+            if (!permissions.paused) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.RUN_TERMUX)
+                permissionStore.save(permissions); agentOn = true; webOn = false
+            }
+        },
+        onDismiss = { askTerminal = false }
+    )
+    pendingRun?.let { (command, answer) ->
+        val notes = buildString {
+            append("$ ").append(command.take(600))
+            if (TerminalAgent.isDestructive(command)) append("\n\nLệnh này có thể XÓA hoặc GHI ĐÈ tệp.")
+            if (TerminalAgent.installs(command)) append("\n\nLệnh này cài hoặc gỡ phần mềm.")
+            append("\n\nTắt hỏi: Cài đặt → Quyền của AI → bỏ chọn \"AI tự chạy lệnh Terminal\".")
+        }
+        MonoDialog(
+            "AI muốn chạy lệnh", notes, "Chạy", destructive = TerminalAgent.isDestructive(command),
+            onConfirm = { answer.complete(true) }, onDismiss = { answer.complete(false) }, dismiss = "Bỏ qua"
+        )
+    }
     if (teaching) {
         TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = { teaching = false })
     }

@@ -39,7 +39,7 @@ internal fun PermissionsScreen(settings: PermissionSettings, onChange: (Permissi
     val c = LocalChatColors.current
     val red = StatusLight.RED.color()
     var confirmPreset by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(AppIcons.Back, "Quay lại", onClick = onBack)
             Text("Quyền truy cập", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(start = 8.dp))

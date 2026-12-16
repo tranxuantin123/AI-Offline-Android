@@ -95,7 +95,7 @@ internal fun CodeRepoScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(AppIcons.Menu, "Mở thanh bên", onClick = onMenu)
             Column(Modifier.weight(1f).padding(start = 8.dp)) {

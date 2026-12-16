@@ -82,6 +82,9 @@ internal fun ChatScreen(
     onToggleWeb: () -> Unit,
     attachment: String? = null,
     onClearAttachment: () -> Unit = {},
+    agentOn: Boolean = false,
+    agentAsks: Boolean = true,
+    onToggleAgent: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -92,7 +95,7 @@ internal fun ChatScreen(
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size, responding) { if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0) }
 
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().imePadding()) {
         // Top bar
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(AppIcons.Menu, "Mở thanh bên", onClick = onMenu)
@@ -166,7 +169,18 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (webOn && attachment == null) Row(
+            if (agentOn && attachment == null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onToggleAgent).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Terminal, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("AI dùng Terminal", style = MaterialTheme.typography.labelMedium, color = c.text)
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
+            if (webOn && attachment == null && !agentOn) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -201,10 +215,22 @@ internal fun ChatScreen(
                             trailingIcon = { if (webOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             onClick = { tools = false; onToggleWeb() }
                         )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Terminal, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("AI dùng Terminal", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text(if (agentAsks) "AI tự chạy lệnh, hỏi bạn trước mỗi lệnh" else "AI tự chạy lệnh, không hỏi (lệnh xóa/cài vẫn hỏi nếu bật)",
+                                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            trailingIcon = { if (agentOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            onClick = { tools = false; onToggleAgent() }
+                        )
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -302,14 +328,9 @@ private fun LiveReply(preview: String) {
 internal fun DrawerContent(
     conversations: List<Conversation>,
     currentId: String?,
-    codeSelected: Boolean,
-    terminalSelected: Boolean,
     onNewChat: () -> Unit,
     onOpen: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
-    onCode: () -> Unit,
-    onTerminal: () -> Unit,
-    onSettings: () -> Unit
 ) {
     val c = LocalChatColors.current
     var pendingDelete by remember { mutableStateOf<Conversation?>(null) }
@@ -317,8 +338,6 @@ internal fun DrawerContent(
         Column(Modifier.fillMaxHeight().padding(horizontal = 10.dp)) {
             Spacer(Modifier.height(8.dp))
             DrawerRow(AppIcons.NewChat, "Cuộc trò chuyện mới", false, onNewChat)
-            DrawerRow(AppIcons.Code, "Kho mã", codeSelected, onCode)
-            DrawerRow(AppIcons.Terminal, "Terminal", terminalSelected, onTerminal)
             Text(
                 "Gần đây", style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
                 modifier = Modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp)
@@ -339,8 +358,6 @@ internal fun DrawerContent(
                     )
                 }
             }
-            HorizontalDivider(color = c.border)
-            DrawerRow(AppIcons.Settings, "Cài đặt", false, onSettings)
             Spacer(Modifier.height(8.dp))
         }
     }

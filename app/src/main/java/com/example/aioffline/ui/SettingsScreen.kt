@@ -35,8 +35,6 @@ internal fun SettingsScreen(
     pairing: String,
     onSavePairing: (String) -> Unit,
     onRefresh: () -> Unit,
-    onTeach: () -> Unit,
-    memoryQuery: suspend (String) -> String?,
     onClearHistory: () -> Unit,
     historyCount: Int,
     appInfo: String,
@@ -46,11 +44,9 @@ internal fun SettingsScreen(
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
     var draft by remember(pairing) { mutableStateOf(pairing) }
-    var memoryText by remember { mutableStateOf<String?>(null) }
-    var confirmForget by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(AppIcons.Back, "Quay lại", onClick = onBack)
             Text("Cài đặt", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(start = 8.dp))
@@ -125,16 +121,6 @@ internal fun SettingsScreen(
                 }
             }
 
-            Section("Bộ nhớ") {
-                SettingRow("Dạy AI một câu trả lời", "Thêm cặp hỏi – đáp thủ công", onClick = onTeach) { Chevron() }
-                RowDivider()
-                SettingRow("Thông tin AI đã ghi nhớ", "Tên, quê quán, nghề nghiệp, sở thích…", onClick = {
-                    scope.launch { memoryText = memoryQuery("Bạn nhớ gì về tôi?") ?: "Không đọc được bộ nhớ." }
-                }) { Chevron() }
-                RowDivider()
-                SettingRow("Quên thông tin đã ghi nhớ", null, destructive = true, onClick = { confirmForget = true }) {}
-            }
-
             Section("Lịch sử trò chuyện") {
                 SettingRow("Xóa tất cả cuộc trò chuyện", "$historyCount cuộc trò chuyện lưu trên máy", destructive = true,
                     onClick = { confirmClear = true }) {}
@@ -147,17 +133,6 @@ internal fun SettingsScreen(
         }
     }
 
-    memoryText?.let {
-        MonoDialog("Thông tin đã ghi nhớ", it, "Đóng", onConfirm = { memoryText = null }, onDismiss = { memoryText = null }, dismiss = null)
-    }
-    if (confirmForget) MonoDialog(
-        "Quên thông tin đã ghi nhớ?", "Các thông tin AI tự ghi nhớ về bạn sẽ bị xóa khỏi điện thoại.", "Quên", destructive = true,
-        onConfirm = {
-            confirmForget = false
-            scope.launch { memoryText = memoryQuery("Quên thông tin đã ghi nhớ") ?: "Không xóa được bộ nhớ." }
-        },
-        onDismiss = { confirmForget = false }
-    )
     if (confirmClear) MonoDialog(
         "Xóa tất cả cuộc trò chuyện?", "Lịch sử trò chuyện sẽ bị xóa khỏi điện thoại. Không ảnh hưởng thông tin đã ghi nhớ.", "Xóa", destructive = true,
         onConfirm = { confirmClear = false; onClearHistory() },

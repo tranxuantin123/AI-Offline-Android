@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.6 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.7 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -26,6 +26,9 @@
 
 ## A05.6 (mới): Terminal giống Termux
 - Thanh bên → Terminal; cổng phải chạy `ai-on --update --allow-run` (lần đầu, để tải cổng mới), sau đó `ai-on --allow-run`. /run tắt mặc định, mọi lệnh do Tín bấm chạy; nút "Chạy" ở khối bash của AI chỉ điền lệnh. "Hỏi AI" gửi kết quả lệnh vào chat. TESTED (49/49 + 21/21 + đầu-cuối với cổng thật). LIVE 21:52–21:55: đã cài a05.6, cổng + Qwen + Bridge xanh; app chạy `ls -la` qua cổng OK (A05_RUN); 22:00 màn Terminal hiển thị kết quả đầy đủ, đèn xanh → LIVE-VERIFIED. Tín chọn không đổi/ẩn mã ghép nối dù ảnh chụp có lộ mã. Mã: `Terminal.kt`, `ui/TerminalScreen.kt`, `GatewayClient.run`, gateway `run_shell`. Tiếp theo: Google Drive.
+
+## A05.7 (mới): AI dùng Terminal + thanh dưới
+- Chat → + → "AI dùng Terminal": AI tự đề xuất/chạy lệnh (hỏi trước mặc định, tối đa 5 lệnh), đọc kết quả, trả lời. Terminal: dừng lệnh, giữ export, 1–30 phút, cuộn ngang, menu lệnh, giải thích lệnh offline, dịch kết quả (nhanh/AI). Thanh dưới Chat/Terminal/Kho mã/Bộ nhớ/Cài đặt; màn Bộ nhớ. Cổng cần `ai-on --update --allow-run`. TESTED (55/55 + 25/25 + đầu-cuối), chưa LIVE. Mã: `TerminalAgent` (Terminal.kt), `CommandHelp.kt`, `OutputTranslator.kt`, `ui/TerminalScreen.kt`, `ui/BottomBar.kt`, `ui/MemoryScreen.kt`, `runAgent` (MainActivity). Tiếp theo: Google Drive (chờ Tín chọn rclone hay đăng nhập trong app); dòng "Chạy lệnh: Bật/Tắt" trong Cài đặt → Kết nối.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

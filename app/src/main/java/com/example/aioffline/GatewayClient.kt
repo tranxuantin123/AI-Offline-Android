@@ -89,6 +89,9 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
         }.getOrElse { RunResult(error = "Không kết nối được cổng Termux. Mở Termux và chạy: ai-on --allow-run") }
     }
 
+    /** Interrupts the command now running (like Ctrl+C). */
+    fun stopRun(): Boolean = runCatching { request("/run-stop", JSONObject())?.optBoolean("stopped") == true }.getOrDefault(false)
+
     fun status(): GatewayStatus = runCatching {
         val data = request("/status") ?: return GatewayStatus(false, false, false)
         GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"), data.optBoolean("run_enabled"))

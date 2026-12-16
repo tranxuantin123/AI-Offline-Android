@@ -42,7 +42,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = "-a05.6"
+            versionNameSuffix = "-a05.7"
             matchingFallbacks += listOf("debug")
         }
     }
