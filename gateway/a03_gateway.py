@@ -317,7 +317,11 @@ class LocalFiles:
             if self.sha(old) != expected:
                 raise FsConflict()
             root = next(r for r in self.roots if path == r or path.startswith(r + os.sep))
-            backup = os.path.join(self.backup_dir, time.strftime('%Y%m%d-%H%M%S'), os.path.basename(root) + path[len(root):])
+            stamp = time.strftime('%Y%m%d-%H%M%S')
+            backup = os.path.join(self.backup_dir, stamp, os.path.basename(root) + path[len(root):])
+            n = 1
+            while os.path.exists(backup):  # two saves in the same second keep both old versions
+                backup = os.path.join(self.backup_dir, stamp + '-' + str(n), os.path.basename(root) + path[len(root):]); n += 1
             os.makedirs(os.path.dirname(backup), mode=0o700, exist_ok=True)
             shutil.copy2(path, backup)
         elif expected:

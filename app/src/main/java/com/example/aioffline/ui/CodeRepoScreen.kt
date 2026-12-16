@@ -39,6 +39,8 @@ internal class RepoBrowserState {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var repoInput by mutableStateOf("tranxuantin123/AI-Offline-Android")
+    /** Which source Kho mã shows: project files on the phone (Termux) or GitHub. */
+    var onDevice by mutableStateOf(true)
     internal var job: Job? = null
 }
 
@@ -51,7 +53,10 @@ internal fun CodeRepoScreen(
     onAllow: () -> Unit,
     onSaveToken: (String) -> Unit,
     onAskAi: (String, GhFile) -> Unit,
-    onMenu: () -> Unit
+    onMenu: () -> Unit,
+    readAllowed: Boolean = false,
+    onAllowRead: () -> Unit = {},
+    local: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
@@ -87,7 +92,7 @@ internal fun CodeRepoScreen(
     LaunchedEffect(allowed, token) {
         if (allowed && token.isNotEmpty() && state.login == null && state.error == null) loadAccount()
     }
-    BackHandler(enabled = state.repo != null) {
+    BackHandler(enabled = !state.onDevice && state.repo != null) {
         when {
             state.file != null -> state.file = null
             state.path.isNotEmpty() -> openDir(state.repo!!, state.path.substringBeforeLast('/', ""))
@@ -99,17 +104,28 @@ internal fun CodeRepoScreen(
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(AppIcons.Menu, "Mở thanh bên", onClick = onMenu)
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(state.repo?.substringAfter('/') ?: "Kho mã", style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (state.repo != null) Text(
+                Text(if (state.onDevice) "Kho mã" else state.repo?.substringAfter('/') ?: "Kho mã", style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!state.onDevice && state.repo != null) Text(
                     "/" + (state.file?.path ?: state.path), style = MaterialTheme.typography.bodySmall,
                     color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            if (state.repo != null) IconAction(AppIcons.Refresh, "Tải lại", enabled = !state.loading) {
+            if (!state.onDevice && state.repo != null) IconAction(AppIcons.Refresh, "Tải lại", enabled = !state.loading) {
                 val f = state.file
                 if (f != null) openFile(state.repo!!, f.path) else openDir(state.repo!!, state.path)
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("Trên máy", primary = state.onDevice) { state.onDevice = true }
+            PillButton("GitHub", primary = !state.onDevice) { state.onDevice = false }
+        }
+        if (state.onDevice) {
+            if (readAllowed) local() else AllowPanel(
+                AppIcons.Folder, "Đọc dự án trên máy",
+                "Xem thư mục và tệp dự án trong Termux, hỏi AI và sửa mã (luôn xem khác biệt, có sao lưu). Cần cổng ai-on --allow-run.",
+                "Cho phép đọc tệp", paused, onAllowRead
+            )
+        } else {
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.text, trackColor = c.composer)
         else Spacer(Modifier.height(2.dp))
         state.error?.let { ErrorLine(it) }
@@ -141,6 +157,7 @@ internal fun CodeRepoScreen(
                     }
                 }
             }
+        }
         }
     }
 }

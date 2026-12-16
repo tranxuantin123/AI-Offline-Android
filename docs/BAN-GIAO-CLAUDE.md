@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.7 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.8 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -29,6 +29,9 @@
 
 ## A05.7 (mới): AI dùng Terminal + thanh dưới
 - Chat → + → "AI dùng Terminal": AI tự đề xuất/chạy lệnh (hỏi trước mặc định, tối đa 5 lệnh), đọc kết quả, trả lời. Terminal: dừng lệnh, giữ export, 1–30 phút, cuộn ngang, menu lệnh, giải thích lệnh offline, dịch kết quả (nhanh/AI). Thanh dưới Chat/Terminal/Kho mã/Bộ nhớ/Cài đặt; màn Bộ nhớ. Cổng cần `ai-on --update --allow-run`. TESTED (55/55 + 25/25 + đầu-cuối), chưa LIVE. Mã: `TerminalAgent` (Terminal.kt), `CommandHelp.kt`, `OutputTranslator.kt`, `ui/TerminalScreen.kt`, `ui/BottomBar.kt`, `ui/MemoryScreen.kt`, `runAgent` (MainActivity). Tiếp theo: Google Drive (chờ Tín chọn rclone hay đăng nhập trong app); dòng "Chạy lệnh: Bật/Tắt" trong Cài đặt → Kết nối.
+
+## A05.8 (mới): đọc dự án + sửa mã trên máy
+- Kho mã → Trên máy: duyệt ~ và bộ nhớ máy, xem tệp, Hỏi AI (tệp/thư mục), Sửa tay, Sửa bằng AI (chọn dòng → AI viết lại → xem khác biệt → ghi). Cổng /fs/list|read|write (trong ~ và /storage/emulated/0, sao lưu ~/.a03/backups, chống ghi đè khi tệp đổi). TESTED (61/61 + 28/28 + đầu-cuối), chưa LIVE. Mã: `LocalFiles.kt`, `CodeEdit.kt`, `ui/LocalFilesView.kt`, gateway `LocalFiles`. Tiếp theo: commit/push GitHub từ app; Google Drive (chờ Tín chọn).
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

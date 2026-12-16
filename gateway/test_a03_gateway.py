@@ -239,6 +239,10 @@ class LocalFilesTest(unittest.TestCase):
             self.assertEqual(f.read(), 'fun a() = 1\n')
         with self.assertRaises(a03_gateway.FsConflict):
             self.fs.write({'path': '~/proj/src/a.kt', 'text': 'x', 'sha': r['sha']})
+        w2 = self.fs.write({'path': '~/proj/src/a.kt', 'text': 'fun a() = 3\n', 'sha': self.fs.read({'path': '~/proj/src/a.kt'})['sha']})
+        self.assertNotEqual(w['backup'], w2['backup'])
+        with open(w['backup']) as f:
+            self.assertEqual(f.read(), 'fun a() = 1\n')
         self.assertEqual(self.fs.write({'path': '~/proj/src/new.kt', 'text': 'moi', 'sha': ''})['backup'], '')
         with self.assertRaises(a03_gateway.FsConflict):
             self.fs.write({'path': '~/proj/src/new.kt', 'text': 'de', 'sha': ''})

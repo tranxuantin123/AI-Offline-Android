@@ -4,8 +4,8 @@ import android.content.Context
 
 /** What the AI may do. Only features that exist in this build are marked available. */
 internal enum class AiPermission(val title: String, val available: Boolean) {
-    READ_FILES("Đọc tệp dự án", false),
-    WRITE_CODE("Ghi và sửa mã", false),
+    READ_FILES("Đọc tệp dự án", true),
+    WRITE_CODE("Ghi và sửa mã", true),
     RUN_TERMUX("Chạy lệnh Termux", true),
     INTERNET("Truy cập Internet", true),
     GITHUB("GitHub", true),

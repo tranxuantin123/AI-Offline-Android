@@ -130,3 +130,14 @@
 - Cổng: /run-stop; ShellSession giữ biến export (bỏ biến PWD/SHLVL/A05_*); tối đa 1800 s. Cần `ai-on --update --allow-run` trên điện thoại.
 - Kiểm thử: app 55/55 PASS (3 bỏ qua có chủ đích; mới: TerminalAgent, CommandHelp, OutputTranslator, chuyển đổi quyền cũ bằng Robolectric); cổng 25/25 PASS; đầu-cuối với cổng thật: export giữ được, dừng lệnh OK (stopped=true, không chạy phần sau). Ảnh: docs/screenshots/a05.7-terminal-bo-nho.png (menu lệnh/menu + là cửa sổ nổi, ảnh chụp tự động không chụp được).
 - APK v1.3-a05.7, 8.235.211 byte, SHA-256 aff9ffb4ea274466…, apksigner OK. Chưa LIVE. Rủi ro: Qwen 1.7B có thể đề xuất lệnh chưa đúng → giữ "hỏi trước mỗi lệnh"; GPT làm tác vụ nhiều bước tốt hơn.
+
+### A05.8 — Đọc dự án và sửa mã trên máy (16/12/2026, Claude) — TESTED
+- Yêu cầu Tín: "Tiếp tục với đọc dự án và chỉnh sửa mã". Quyền "Đọc tệp dự án" và "Ghi và sửa mã" nay khả dụng.
+- Kho mã có 2 thẻ: **Trên máy** (mặc định) | GitHub. Trên máy: duyệt thư mục Termux (~) và bộ nhớ máy (/storage/emulated/0), ẩn/hiện tệp ẩn; xem tệp có số dòng; "Hỏi AI" (tệp, ≤1500 ký tự) và "Hỏi AI về thư mục" (danh sách + đầu README) gửi vào chat.
+- **Sửa tay**: trình sửa đơn giản (≤100 KB), Lưu/Hủy, hỏi trước khi bỏ thay đổi.
+- **Sửa bằng AI**: nhập yêu cầu + chọn dòng (mặc định đoạn ~1100 ký tự, tối đa 1400) → AI (Qwen hoặc GPT theo chế độ đang chọn) viết lại đoạn đó → app hiện khác biệt (− dòng bỏ gạch ngang, + dòng mới nền xám) → "Ghi vào tệp" / "Sửa thêm" / "Bỏ". Cảnh báo khi đoạn AI trả về ngắn bất thường (có thể bị cắt).
+- Ghi tệp: cần quyền "Ghi và sửa mã" (hỏi khi dùng lần đầu); nếu ô "Xóa hoặc ghi đè tệp" bật thì hỏi lại trước khi ghi. Cổng kiểm tra mã băm: tệp bị sửa nơi khác sau khi mở → từ chối (409). Bản cũ luôn sao lưu vào ~/.a03/backups/<thời gian>/…; hai lần lưu cùng giây không đè nhau.
+- Cổng: /fs/list, /fs/read (≤200 KB, phát hiện tệp nhị phân), /fs/write (ghi nguyên tử, giữ quyền tệp); chỉ trong ~ và /storage/emulated/0 (chặn ../ và liên kết ra ngoài); dùng chung công tắc --allow-run. Mỗi lần ghi in "A05_WRITE: … (sao lưu: …)" trong Termux.
+- Kiểm thử: app 61/61 PASS (2 bỏ qua có chủ đích; mới: CodeEditTest — dải dòng, áp dụng, khác biệt, giới hạn 2000 ký tự); cổng 28/28 PASS; đầu-cuối với cổng thật: tạo tệp mới, sửa có sao lưu, chặn ghi đè khi tệp đổi (409), chặn /etc/passwd, ghi 150 KB OK. Ảnh: docs/screenshots/a05.8-kho-ma-tren-may.png.
+- APK v1.3-a05.8, 8.302.419 byte, SHA-256 6826c03c29716fa8…, apksigner OK. Chưa LIVE. Cần `ai-on --update --allow-run` để có /fs.
+- Giới hạn: AI sửa từng đoạn ≤1400 ký tự (giới hạn mô hình trên máy); chưa ghi lên GitHub (commit/push) từ app — làm sau (cần token quyền ghi hoặc git trong Terminal).

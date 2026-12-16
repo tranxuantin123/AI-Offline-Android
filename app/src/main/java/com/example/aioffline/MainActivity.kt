@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.Modifier
 import com.example.aioffline.ui.BottomBar
 import com.example.aioffline.ui.MemoryScreen
+import com.example.aioffline.ui.LocalBrowserState
+import com.example.aioffline.ui.LocalFilesPane
 import com.example.aioffline.ui.Tab
 import kotlinx.coroutines.CompletableDeferred
 import com.example.aioffline.ui.SettingsScreen
@@ -130,9 +132,11 @@ private fun AppRoot(
     var askInternet by remember { mutableStateOf(false) }
     var agentOn by rememberSaveable { mutableStateOf(false) }
     var askTerminal by remember { mutableStateOf(false) }
+    var askWrite by remember { mutableStateOf(false) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     val repoState = remember { RepoBrowserState() }
+    val localState = remember { LocalBrowserState() }
     var githubToken by remember { mutableStateOf("") }
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
@@ -371,7 +375,32 @@ private fun AppRoot(
                     attachment = ChatAttachment("Tệp: " + file.path, AiPermission.GITHUB) { q -> GitHubClient.filePrompt(repo, file, q) }
                     screen = Screen.CHAT
                 },
-                onMenu = { scope.launch { drawerState.open() } }
+                onMenu = { scope.launch { drawerState.open() } },
+                readAllowed = permissions.allows(AiPermission.READ_FILES),
+                onAllowRead = {
+                    permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)
+                    permissionStore.save(permissions)
+                },
+                local = {
+                    LocalFilesPane(
+                        state = localState,
+                        pairing = pairing,
+                        writeAllowed = permissions.allows(AiPermission.WRITE_CODE),
+                        confirmOverwrite = permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE),
+                        onAllowWrite = { askWrite = true },
+                        askAi = { prompt ->
+                            val selected = mode
+                            withContext(Dispatchers.IO) {
+                                runCatching { HybridAssistant(engine, GatewayClient(pairing)).reply("Sửa tệp mã", emptyList(), selected, {}, prompt) }
+                                    .getOrElse { AssistantReply("Lỗi kết nối.", "Cục bộ") }
+                            }
+                        },
+                        onAskChat = { label, prompt ->
+                            attachment = ChatAttachment(label, AiPermission.READ_FILES, prompt)
+                            screen = Screen.CHAT
+                        }
+                    )
+                }
             )
             Screen.TERMINAL -> TerminalScreen(
                 state = terminal,
@@ -482,6 +511,20 @@ private fun AppRoot(
             }
         },
         onDismiss = { askTerminal = false }
+    )
+    if (askWrite) MonoDialog(
+        "Cho phép AI ghi và sửa mã?",
+        if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else "Cho phép lưu tệp trong Termux (sửa tay hoặc thay đổi AI đề xuất sau khi bạn xem). Bản cũ luôn được sao lưu trong ~/.a03/backups.",
+        if (permissions.paused) "Đóng" else "Cho phép",
+        onConfirm = {
+            askWrite = false
+            if (!permissions.paused) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.WRITE_CODE)
+                permissionStore.save(permissions)
+            }
+        },
+        onDismiss = { askWrite = false }
     )
     pendingRun?.let { (command, answer) ->
         val notes = buildString {
