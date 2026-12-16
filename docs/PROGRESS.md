@@ -73,3 +73,4 @@
 - LIVE (ảnh của Tín): A05 ghép nối cổng AI + Qwen3 1.7B xanh; Termux Bridge/Agent 8765 HTTP 200 xanh. Sau đó cổng AI báo chưa kết nối (chờ Tín kiểm tra phiên gateway/mã ghép nối).
 - Test JVM 35/35 PASS; ảnh `docs/screenshots/a05-permissions-preview.png`. APK uiTest SHA256 c11ed7f101712cf7… (cùng khóa debug phiên này → cài đè A05 được).
 - LIVE (Tín xác nhận 16/12): cổng AI + Qwen kết nối lại thành công trên A05.
+- Quy tắc mới (Tín, 16/12): lưu tiến trình lên GitHub sau mỗi thay đổi — ghi trong `CLAUDE.md`.
