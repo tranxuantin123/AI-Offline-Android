@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,9 +103,13 @@ private fun styled(text: String, codeBg: androidx.compose.ui.graphics.Color): An
     }
 }
 
+/** Set around the chat: shell code blocks get a "Chạy" button that opens the command in Terminal. */
+internal val LocalRunCommand = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
 internal fun CodeBlock(language: String, code: String) {
     val c = LocalChatColors.current
+    val runCommand = LocalRunCommand.current
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
@@ -117,6 +122,15 @@ internal fun CodeBlock(language: String, code: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(language.ifBlank { "code" }, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+            if (runCommand != null && com.example.aioffline.Terminal.isShell(language)) Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCommand(com.example.aioffline.Terminal.commandFrom(code)) }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Terminal, null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Chạy", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipboard.setText(AnnotatedString(code)); copied = true }
                     .padding(horizontal = 8.dp, vertical = 8.dp),

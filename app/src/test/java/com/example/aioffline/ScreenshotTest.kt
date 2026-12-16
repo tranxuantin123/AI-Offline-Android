@@ -90,6 +90,12 @@ class ScreenshotTest {
             shot("6-kho-ma-xin-quyen-$suffix")
             compose.onNodeWithText("Cho phép GitHub").performClick()
             shot("7-kho-ma-$suffix")
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
+            compose.onNodeWithText("Terminal").performClick()
+            shot("8-terminal-xin-quyen-$suffix")
+            compose.onNodeWithText("Cho phép Terminal").performClick()
+            compose.onNodeWithText("ls -la").performClick()
+            shot("9-terminal-$suffix")
         }
     }
 

@@ -106,3 +106,12 @@
 - Kiểm thử: JVM 45/45 PASS (2 bỏ qua có chủ đích). Live (LIVE_WEB=1, không token): liệt kê gốc kho dự án OK, đọc AGENTS.md OK, kho không tồn tại → báo lỗi đúng. Sửa lỗi: đường dẫn gốc "/contents/" bị GitHub trả 400 → bỏ dấu "/" cuối. Ảnh: docs/screenshots/a05.5-kho-ma.png.
 - APK v1.3-a05.5, 8.137.447 byte, SHA-256 d14115bbf952e922…, apksigner OK. Chưa LIVE.
 - LIVE 21:42 (điện thoại Tín, ảnh chụp): token GitHub lưu & kiểm tra OK → "tranxuantin123 • Đã kết nối • 8 kho", đèn xanh, danh sách kho (riêng tư + công khai) hiển thị đúng. Chưa xác nhận: duyệt thư mục, đọc tệp, "Hỏi AI về tệp này".
+
+### A05.6 — Terminal trong app, chạy lệnh Termux (16/12/2026, Claude) — TESTED
+- Yêu cầu Tín: "Nâng cấp có tính năng như temux". Thanh bên → Terminal: gõ lệnh, kết quả hiện ngay; giữ thư mục sau `cd`; nút ↑/↓ lịch sử lệnh; phím nhanh (ls -la, pwd, cd ~, cd .., df -h, pkg list-installed, clear); đèn trạng thái; nút "Hỏi AI" gửi lệnh + phần cuối kết quả (≤1300 ký tự) vào chat để AI đọc lỗi.
+- Khối mã bash/sh trong câu trả lời AI có nút "Chạy": chỉ điền lệnh vào Terminal, Tín tự bấm chạy (AI không tự chạy lệnh).
+- Cổng (gateway/a03_gateway.py): POST /run, TẮT mặc định, bật bằng `ai-on --allow-run`; cần mã ghép nối; 1 lệnh/lúc (409 khi bận); ≤2000 ký tự/lệnh; thời gian 1–300 giây (app dùng 120), quá giờ dừng cả nhóm tiến trình; giữ 6000 ký tự cuối kết quả; bỏ mã màu ANSI; stdin rỗng; mỗi lệnh in ra Termux với nhãn A05_RUN. /status thêm run_enabled.
+- Giới hạn: không phải terminal tương tác thật (không nano/vim/top, không nhập liệu giữa chừng, chưa có Ctrl+C), mỗi lệnh chạy bash riêng (biến môi trường không giữ giữa các lệnh, chỉ giữ thư mục).
+- Quyền: RUN_TERMUX khả dụng; không nằm trong "Chế độ lập trình".
+- Kiểm thử: app JVM 49/49 PASS (3 bỏ qua có chủ đích); cổng Python 21/21 PASS (mới: tắt mặc định 403, sai mã 401, đầu vào sai 400, bận 409, mã thoát/timeout/cắt kết quả/giữ thư mục/bỏ ANSI). Đầu-cuối trong container: cổng thật `--allow-run` + GatewayClient.run: echo/cd/mã thoát 4/timeout PASS. Ảnh: docs/screenshots/a05.6-terminal.png.
+- APK v1.3-a05.6, 8.172.835 byte, SHA-256 74a2b57c6f036546…, apksigner OK. Chưa LIVE. Trên điện thoại cần tải cổng mới: `ai-on --update --allow-run`.

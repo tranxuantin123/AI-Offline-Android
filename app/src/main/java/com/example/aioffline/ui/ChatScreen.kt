@@ -162,7 +162,7 @@ internal fun ChatScreen(
             ) {
                 Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(attachment.substringAfterLast('/'), style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+                Text(attachment, style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
@@ -204,7 +204,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về tệp này"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -303,10 +303,12 @@ internal fun DrawerContent(
     conversations: List<Conversation>,
     currentId: String?,
     codeSelected: Boolean,
+    terminalSelected: Boolean,
     onNewChat: () -> Unit,
     onOpen: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
     onCode: () -> Unit,
+    onTerminal: () -> Unit,
     onSettings: () -> Unit
 ) {
     val c = LocalChatColors.current
@@ -316,6 +318,7 @@ internal fun DrawerContent(
             Spacer(Modifier.height(8.dp))
             DrawerRow(AppIcons.NewChat, "Cuộc trò chuyện mới", false, onNewChat)
             DrawerRow(AppIcons.Code, "Kho mã", codeSelected, onCode)
+            DrawerRow(AppIcons.Terminal, "Terminal", terminalSelected, onTerminal)
             Text(
                 "Gần đây", style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
                 modifier = Modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp)

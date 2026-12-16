@@ -115,7 +115,11 @@ internal fun CodeRepoScreen(
         state.error?.let { ErrorLine(it) }
 
         when {
-            !allowed -> AllowGitHub(paused, onAllow)
+            !allowed -> AllowPanel(
+                AppIcons.Branch, "Kết nối GitHub",
+                "Xem kho, duyệt thư mục và đọc tệp qua GitHub API (chỉ đọc, miễn phí). AI chỉ đọc tệp khi bạn bấm \"Hỏi AI về tệp này\".",
+                "Cho phép GitHub", paused, onAllow
+            )
             state.repo == null -> RepoHome(state, token, onOpen = { openDir(it, "") }, onVerify = { loadAccount(it, save = true) },
                 onClearToken = { onSaveToken(""); state.login = null; state.repos = emptyList(); state.error = null })
             state.file != null -> FileView(state.file!!, onAsk = { onAskAi(state.repo!!, state.file!!) })
@@ -154,21 +158,21 @@ private fun ErrorLine(text: String) {
 }
 
 @Composable
-private fun AllowGitHub(paused: Boolean, onAllow: () -> Unit) {
+internal fun AllowPanel(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, button: String, paused: Boolean, onAllow: () -> Unit) {
     val c = LocalChatColors.current
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(AppIcons.Branch, null, tint = c.textSecondary, modifier = Modifier.size(40.dp))
+        Icon(icon, null, tint = c.textSecondary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Kết nối GitHub", style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(
             if (paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền truy cập để tiếp tục."
-            else "Xem kho, duyệt thư mục và đọc tệp qua GitHub API (chỉ đọc, miễn phí). AI chỉ đọc tệp khi bạn bấm \"Hỏi AI về tệp này\".",
+            else text,
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center
         )
         if (!paused) {
             Spacer(Modifier.height(20.dp))
-            PillButton("Cho phép GitHub", primary = true, onClick = onAllow)
+            PillButton(button, primary = true, onClick = onAllow)
         }
     }
 }

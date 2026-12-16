@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.5 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.6 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -23,6 +23,9 @@
 
 ## A05.5 (mới): GitHub trong Kho mã (chỉ đọc)
 - Kho mã → Cho phép GitHub → mở kho "chủ/kho" hoặc chọn từ danh sách (khi có token) → duyệt, đọc tệp → "Hỏi AI về tệp này" gửi ≤1500 ký tự đầu tệp vào chat. Token tùy chọn, lưu mã hóa Keystore. TESTED (45/45 + live đọc kho công khai). LIVE 21:42: token + danh sách 8 kho OK; chưa xác nhận đọc tệp/Hỏi AI. Mã: `GitHubClient.kt`, `ui/CodeRepoScreen.kt`. Tiếp theo: chạy lệnh Termux → Google Drive → ghi/sửa mã qua GitHub.
+
+## A05.6 (mới): Terminal giống Termux
+- Thanh bên → Terminal; cổng phải chạy `ai-on --update --allow-run` (lần đầu, để tải cổng mới), sau đó `ai-on --allow-run`. /run tắt mặc định, mọi lệnh do Tín bấm chạy; nút "Chạy" ở khối bash của AI chỉ điền lệnh. "Hỏi AI" gửi kết quả lệnh vào chat. TESTED (49/49 + 21/21 + đầu-cuối với cổng thật), chưa LIVE. Mã: `Terminal.kt`, `ui/TerminalScreen.kt`, `GatewayClient.run`, gateway `run_shell`. Tiếp theo: Google Drive.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

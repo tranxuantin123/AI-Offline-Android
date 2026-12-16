@@ -7,7 +7,7 @@ import java.net.Proxy
 import java.net.URL
 import java.io.ByteArrayOutputStream
 
-internal data class GatewayStatus(val reachable: Boolean, val localReady: Boolean, val gptConfigured: Boolean)
+internal data class GatewayStatus(val reachable: Boolean, val localReady: Boolean, val gptConfigured: Boolean, val runEnabled: Boolean = false)
 internal class GatewayClient(private val pairing: String) : ModelGateway {
     companion object {
         private const val BASE = "http://127.0.0.1:18787"
@@ -70,9 +70,28 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
             return readJson(c)
         } finally { c.disconnect() }
     }
+    /** Runs one command in Termux; the gateway only accepts it when started with --allow-run. */
+    fun run(command: String, cwd: String?, timeoutSeconds: Int = Terminal.DEFAULT_TIMEOUT): RunResult {
+        if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return Terminal.parse(401, null)
+        return runCatching {
+            val c = connection("$BASE/run")
+            try {
+                val body = JSONObject().put("command", command).put("timeout", timeoutSeconds)
+                    .apply { if (cwd != null) put("cwd", cwd) }.toString().toByteArray(Charsets.UTF_8)
+                c.requestMethod = "POST"; c.doOutput = true; c.readTimeout = (timeoutSeconds + 20) * 1000
+                c.setRequestProperty("Authorization", "Bearer $pairing")
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+                val code = c.responseCode
+                Terminal.parse(code, if (code == 200) readJson(c).toString() else null)
+            } finally { c.disconnect() }
+        }.getOrElse { RunResult(error = "Không kết nối được cổng Termux. Mở Termux và chạy: ai-on --allow-run") }
+    }
+
     fun status(): GatewayStatus = runCatching {
         val data = request("/status") ?: return GatewayStatus(false, false, false)
-        GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"))
+        GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"), data.optBoolean("run_enabled"))
     }.getOrDefault(GatewayStatus(false, false, false))
     override fun chatStreaming(turns: List<Turn>, onPartial: (String) -> Unit): ModelResult {
         if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return ModelResult(error = "Chưa ghép nối cổng AI.")

@@ -25,6 +25,10 @@ import com.example.aioffline.ui.DrawerContent
 import com.example.aioffline.ui.MonoDialog
 import com.example.aioffline.ui.PermissionsScreen
 import com.example.aioffline.ui.RepoBrowserState
+import com.example.aioffline.ui.LocalRunCommand
+import com.example.aioffline.ui.TerminalScreen
+import com.example.aioffline.ui.TerminalState
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +47,7 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-internal enum class Screen { CHAT, CODE, SETTINGS, PERMISSIONS }
+internal enum class Screen { CHAT, CODE, TERMINAL, SETTINGS, PERMISSIONS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,8 +119,9 @@ private fun AppRoot(
     var askInternet by remember { mutableStateOf(false) }
     val repoState = remember { RepoBrowserState() }
     var githubToken by remember { mutableStateOf("") }
-    // A GitHub file the next message asks about (repo to file); used once, then cleared.
-    var attachment by remember { mutableStateOf<Pair<String, GhFile>?>(null) }
+    val terminal = remember { TerminalState() }
+    // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
+    var attachment by remember { mutableStateOf<ChatAttachment?>(null) }
     fun selectMode(m: AssistantMode) {
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
@@ -176,16 +181,16 @@ private fun AppRoot(
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
-        val attached = attachment?.takeIf { permissions.allows(AiPermission.GITHUB) }
+        val attached = attachment?.takeIf { permissions.allows(it.needs) }
         attachment = null
-        messages += ChatMessage(nextMessageId++, if (attached != null) "Tệp: ${attached.second.path}\n$question" else question, true)
+        messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
         persist()
         liveText.value = ""
         responding = true
         scope.launch {
             val selectedMode = mode
             val client = GatewayClient(pairing)
-            val filePrompt = attached?.let { (repo, file) -> GitHubClient.filePrompt(repo, file, question) }
+            val filePrompt = attached?.prompt?.invoke(question)
             val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
             val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(question) } else emptyList()
             val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
@@ -199,7 +204,7 @@ private fun AppRoot(
             } else if (useWeb && results.isEmpty() && reply.source != "Bộ nhớ") {
                 reply = reply.copy(source = reply.source + " • không tìm thấy trên web")
             } else if (attached != null && reply.source != "Bộ nhớ") {
-                reply = reply.copy(source = reply.source + " • " + attached.second.path.substringAfterLast('/'))
+                reply = reply.copy(source = reply.source + " • " + attached.label.take(40))
             }
             val streamed = liveText.value.isNotBlank()
             messages += ChatMessage(nextMessageId++, reply.text, false, reply.source, animate = !streamed)
@@ -234,6 +239,7 @@ private fun AppRoot(
                 conversations = conversations,
                 currentId = if (screen == Screen.CHAT) currentId else null,
                 codeSelected = screen == Screen.CODE,
+                terminalSelected = screen == Screen.TERMINAL,
                 onNewChat = {
                     if (!responding) show(null)
                     screen = Screen.CHAT
@@ -251,12 +257,13 @@ private fun AppRoot(
                     scope.launch(writer) { store.save(snapshot) }
                 },
                 onCode = { screen = Screen.CODE; scope.launch { drawerState.close() } },
+                onTerminal = { screen = Screen.TERMINAL; scope.launch { drawerState.close() } },
                 onSettings = { screen = Screen.SETTINGS; scope.launch { drawerState.close() } }
             )
         }
     ) {
         when (screen) {
-            Screen.CHAT -> ChatScreen(
+            Screen.CHAT -> CompositionLocalProvider(LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL }) { ChatScreen(
                 messages = messages,
                 liveText = liveText,
                 responding = responding,
@@ -270,14 +277,14 @@ private fun AppRoot(
                 onToggleWeb = {
                     if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
                 },
-                attachment = attachment?.second?.path,
+                attachment = attachment?.label,
                 onClearAttachment = { attachment = null },
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
                     if (i >= 0) messages[i] = messages[i].copy(animate = false)
                 }
-            )
+            ) }
             Screen.CODE -> CodeRepoScreen(
                 state = repoState,
                 token = githubToken,
@@ -288,7 +295,29 @@ private fun AppRoot(
                     permissionStore.save(permissions)
                 },
                 onSaveToken = { t -> githubToken = t; scope.launch(Dispatchers.IO) { githubBox.save(t) } },
-                onAskAi = { repo, file -> attachment = repo to file; screen = Screen.CHAT },
+                onAskAi = { repo, file ->
+                    attachment = ChatAttachment("Tệp: " + file.path, AiPermission.GITHUB) { q -> GitHubClient.filePrompt(repo, file, q) }
+                    screen = Screen.CHAT
+                },
+                onMenu = { scope.launch { drawerState.open() } }
+            )
+            Screen.TERMINAL -> TerminalScreen(
+                state = terminal,
+                pairing = pairing,
+                connection = connection,
+                allowed = permissions.allows(AiPermission.RUN_TERMUX),
+                paused = permissions.paused,
+                scope = scope,
+                onAllow = {
+                    permissions = permissions.copy(granted = permissions.granted + AiPermission.RUN_TERMUX)
+                    permissionStore.save(permissions)
+                },
+                onRefresh = { refreshStatus() },
+                onAskAi = { e ->
+                    val r = e.result ?: RunResult()
+                    attachment = ChatAttachment("$ " + e.command.lineSequence().first().take(60), AiPermission.RUN_TERMUX) { q -> Terminal.prompt(e.command, r, q) }
+                    screen = Screen.CHAT
+                },
                 onMenu = { scope.launch { drawerState.open() } }
             )
             Screen.SETTINGS -> SettingsScreen(
