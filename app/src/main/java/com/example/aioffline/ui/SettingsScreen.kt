@@ -40,6 +40,7 @@ internal fun SettingsScreen(
     onClearHistory: () -> Unit,
     historyCount: Int,
     appInfo: String,
+    onPermissions: () -> Unit,
     onBack: () -> Unit
 ) {
     val c = LocalChatColors.current
@@ -78,6 +79,10 @@ internal fun SettingsScreen(
                         if (m == mode) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp))
                     }
                 }
+            }
+
+            Section("Quyền truy cập") {
+                SettingRow("Quyền của AI", "Đọc/sửa mã, Termux, Internet, GitHub, Drive", onClick = onPermissions) { Chevron() }
             }
 
             Section("Kết nối") {
@@ -161,20 +166,20 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalChatColors.current
     Text(title, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 8.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.drawer), content = content)
 }
 
 @Composable
-private fun RowDivider() = HorizontalDivider(color = LocalChatColors.current.border, modifier = Modifier.padding(start = 14.dp))
+internal fun RowDivider() = HorizontalDivider(color = LocalChatColors.current.border, modifier = Modifier.padding(start = 14.dp))
 
 @Composable
-private fun Chevron() = Icon(AppIcons.ChevronRight, null, tint = LocalChatColors.current.textSecondary, modifier = Modifier.size(20.dp))
+internal fun Chevron() = Icon(AppIcons.ChevronRight, null, tint = LocalChatColors.current.textSecondary, modifier = Modifier.size(20.dp))
 
 @Composable
-private fun SettingRow(title: String, subtitle: String?, destructive: Boolean = false, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) {
+internal fun SettingRow(title: String, subtitle: String?, destructive: Boolean = false, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) {
     val c = LocalChatColors.current
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 14.dp, vertical = 13.dp),
@@ -200,7 +205,7 @@ private fun StatusRow(title: String, light: StatusLight, value: String) {
 }
 
 @Composable
-private fun PillButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PillButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalChatColors.current
     Box(
         Modifier.clip(RoundedCornerShape(20.dp)).background(

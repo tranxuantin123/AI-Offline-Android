@@ -67,3 +67,8 @@
 - APK `app-uiTest.apk` 8,056,599 bytes, SHA256 b63fa929fbd12ce57ef1320c11b8ea9feca912ae58d5d941974cf8cb8218bc3c; apksigner PASS (debug key); quyền: INTERNET (chỉ loopback, như A03) + quyền nội bộ AndroidX.
 - CI: workflow chạy thêm cho `dev/**`, `claude/**`, build và upload artifact `ai-offline-a05-ui-apk`.
 - Trạng thái: TESTED (JVM + ảnh render). Chưa nghiệm thu trên điện thoại thật. Chưa làm: AI online trực tiếp, Kho mã, GitHub/Drive, trí nhớ dài hạn nâng cao.
+
+### A05.1 — Trang Quyền truy cập (16/12/2026, Claude)
+- Cài đặt → Quyền truy cập: 6 quyền AI (mặc định tắt, ghi "Chưa khả dụng" vì chưa có tính năng thật), "Chế độ lập trình" bật nhanh đọc/sửa mã/Internet/GitHub (có xác nhận), "Luôn hỏi trước khi" (mặc định bật hết), "Tạm dừng mọi quyền". Bỏ chọn "Dùng API tính phí" thì không hỏi lại khi chọn GPT. Đơn sắc, không tím.
+- LIVE (ảnh của Tín): A05 ghép nối cổng AI + Qwen3 1.7B xanh; Termux Bridge/Agent 8765 HTTP 200 xanh. Sau đó cổng AI báo chưa kết nối (chờ Tín kiểm tra phiên gateway/mã ghép nối).
+- Test JVM 35/35 PASS; ảnh `docs/screenshots/a05-permissions-preview.png`. APK uiTest SHA256 c11ed7f101712cf7… (cùng khóa debug phiên này → cài đè A05 được).

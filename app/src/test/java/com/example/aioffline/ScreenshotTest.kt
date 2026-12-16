@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assume.assumeTrue
@@ -80,6 +81,8 @@ class ScreenshotTest {
             compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Cài đặt").performClick()
             shot("4-cai-dat-$suffix")
+            compose.onNodeWithText("Quyền của AI").performScrollTo().performClick()
+            shot("5-quyen-$suffix")
         }
     }
 

@@ -50,4 +50,25 @@ internal object AppIcons {
     val Refresh = line("refresh") {
         moveTo(19f, 12f); arcTo(7f, 7f, 0f, true, true, 16.9f, 7f); moveTo(17f, 3f); lineTo(17f, 7f); lineTo(13f, 7f)
     }
+    val Folder = line("folder") {
+        moveTo(3f, 7f); lineTo(3f, 18f); lineTo(21f, 18f); lineTo(21f, 9f); lineTo(12f, 9f); lineTo(10f, 6f); lineTo(3f, 6f); close()
+    }
+    val Pencil = line("pencil") { moveTo(4f, 20f); lineTo(5f, 15.5f); lineTo(16f, 4.5f); lineTo(19.5f, 8f); lineTo(8.5f, 19f); close(); moveTo(14f, 6.5f); lineTo(17.5f, 10f) }
+    val Terminal = line("terminal") {
+        moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()
+        moveTo(7f, 9f); lineTo(10f, 12f); lineTo(7f, 15f); moveTo(12f, 15f); lineTo(16f, 15f)
+    }
+    val Globe = line("globe") {
+        moveTo(12f, 3f); arcTo(9f, 9f, 0f, true, true, 11.99f, 3f); close()
+        moveTo(3f, 12f); lineTo(21f, 12f)
+        moveTo(12f, 3f); arcTo(4.5f, 9f, 0f, false, true, 12f, 21f); arcTo(4.5f, 9f, 0f, false, true, 12f, 3f)
+    }
+    val Branch = line("branch") {
+        moveTo(6f, 4f); lineTo(6f, 20f)
+        moveTo(6f, 15f); arcTo(6f, 6f, 0f, false, false, 12f, 9f); lineTo(16f, 9f)
+        moveTo(18f, 7f); arcTo(2f, 2f, 0f, true, true, 17.99f, 7f)
+    }
+    val Drive = line("drive") { moveTo(8.5f, 4f); lineTo(15.5f, 4f); lineTo(22f, 15f); lineTo(18.5f, 20f); lineTo(5.5f, 20f); lineTo(2f, 15f); close(); moveTo(8.5f, 4f); lineTo(15f, 15f); lineTo(22f, 15f) }
+    val Shield = line("shield") { moveTo(12f, 3f); lineTo(20f, 6f); lineTo(20f, 12f); arcTo(9f, 9f, 0f, false, true, 12f, 21f); arcTo(9f, 9f, 0f, false, true, 4f, 12f); lineTo(4f, 6f); close(); moveTo(8.5f, 12f); lineTo(11f, 14.5f); lineTo(15.5f, 9.5f) }
+    val Pause = line("pause") { moveTo(9f, 6f); lineTo(9f, 18f); moveTo(15f, 6f); lineTo(15f, 18f) }
 }

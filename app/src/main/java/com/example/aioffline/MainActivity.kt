@@ -19,6 +19,7 @@ import com.example.aioffline.ui.ChatScreen
 import com.example.aioffline.ui.CodeRepoScreen
 import com.example.aioffline.ui.ConsentDialog
 import com.example.aioffline.ui.DrawerContent
+import com.example.aioffline.ui.PermissionsScreen
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-internal enum class Screen { CHAT, CODE, SETTINGS }
+internal enum class Screen { CHAT, CODE, SETTINGS, PERMISSIONS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
         val pairingStore = PairingStore(applicationContext)
         val prefs = UiPrefs(applicationContext)
         val store = ConversationStore(File(filesDir, "conversations.json"))
+        val permissionStore = PermissionStore(applicationContext)
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         setContent {
             var themeMode by remember { mutableStateOf(prefs.themeMode) }
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(dark) {
                 AppRoot(
-                    engine, pairingStore, store, themeMode,
+                    engine, pairingStore, store, permissionStore, themeMode,
                     onThemeChange = { themeMode = it; prefs.themeMode = it },
                     appInfo = "$packageName • v$version"
                 )
@@ -77,6 +79,7 @@ private fun AppRoot(
     engine: OfflineEngine,
     pairingStore: PairingStore,
     store: ConversationStore,
+    permissionStore: PermissionStore,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     appInfo: String
@@ -100,6 +103,12 @@ private fun AppRoot(
     var checking by remember { mutableStateOf(false) }
     var teaching by remember { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
+    var permissions by remember { mutableStateOf(permissionStore.load()) }
+    fun selectMode(m: AssistantMode) {
+        // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
+        if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
+        else if (m != mode) consentMode = m
+    }
 
     fun show(conversation: Conversation?) {
         messages.clear()
@@ -167,11 +176,13 @@ private fun AppRoot(
     }
 
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
-    BackHandler(enabled = !drawerState.isOpen && screen != Screen.CHAT) { screen = Screen.CHAT }
+    BackHandler(enabled = !drawerState.isOpen && screen != Screen.CHAT) {
+        screen = if (screen == Screen.PERMISSIONS) Screen.SETTINGS else Screen.CHAT
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = screen != Screen.SETTINGS || drawerState.isOpen,
+        gesturesEnabled = (screen != Screen.SETTINGS && screen != Screen.PERMISSIONS) || drawerState.isOpen,
         drawerContent = {
             DrawerContent(
                 conversations = conversations,
@@ -207,7 +218,7 @@ private fun AppRoot(
                 connection = connection,
                 onMenu = { scope.launch { drawerState.open() } },
                 onNewChat = { if (!responding) show(null) },
-                onModeSelect = { m -> if (m == AssistantMode.OFFLINE) mode = m else if (m != mode) consentMode = m },
+                onModeSelect = ::selectMode,
                 onStatus = { screen = Screen.SETTINGS },
                 onSend = ::send,
                 onAnimationDone = { id ->
@@ -220,7 +231,7 @@ private fun AppRoot(
                 themeMode = themeMode,
                 onThemeChange = onThemeChange,
                 mode = mode,
-                onModeSelect = { m -> if (m == AssistantMode.OFFLINE) mode = m else if (m != mode) consentMode = m },
+                onModeSelect = ::selectMode,
                 connection = connection,
                 checking = checking,
                 pairing = pairing,
@@ -241,7 +252,13 @@ private fun AppRoot(
                 },
                 historyCount = conversations.size,
                 appInfo = appInfo,
+                onPermissions = { screen = Screen.PERMISSIONS },
                 onBack = { screen = Screen.CHAT }
+            )
+            Screen.PERMISSIONS -> PermissionsScreen(
+                settings = permissions,
+                onChange = { permissions = it; permissionStore.save(it) },
+                onBack = { screen = Screen.SETTINGS }
             )
         }
     }

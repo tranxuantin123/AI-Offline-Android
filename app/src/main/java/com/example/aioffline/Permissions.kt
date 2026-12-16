@@ -1,0 +1,52 @@
+package com.example.aioffline
+
+import android.content.Context
+
+/** What the AI may do. Only features that exist in this build are marked available. */
+internal enum class AiPermission(val title: String, val available: Boolean) {
+    READ_FILES("Đọc tệp dự án", false),
+    WRITE_CODE("Ghi và sửa mã", false),
+    RUN_TERMUX("Chạy lệnh Termux", false),
+    INTERNET("Truy cập Internet", false),
+    GITHUB("GitHub", false),
+    DRIVE("Google Drive", false)
+}
+
+internal enum class ConfirmAction(val title: String) {
+    DELETE_OVERWRITE("Xóa hoặc ghi đè tệp"),
+    INSTALL_APP("Cài đặt ứng dụng"),
+    PAID_API("Dùng API tính phí")
+}
+
+internal data class PermissionSettings(
+    val granted: Set<AiPermission> = emptySet(),
+    val confirm: Set<ConfirmAction> = ConfirmAction.entries.toSet(),
+    val paused: Boolean = false
+) {
+    fun allows(p: AiPermission) = !paused && p in granted
+    fun mustConfirm(a: ConfirmAction) = paused || a in confirm
+
+    companion object {
+        /** "Chế độ lập trình" preset: read, write, internet, GitHub. Terminal and Drive stay off. */
+        val CODING_PRESET = setOf(AiPermission.READ_FILES, AiPermission.WRITE_CODE, AiPermission.INTERNET, AiPermission.GITHUB)
+
+        fun encode(set: Set<Enum<*>>) = set.joinToString(",") { it.name }
+        fun decodePermissions(raw: String?) = raw.orEmpty().split(',').mapNotNull { n -> AiPermission.entries.firstOrNull { it.name == n } }.toSet()
+        fun decodeConfirm(raw: String?) = if (raw == null) ConfirmAction.entries.toSet()
+            else raw.split(',').mapNotNull { n -> ConfirmAction.entries.firstOrNull { it.name == n } }.toSet()
+    }
+}
+
+internal class PermissionStore(context: Context) {
+    private val prefs = context.getSharedPreferences("ai_permissions", Context.MODE_PRIVATE)
+    fun load() = PermissionSettings(
+        PermissionSettings.decodePermissions(prefs.getString("granted", null)),
+        PermissionSettings.decodeConfirm(prefs.getString("confirm", null)),
+        prefs.getBoolean("paused", false)
+    )
+    fun save(s: PermissionSettings) {
+        prefs.edit().putString("granted", PermissionSettings.encode(s.granted))
+            .putString("confirm", PermissionSettings.encode(s.confirm))
+            .putBoolean("paused", s.paused).apply()
+    }
+}
