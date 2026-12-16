@@ -85,3 +85,4 @@
 - Test: gateway Python 14/14 PASS (+3 tự ghép nối/mã cố định); chạy thử cổng thật trong container: pair 200 → lần 2 403 → /status 200 bằng mã đã lưu, file 600. JVM 35/35 PASS. Chưa LIVE trên điện thoại.
 - LIVE 16/12 21:17: A05.2 đã cài trên máy Tín; Cổng AI, Qwen, GPT (đã cấu hình), Bridge đều xanh. Chưa xác nhận tự ghép nối qua ai-on và câu trả lời GPT thật.
 - 16/12 21:19: ai-on lần đầu báo cổng 18788 bận (llama-server cũ còn sót). Sửa ai-on: tự dọn llama-server cũ của cổng A03, báo nếu cổng đã chạy.
+- LIVE 16/12 21:21: `ai-on --update --gpt` chạy được trên máy Tín: cổng mới READY, mã cố định tạo lần đầu, cửa sổ tự ghép nối 120 s, GPT đã cấu hình. Chờ xác nhận app tự ghép nối (dòng A05_AUTO_PAIRED).
