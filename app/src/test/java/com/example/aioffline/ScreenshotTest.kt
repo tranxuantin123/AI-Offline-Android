@@ -83,6 +83,13 @@ class ScreenshotTest {
             shot("4-cai-dat-$suffix")
             compose.onNodeWithText("Quyền của AI").performScrollTo().performClick()
             shot("5-quyen-$suffix")
+            compose.onNodeWithContentDescription("Quay lại").performClick()
+            compose.onNodeWithContentDescription("Quay lại").performClick()
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
+            compose.onNodeWithText("Kho mã").performClick()
+            shot("6-kho-ma-xin-quyen-$suffix")
+            compose.onNodeWithText("Cho phép GitHub").performClick()
+            shot("7-kho-ma-$suffix")
         }
     }
 

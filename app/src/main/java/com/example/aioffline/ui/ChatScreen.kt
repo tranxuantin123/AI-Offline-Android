@@ -80,6 +80,8 @@ internal fun ChatScreen(
     onStatus: () -> Unit,
     webOn: Boolean,
     onToggleWeb: () -> Unit,
+    attachment: String? = null,
+    onClearAttachment: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -153,7 +155,18 @@ internal fun ChatScreen(
 
         // Composer
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
-            if (webOn) Row(
+            if (attachment != null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onClearAttachment).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(attachment.substringAfterLast('/'), style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
+            if (webOn && attachment == null) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -191,7 +204,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(if (webOn) "Hỏi và tra cứu web" else "Nhắn tin", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về tệp này"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -350,27 +363,6 @@ private fun DrawerRow(icon: ImageVector, label: String, selected: Boolean, onCli
         Icon(icon, null, tint = c.text, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text)
-    }
-}
-
-@Composable
-internal fun CodeRepoScreen(onMenu: () -> Unit) {
-    val c = LocalChatColors.current
-    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(AppIcons.Menu, "Mở thanh bên", onClick = onMenu)
-            Text("Kho mã", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(start = 8.dp))
-        }
-        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(AppIcons.Code, null, tint = c.textSecondary, modifier = Modifier.size(40.dp))
-            Spacer(Modifier.height(16.dp))
-            Text("Kho mã đang được xây dựng", style = MaterialTheme.typography.titleMedium, color = c.text)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Nơi AI đọc, sửa và kiểm thử mã trong kho GitHub của bạn. Chưa khả dụng trong bản này.",
-                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center
-            )
-        }
     }
 }
 

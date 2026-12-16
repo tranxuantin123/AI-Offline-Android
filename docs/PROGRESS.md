@@ -97,3 +97,11 @@
 - Theo yêu cầu Tín: nút "+" bên trái ô nhập mở menu công cụ (hiện có "Tìm trên web"; tính năng sau sẽ thêm vào đây). Khi bật, hiện nhãn "Tìm trên web ✕" phía trên ô nhập để tắt nhanh. Phiên bản v1.3-a05.4.
 - "Tìm nguồn tự do" (toàn web): DuckDuckGo chặn truy cập tự động (HTTP 202 trang chống bot từ IP cloud) → không dùng, không lách chống bot. Phương án hợp lệ cần Tín chọn: API tìm kiếm có gói miễn phí + key (Brave Search / Tavily / Google Programmable Search). Hiện vẫn dùng Wikipedia.
 - Test JVM 39/39 PASS, ảnh render khung nhập sáng/tối OK. Chưa LIVE.
+
+### A05.5 — Kết nối GitHub trong Kho mã, chỉ đọc (16/12/2026, Claude) — TESTED
+- Kho mã: cấp quyền GitHub (1 chạm) → nhập "chủ/kho" (mặc định kho dự án) hoặc chọn từ "Kho của bạn" khi có token → duyệt thư mục (Back lùi cấp) → đọc tệp (khối mã có nút Sao chép; .md hiển thị Markdown; giới hạn 200 KB, tệp nhị phân không hiển thị).
+- Token GitHub (tùy chọn): fine-grained, Contents = Read-only. Kiểm tra với GitHub rồi mới lưu, mã hóa Android Keystore (SecretBox "github_secret"). Không gửi cho AI, không ghi log. Không token: chỉ kho công khai, 60 lượt/giờ.
+- "Hỏi AI về tệp này": quay về chat, hiện nhãn tệp trên ô nhập; tin kế tiếp gửi kèm ≤1500 ký tự đầu của tệp + câu hỏi (vừa giới hạn cổng 2000 ký tự/tin). Dùng 1 lần rồi tự bỏ. Khi có tệp đính kèm thì bỏ qua tra cứu web.
+- Giới hạn hiện tại: chỉ nhánh mặc định của kho; câu hỏi tiếp theo không còn nội dung tệp; chưa ghi/sửa mã (bước sau, cần quyền WRITE_CODE + xác nhận).
+- Kiểm thử: JVM 45/45 PASS (2 bỏ qua có chủ đích). Live (LIVE_WEB=1, không token): liệt kê gốc kho dự án OK, đọc AGENTS.md OK, kho không tồn tại → báo lỗi đúng. Sửa lỗi: đường dẫn gốc "/contents/" bị GitHub trả 400 → bỏ dấu "/" cuối. Ảnh: docs/screenshots/a05.5-kho-ma.png.
+- APK v1.3-a05.5, 8.137.447 byte, SHA-256 d14115bbf952e922…, apksigner OK. Chưa LIVE.

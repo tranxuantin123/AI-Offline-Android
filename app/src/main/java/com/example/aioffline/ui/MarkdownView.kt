@@ -103,7 +103,7 @@ private fun styled(text: String, codeBg: androidx.compose.ui.graphics.Color): An
 }
 
 @Composable
-private fun CodeBlock(language: String, code: String) {
+internal fun CodeBlock(language: String, code: String) {
     val c = LocalChatColors.current
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }

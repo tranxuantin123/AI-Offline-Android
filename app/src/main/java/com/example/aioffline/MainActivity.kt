@@ -24,6 +24,7 @@ import com.example.aioffline.ui.ConsentDialog
 import com.example.aioffline.ui.DrawerContent
 import com.example.aioffline.ui.MonoDialog
 import com.example.aioffline.ui.PermissionsScreen
+import com.example.aioffline.ui.RepoBrowserState
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
         val prefs = UiPrefs(applicationContext)
         val store = ConversationStore(File(filesDir, "conversations.json"))
         val permissionStore = PermissionStore(applicationContext)
+        val githubBox = SecretBox(applicationContext, "github_secret", "github_token_v1")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         setContent {
             var themeMode by remember { mutableStateOf(prefs.themeMode) }
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(dark) {
                 AppRoot(
-                    engine, pairingStore, store, permissionStore, themeMode,
+                    engine, pairingStore, store, permissionStore, githubBox, themeMode,
                     onThemeChange = { themeMode = it; prefs.themeMode = it },
                     appInfo = "$packageName • v$version"
                 )
@@ -84,6 +86,7 @@ private fun AppRoot(
     pairingStore: PairingStore,
     store: ConversationStore,
     permissionStore: PermissionStore,
+    githubBox: SecretBox,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     appInfo: String
@@ -110,6 +113,10 @@ private fun AppRoot(
     var permissions by remember { mutableStateOf(permissionStore.load()) }
     var webOn by rememberSaveable { mutableStateOf(false) }
     var askInternet by remember { mutableStateOf(false) }
+    val repoState = remember { RepoBrowserState() }
+    var githubToken by remember { mutableStateOf("") }
+    // A GitHub file the next message asks about (repo to file); used once, then cleared.
+    var attachment by remember { mutableStateOf<Pair<String, GhFile>?>(null) }
     fun selectMode(m: AssistantMode) {
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
@@ -159,6 +166,7 @@ private fun AppRoot(
 
     LaunchedEffect(Unit) {
         val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
+        githubToken = withContext(Dispatchers.IO) { githubBox.load() }
         conversations.clear(); conversations.addAll(loaded)
         pairing = code
         currentId?.let { id -> loaded.firstOrNull { it.id == id }?.let { show(it) } }
@@ -168,16 +176,19 @@ private fun AppRoot(
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
-        messages += ChatMessage(nextMessageId++, question, true)
+        val attached = attachment?.takeIf { permissions.allows(AiPermission.GITHUB) }
+        attachment = null
+        messages += ChatMessage(nextMessageId++, if (attached != null) "Tệp: ${attached.second.path}\n$question" else question, true)
         persist()
         liveText.value = ""
         responding = true
         scope.launch {
             val selectedMode = mode
             val client = GatewayClient(pairing)
-            val useWeb = webOn && permissions.allows(AiPermission.INTERNET)
+            val filePrompt = attached?.let { (repo, file) -> GitHubClient.filePrompt(repo, file, question) }
+            val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
             val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(question) } else emptyList()
-            val prompt = if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
+            val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
             var reply = withContext(Dispatchers.IO) {
                 runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
@@ -187,6 +198,8 @@ private fun AppRoot(
                 reply = AssistantReply(base.text + WebLookup.sources(results), base.source + " • Web")
             } else if (useWeb && results.isEmpty() && reply.source != "Bộ nhớ") {
                 reply = reply.copy(source = reply.source + " • không tìm thấy trên web")
+            } else if (attached != null && reply.source != "Bộ nhớ") {
+                reply = reply.copy(source = reply.source + " • " + attached.second.path.substringAfterLast('/'))
             }
             val streamed = liveText.value.isNotBlank()
             messages += ChatMessage(nextMessageId++, reply.text, false, reply.source, animate = !streamed)
@@ -257,13 +270,27 @@ private fun AppRoot(
                 onToggleWeb = {
                     if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
                 },
+                attachment = attachment?.second?.path,
+                onClearAttachment = { attachment = null },
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
                     if (i >= 0) messages[i] = messages[i].copy(animate = false)
                 }
             )
-            Screen.CODE -> CodeRepoScreen(onMenu = { scope.launch { drawerState.open() } })
+            Screen.CODE -> CodeRepoScreen(
+                state = repoState,
+                token = githubToken,
+                allowed = permissions.allows(AiPermission.GITHUB),
+                paused = permissions.paused,
+                onAllow = {
+                    permissions = permissions.copy(granted = permissions.granted + AiPermission.GITHUB)
+                    permissionStore.save(permissions)
+                },
+                onSaveToken = { t -> githubToken = t; scope.launch(Dispatchers.IO) { githubBox.save(t) } },
+                onAskAi = { repo, file -> attachment = repo to file; screen = Screen.CHAT },
+                onMenu = { scope.launch { drawerState.open() } }
+            )
             Screen.SETTINGS -> SettingsScreen(
                 themeMode = themeMode,
                 onThemeChange = onThemeChange,

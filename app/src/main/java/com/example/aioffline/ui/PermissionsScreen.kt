@@ -78,6 +78,7 @@ internal fun PermissionsScreen(settings: PermissionSettings, onChange: (Permissi
                         Column(Modifier.weight(1f)) {
                             Text(p.title, style = MaterialTheme.typography.bodyLarge, color = c.text)
                             if (p == AiPermission.INTERNET) Text("Tra cứu Wikipedia: nút + → Tìm trên web", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            else if (p == AiPermission.GITHUB) Text("Kho mã: xem kho, đọc tệp (chỉ đọc)", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (!p.available) Text("Chưa khả dụng trong bản này", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                         Switch(

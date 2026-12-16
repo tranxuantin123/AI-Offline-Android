@@ -8,7 +8,7 @@ internal enum class AiPermission(val title: String, val available: Boolean) {
     WRITE_CODE("Ghi và sửa mã", false),
     RUN_TERMUX("Chạy lệnh Termux", false),
     INTERNET("Truy cập Internet", true),
-    GITHUB("GitHub", false),
+    GITHUB("GitHub", true),
     DRIVE("Google Drive", false)
 }
 

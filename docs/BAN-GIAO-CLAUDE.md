@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.1 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.5 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -20,6 +20,9 @@
 
 ## A05.3 (mới): tra cứu web
 - Nút quả địa cầu trong khung chat → Wikipedia → Qwen/GPT trả lời kèm nguồn. TESTED, chưa LIVE. Tiếp theo theo thứ tự Tín duyệt: GitHub → chạy lệnh Termux → Google Drive.
+
+## A05.5 (mới): GitHub trong Kho mã (chỉ đọc)
+- Kho mã → Cho phép GitHub → mở kho "chủ/kho" hoặc chọn từ danh sách (khi có token) → duyệt, đọc tệp → "Hỏi AI về tệp này" gửi ≤1500 ký tự đầu tệp vào chat. Token tùy chọn, lưu mã hóa Keystore. TESTED (45/45 + live đọc kho công khai), chưa LIVE. Mã: `GitHubClient.kt`, `ui/CodeRepoScreen.kt`. Tiếp theo: chạy lệnh Termux → Google Drive → ghi/sửa mã qua GitHub.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
