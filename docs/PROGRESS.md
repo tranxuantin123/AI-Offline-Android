@@ -77,3 +77,9 @@
 - 16/12: Tín yêu cầu kết nối GPT (qua cổng A03 `--gpt`, API key OpenAI nhập ẩn trong Termux, có tính phí). Đã gửi hướng dẫn; chờ kết quả.
 - LIVE 16/12 21:11: cổng chạy lại với `--gpt` → "GPT: đã cấu hình, giới hạn 20 lượt". Qwen trước đó: chữ đầu 0,2–4,4 s, xong 0,7–5,6 s/câu. Chờ Tín thử GPT trong A05.
 - LIVE 16/12 21:13: A05 chế độ Tự động + GPT, Qwen trả lời trong chat (nguồn "AI ngoại tuyến"), đèn xanh. GPT chưa được gọi vì Qwen trả lời trước (đúng thiết kế). Chờ thử chế độ GPT.
+
+### A05.2 — Tự kết nối, không dán mã (16/12/2026, Claude) — TESTED
+- Cổng `gateway/a03_gateway.py`: mã ghép nối lưu cố định `~/.a03/pairing_token` (quyền 600, `--new-token` để đổi); `POST /pair` trả mã cho app 1 lần trong `--pair-window` giây đầu (mặc định 120, 0 = tắt), sau đó 403. Rủi ro chấp nhận: trong cửa sổ đó app khác trên máy cũng có thể xin mã trước.
+- Lệnh `ai-on` (`scripts/a05/ai-on`): tự tìm llama-server + GGUF lớn nhất trong Download, `--threads 6`; `ai-on --gpt`, `ai-on --update`.
+- App: khi kiểm tra trạng thái mà chưa kết nối → tự gọi /pair, lưu mã (Keystore); tự kiểm tra lại mỗi lần quay lại app.
+- Test: gateway Python 14/14 PASS (+3 tự ghép nối/mã cố định); chạy thử cổng thật trong container: pair 200 → lần 2 403 → /status 200 bằng mã đã lưu, file 600. JVM 35/35 PASS. Chưa LIVE trên điện thoại.

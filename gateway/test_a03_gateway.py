@@ -4,6 +4,7 @@ import unittest
 import urllib.request
 import urllib.error
 from http.server import ThreadingHTTPServer
+import a03_gateway
 from a03_gateway import Gateway, handler_for, parse_messages, OPENAI_URL, LLAMA_BASE, LOCAL_MAX_TOKENS, sse_content, visible_deltas
 
 class GatewayTests(unittest.TestCase):
@@ -100,3 +101,41 @@ class GatewayTests(unittest.TestCase):
         finally: server.shutdown(); server.server_close(); t.join()
 
 if __name__ == '__main__': unittest.main()
+
+
+class AutoPairTest(unittest.TestCase):
+    def serve(self, gw):
+        import http.server, threading as th
+        srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), a03_gateway.handler_for(gw))
+        th.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        return srv.server_port
+
+    def post_pair(self, port):
+        import urllib.request, urllib.error
+        req = urllib.request.Request('http://127.0.0.1:%d/pair' % port, data=b'{}', method='POST',
+                                     headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_pairs_once_within_window(self):
+        port = self.serve(a03_gateway.Gateway('T' * 43, pair_window=60))
+        code, body = self.post_pair(port)
+        self.assertEqual((code, body['token']), (200, 'T' * 43))
+        self.assertEqual(self.post_pair(port)[0], 403)
+
+    def test_window_closed_by_default(self):
+        port = self.serve(a03_gateway.Gateway('T' * 43))
+        self.assertEqual(self.post_pair(port)[0], 403)
+
+    def test_token_file_persists_and_rotates(self):
+        import tempfile, os, stat
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'sub', 'token')
+            first = a03_gateway.load_or_create_token(path)
+            self.assertEqual(first, a03_gateway.load_or_create_token(path))
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            self.assertNotEqual(first, a03_gateway.load_or_create_token(path, rotate=True))

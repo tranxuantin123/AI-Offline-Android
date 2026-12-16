@@ -12,7 +12,10 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.aioffline.ui.AppTheme
 import com.example.aioffline.ui.ChatMessage
 import com.example.aioffline.ui.ChatScreen
@@ -136,9 +139,16 @@ private fun AppRoot(
         if (checking) return
         checking = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                ConnectionState(true, GatewayClient(code).status(), GatewayClient.bridgeHealth())
+            val (usedCode, result) = withContext(Dispatchers.IO) {
+                var current = code
+                var gateway = GatewayClient(current).status()
+                // Auto-pair: a gateway started moments ago hands its token to the app once.
+                if (!gateway.reachable) GatewayClient.pair()?.let { token ->
+                    if (pairingStore.save(token)) { current = token; gateway = GatewayClient(token).status() }
+                }
+                current to ConnectionState(true, gateway, GatewayClient.bridgeHealth())
             }
+            if (usedCode != pairing) pairing = usedCode
             connection = result
             checking = false
         }
@@ -173,6 +183,17 @@ private fun AppRoot(
             persist()
             refreshStatus()
         }
+    }
+
+    // Re-check whenever the user comes back to the app (e.g. after running ai-on in Termux).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var first = true
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) { if (first) first = false else refreshStatus() }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }

@@ -24,6 +24,19 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
             try { c.readTimeout = 2500; c.requestMethod = "GET"; c.responseCode == 200 }
             finally { c.disconnect() }
         }.getOrDefault(false)
+        /** Asks a freshly started gateway for its pairing token (accepted once, within its pairing window). */
+        fun pair(): String? = runCatching {
+            val c = connection("$BASE/pair")
+            try {
+                val body = "{}".toByteArray(Charsets.UTF_8)
+                c.requestMethod = "POST"; c.readTimeout = 3500; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+                if (c.responseCode != 200) return@runCatching null
+                readJson(c).optString("token").takeIf { it.matches(Regex("[A-Za-z0-9_-]{24,100}")) }
+            } finally { c.disconnect() }
+        }.getOrNull()
         private fun readJson(c: HttpURLConnection): JSONObject {
             val output = ByteArrayOutputStream()
             c.inputStream.use { input ->

@@ -14,6 +14,10 @@
 - Bài học: nếu báo `A03_GATEWAY_NOT_READY` → đã có cổng cũ chạy (`pgrep -af a03_gateway`); dùng mã cũ hoặc dừng cổng cũ rồi chạy lại. Mã ghép nối đúng dài 43 ký tự — không dán nhầm token Agent.
 - Chưa nghiệm thu: chất lượng trả lời Qwen, trang Quyền truy cập trên máy thật.
 
+## A05.2 (mới): tự kết nối
+- Cài lệnh 1 lần: `curl -fsSL -o $PREFIX/bin/ai-on https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/scripts/a05/ai-on && chmod +x $PREFIX/bin/ai-on && ai-on --update`
+- Sau đó chỉ cần `ai-on` (hoặc `ai-on --gpt`), mở app → tự ghép nối. Chi tiết PROGRESS A05.2. Chưa LIVE.
+
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
 - APK ký bằng debug key của phiên cloud hiện tại; phiên mới → khóa khác → không cài đè A05. Đề xuất lưu khóa ký cố định vào Google Drive của Tín (chưa duyệt).

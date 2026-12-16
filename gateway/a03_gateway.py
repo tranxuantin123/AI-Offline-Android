@@ -6,6 +6,7 @@ import getpass
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -153,12 +154,21 @@ def text_from_gpt(data):
     return '\n'.join(parts).strip()
 
 class Gateway:
-    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local):
+    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local, pair_window=0):
         self.token, self.local_key, self.local_ready = token, local_key, local_ready
+        # Auto-pairing: hand the token to the first app that asks within pair_window seconds of start, once.
+        self.pair_until, self.paired = time.monotonic() + pair_window, False
         self.gpt_key, self.gpt_model, self.limit, self.transport = gpt_key, gpt_model, limit, transport
         self.stream_transport = stream_transport
         self.gpt_calls = 0
         self.lock = threading.Lock()
+
+    def pair(self):
+        with self.lock:
+            if self.paired or time.monotonic() > self.pair_until:
+                return None
+            self.paired = True
+            return self.token
 
     def status(self):
         return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key)}
@@ -260,6 +270,14 @@ def handler_for(gateway):
                 return self.reply(200, gateway.status())
             return self.reply(404, {'ok': False, 'error': 'not_found'})
         def do_POST(self):
+            if self.path == '/pair':
+                if self.headers.get('Host') not in ('127.0.0.1', '127.0.0.1:' + str(self.server.server_port)):
+                    return self.reply(401, {'ok': False, 'error': 'unauthorized'})
+                token = gateway.pair()
+                if not token:
+                    return self.reply(403, {'ok': False, 'error': 'pair_closed'})
+                print('A05_AUTO_PAIRED — ứng dụng đã tự ghép nối', flush=True)
+                return self.reply(200, {'ok': True, 'token': token})
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
             if self.path not in ('/chat', '/chat-stream'):
@@ -334,6 +352,26 @@ def local_model(args):
                 except subprocess.TimeoutExpired:
                     process.kill(); process.wait()
 
+TOKEN_PATTERN = re.compile(r'[A-Za-z0-9_-]{24,100}')
+
+
+def load_or_create_token(path, rotate=False):
+    """Keep one pairing token across restarts (file mode 600) so the app stays paired."""
+    path = Path(path).expanduser()
+    if not rotate:
+        with contextlib.suppress(OSError):
+            saved = path.read_text(encoding='utf-8').strip()
+            if TOKEN_PATTERN.fullmatch(saved):
+                return saved
+    token = secrets.token_urlsafe(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(token + '\n')
+    os.chmod(str(path), 0o600)
+    return token
+
+
 def main():
     p = argparse.ArgumentParser(description='Cổng trò chuyện A03 độc lập, chỉ loopback, không điều khiển Termux Bridge.')
     p.add_argument('--probe', action='store_true', help='Chỉ kiểm tra runtime và tìm GGUF tối đa 2 cấp trong thư mục được chỉ định')
@@ -345,6 +383,9 @@ def main():
     p.add_argument('--gpt', action='store_true', help='Bật GPT API có thể tính phí; nhập khóa riêng tại Termux')
     p.add_argument('--gpt-model', default='gpt-6.1-terra')
     p.add_argument('--gpt-limit', type=int, choices=range(1,101), default=20)
+    p.add_argument('--token-file', default='~/.a03/pairing_token', help='Lưu mã ghép nối để khởi động lại không phải nhập lại')
+    p.add_argument('--new-token', action='store_true', help='Tạo mã ghép nối mới (app phải ghép nối lại)')
+    p.add_argument('--pair-window', type=int, default=120, help='Số giây đầu cho phép app tự ghép nối (0 = tắt)')
     args = p.parse_args()
     if args.probe:
         candidates = [shutil.which(args.llama_server), str(Path.home() / 'llama.cpp/build/bin/llama-server'),
@@ -365,17 +406,20 @@ def main():
         if args.gpt and not sys.stdin.isatty():
             raise ValueError('Cần terminal trực tiếp để nhập API key không hiện ký tự.')
         # Bind before starting a child process, so a second gateway cannot interfere with the first.
-        token = secrets.token_urlsafe(32)
+        token = load_or_create_token(args.token_file, args.new_token)
         server = ThreadingHTTPServer((GATEWAY_HOST, GATEWAY_PORT), BaseHTTPRequestHandler, bind_and_activate=True)
         try:
             api_key = getpass.getpass('OpenAI API key (không hiện ký tự, chỉ giữ trong tiến trình): ').strip() if args.gpt else ''
             if args.gpt and not api_key:
                 raise ValueError('Chưa có API key.')
             with local_model(args) as (local_key, ready):
-                gateway = Gateway(token, local_key, ready, api_key, args.gpt_model, args.gpt_limit)
+                gateway = Gateway(token, local_key, ready, api_key, args.gpt_model, args.gpt_limit,
+                                  pair_window=max(0, min(args.pair_window, 600)))
                 server.RequestHandlerClass = handler_for(gateway)
                 print('A03_GATEWAY_READY — 127.0.0.1:18787', flush=True)
                 print('Mã ghép nối riêng (nhập trong A03, KHÔNG gửi vào chat): ' + token, flush=True)
+                if args.pair_window > 0:
+                    print('Tự ghép nối: mở app A05 trong ' + str(min(args.pair_window, 600)) + ' giây tới, không cần dán mã.', flush=True)
                 print('GGUF: ' + ('đang khởi động, kiểm tra qua A03' if local_key else 'chưa cấu hình') +
                       ' | GPT: ' + ('đã cấu hình, giới hạn ' + str(args.gpt_limit) + ' lượt' if api_key else 'tắt'), flush=True)
                 print('Giữ phiên Termux này mở. Ctrl+C chỉ dừng cổng A03 và tiến trình llama do nó tạo.', flush=True)

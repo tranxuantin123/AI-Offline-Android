@@ -111,7 +111,7 @@ internal fun SettingsScreen(
                 RowDivider()
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Chạy cổng AI A03 riêng trong Termux, rồi nhập mã ghép nối hiện trên Termux. Không nhập API key vào ứng dụng.",
+                        "Bật cổng bằng lệnh ai-on trong Termux rồi mở lại app: app tự kết nối trong 2 phút đầu. Chỉ dán mã khi tự kết nối không được. Không nhập API key vào ứng dụng.",
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary
                     )
                     MonoField(

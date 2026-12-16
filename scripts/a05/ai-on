@@ -1,0 +1,22 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Bật cổng AI cho app A05: tự tìm llama-server và model GGUF trong Download.
+# Mã ghép nối được giữ cố định; app A05 tự ghép nối trong 2 phút đầu.
+# Dùng: ai-on            (Qwen offline)
+#       ai-on --gpt      (thêm GPT, hỏi API key ẩn)
+#       ai-on --update   (tải bản cổng mới nhất rồi chạy)
+set -euo pipefail
+GW="$HOME/a03_gateway.py"
+URL="https://raw.githubusercontent.com/tranxuantin123/AI-Offline-Android/claude/ui-chatgpt-20261216/gateway/a03_gateway.py"
+if [ "${1:-}" = "--update" ] || [ ! -f "$GW" ]; then
+    curl -fsSL -o "$GW.tmp" "$URL" && mv "$GW.tmp" "$GW"
+    [ "${1:-}" = "--update" ] && shift
+fi
+LLAMA="$(command -v llama-server || true)"
+if [ -z "$LLAMA" ]; then echo "Chưa có llama-server. Cài: pkg install llama-cpp"; exit 1; fi
+MODEL="${A05_MODEL:-}"
+if [ -z "$MODEL" ]; then
+    MODEL="$(ls -S /storage/emulated/0/Download/*.gguf 2>/dev/null | head -n 1 || true)"
+fi
+ARGS=(--llama-server "$LLAMA" --threads "${A05_THREADS:-6}")
+if [ -n "$MODEL" ]; then ARGS+=(--model "$MODEL"); else echo "Không thấy file .gguf trong Download: chạy không có model offline."; fi
+exec python "$GW" "${ARGS[@]}" "$@"
