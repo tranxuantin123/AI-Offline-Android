@@ -92,3 +92,8 @@
 - Quyền "Truy cập Internet" giờ có tác dụng: nút quả địa cầu ở khung nhập bật/tắt tra cứu (lần đầu hỏi cấp quyền). Câu hỏi được gửi tới Wikipedia (vi, dự phòng en; không key, không phí), ghép tối đa 1900 ký tự kèm câu hỏi gửi Qwen/GPT (chỉ giữ 2 lượt lịch sử để vừa ngữ cảnh 2048 token); câu trả lời kèm "Nguồn:" dạng link; không có model thì hiện đoạn tóm tắt Wikipedia. Bộ nhớ cá nhân vẫn xử lý trước, không gửi lên mạng.
 - Phiên bản hiển thị: v1.3-a05.3.
 - Test: JVM 39/39 PASS. Live từ cloud: en.wikipedia trả kết quả thật; vi.wikipedia trả 429 (giới hạn IP cloud dùng chung) → dự phòng en hoạt động đúng. Chưa LIVE trên điện thoại.
+
+### A05.4 — Nút công cụ "+" bên trái khung chat (16/12/2026, Claude) — TESTED
+- Theo yêu cầu Tín: nút "+" bên trái ô nhập mở menu công cụ (hiện có "Tìm trên web"; tính năng sau sẽ thêm vào đây). Khi bật, hiện nhãn "Tìm trên web ✕" phía trên ô nhập để tắt nhanh. Phiên bản v1.3-a05.4.
+- "Tìm nguồn tự do" (toàn web): DuckDuckGo chặn truy cập tự động (HTTP 202 trang chống bot từ IP cloud) → không dùng, không lách chống bot. Phương án hợp lệ cần Tín chọn: API tìm kiếm có gói miễn phí + key (Brave Search / Tavily / Google Programmable Search). Hiện vẫn dùng Wikipedia.
+- Test JVM 39/39 PASS, ảnh render khung nhập sáng/tối OK. Chưa LIVE.

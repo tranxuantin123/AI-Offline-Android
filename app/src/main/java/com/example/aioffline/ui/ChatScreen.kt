@@ -153,19 +153,42 @@ internal fun ChatScreen(
 
         // Composer
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
+            if (webOn) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Tìm trên web", style = MaterialTheme.typography.labelMedium, color = c.text)
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.composer)
                     .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                Box(
-                    Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape)
-                        .background(if (webOn) c.accent else c.composer)
-                        .clickable(enabled = !responding, onClick = onToggleWeb),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(AppIcons.Globe, if (webOn) "Tắt tra cứu web" else "Bật tra cứu web",
-                        tint = if (webOn) c.onAccent else c.textSecondary, modifier = Modifier.size(20.dp))
+                // Tools menu: features that change how the next message is answered open from here.
+                var tools by remember { mutableStateOf(false) }
+                Box(Modifier.padding(end = 6.dp)) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).clickable(enabled = !responding) { tools = true },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(AppIcons.Plus, "Công cụ", tint = c.text, modifier = Modifier.size(22.dp)) }
+                    DropdownMenu(expanded = tools, onDismissRequest = { tools = false }, modifier = Modifier.background(c.drawer)) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("Tìm trên web", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("Tra cứu Wikipedia, ghi nguồn", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            trailingIcon = { if (webOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            onClick = { tools = false; onToggleWeb() }
+                        )
+                    }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
                     if (input.isEmpty()) Text(if (webOn) "Hỏi và tra cứu web" else "Nhắn tin", style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)

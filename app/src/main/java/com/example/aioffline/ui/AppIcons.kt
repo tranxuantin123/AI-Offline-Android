@@ -70,5 +70,6 @@ internal object AppIcons {
     }
     val Drive = line("drive") { moveTo(8.5f, 4f); lineTo(15.5f, 4f); lineTo(22f, 15f); lineTo(18.5f, 20f); lineTo(5.5f, 20f); lineTo(2f, 15f); close(); moveTo(8.5f, 4f); lineTo(15f, 15f); lineTo(22f, 15f) }
     val Shield = line("shield") { moveTo(12f, 3f); lineTo(20f, 6f); lineTo(20f, 12f); arcTo(9f, 9f, 0f, false, true, 12f, 21f); arcTo(9f, 9f, 0f, false, true, 4f, 12f); lineTo(4f, 6f); close(); moveTo(8.5f, 12f); lineTo(11f, 14.5f); lineTo(15.5f, 9.5f) }
+    val Plus = line("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Pause = line("pause") { moveTo(9f, 6f); lineTo(9f, 18f); moveTo(15f, 6f); lineTo(15f, 18f) }
 }
