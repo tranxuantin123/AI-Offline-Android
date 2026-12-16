@@ -11,6 +11,17 @@ if [ "${1:-}" = "--update" ] || [ ! -f "$GW" ]; then
     curl -fsSL -o "$GW.tmp" "$URL" && mv "$GW.tmp" "$GW"
     [ "${1:-}" = "--update" ] && shift
 fi
+# Already running? Then there is nothing to do.
+if pgrep -f "a03_gateway.py" >/dev/null 2>&1; then
+    echo "Cổng AI đang chạy rồi. Muốn chạy lại: dừng phiên cũ bằng Ctrl+C (hoặc: pkill -f a03_gateway.py) rồi gõ ai-on."
+    exit 0
+fi
+# A model server left over from a stopped gateway (only ours: port 18788 + a03 key file) blocks the start.
+if pgrep -f "llama-server.*--port 18788.*a03-llama" >/dev/null 2>&1; then
+    echo "Dọn tiến trình model cũ còn sót…"
+    pkill -f "llama-server.*--port 18788.*a03-llama" || true
+    sleep 2
+fi
 LLAMA="$(command -v llama-server || true)"
 if [ -z "$LLAMA" ]; then echo "Chưa có llama-server. Cài: pkg install llama-cpp"; exit 1; fi
 MODEL="${A05_MODEL:-}"
