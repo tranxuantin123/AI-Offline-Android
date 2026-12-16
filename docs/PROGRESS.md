@@ -83,3 +83,4 @@
 - Lệnh `ai-on` (`scripts/a05/ai-on`): tự tìm llama-server + GGUF lớn nhất trong Download, `--threads 6`; `ai-on --gpt`, `ai-on --update`.
 - App: khi kiểm tra trạng thái mà chưa kết nối → tự gọi /pair, lưu mã (Keystore); tự kiểm tra lại mỗi lần quay lại app.
 - Test: gateway Python 14/14 PASS (+3 tự ghép nối/mã cố định); chạy thử cổng thật trong container: pair 200 → lần 2 403 → /status 200 bằng mã đã lưu, file 600. JVM 35/35 PASS. Chưa LIVE trên điện thoại.
+- LIVE 16/12 21:17: A05.2 đã cài trên máy Tín; Cổng AI, Qwen, GPT (đã cấu hình), Bridge đều xanh. Chưa xác nhận tự ghép nối qua ai-on và câu trả lời GPT thật.
