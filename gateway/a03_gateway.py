@@ -224,6 +224,11 @@ class Gateway:
             self.paired = True
             return self.token
 
+    def release_pair(self):
+        # The app hung up before receiving the token: let it ask again within the window.
+        with self.lock:
+            self.paired = False
+
     def status(self):
         return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key), 'run_enabled': self.allow_run}
 
@@ -331,7 +336,11 @@ def handler_for(gateway):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Connection', 'close')
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+                return True
+            except (BrokenPipeError, ConnectionResetError):
+                return False  # Client gave up (e.g. timed out); nothing to report.
         def authenticated(self):
             supplied = self.headers.get('Authorization', '')
             return (self.headers.get('Host') in ('127.0.0.1', '127.0.0.1:' + str(self.server.server_port))
@@ -349,8 +358,10 @@ def handler_for(gateway):
                 token = gateway.pair()
                 if not token:
                     return self.reply(403, {'ok': False, 'error': 'pair_closed'})
+                if not self.reply(200, {'ok': True, 'token': token}):
+                    return gateway.release_pair()
                 print('A05_AUTO_PAIRED — ứng dụng đã tự ghép nối', flush=True)
-                return self.reply(200, {'ok': True, 'token': token})
+                return None
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
             if self.path not in ('/chat', '/chat-stream', '/run'):
@@ -490,7 +501,10 @@ def main():
             raise ValueError('Cần terminal trực tiếp để nhập API key không hiện ký tự.')
         # Bind before starting a child process, so a second gateway cannot interfere with the first.
         token = load_or_create_token(args.token_file, args.new_token)
-        server = ThreadingHTTPServer((GATEWAY_HOST, GATEWAY_PORT), BaseHTTPRequestHandler, bind_and_activate=True)
+        # Reserve the port now but accept connections only once serving: requests made while the
+        # API key is being typed are refused at once instead of piling up and timing out.
+        server = ThreadingHTTPServer((GATEWAY_HOST, GATEWAY_PORT), BaseHTTPRequestHandler, bind_and_activate=False)
+        server.server_bind()
         try:
             api_key = getpass.getpass('OpenAI API key (không hiện ký tự, chỉ giữ trong tiến trình): ').strip() if args.gpt else ''
             if args.gpt and not api_key:
@@ -507,6 +521,7 @@ def main():
                       ' | GPT: ' + ('đã cấu hình, giới hạn ' + str(args.gpt_limit) + ' lượt' if api_key else 'tắt'), flush=True)
                 print('Chạy lệnh từ app: ' + ('BẬT (mỗi lệnh hiện ở đây với nhãn A05_RUN)' if args.allow_run else 'tắt (bật bằng --allow-run)'), flush=True)
                 print('Giữ phiên Termux này mở. Ctrl+C chỉ dừng cổng A03 và tiến trình llama do nó tạo.', flush=True)
+                server.server_activate()
                 server.serve_forever()
         finally:
             server.server_close()

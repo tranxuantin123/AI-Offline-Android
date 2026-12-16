@@ -126,6 +126,13 @@ class AutoPairTest(unittest.TestCase):
         self.assertEqual((code, body['token']), (200, 'T' * 43))
         self.assertEqual(self.post_pair(port)[0], 403)
 
+    def test_pair_released_when_client_hung_up(self):
+        gw = a03_gateway.Gateway('T' * 43, pair_window=60)
+        self.assertEqual(gw.pair(), 'T' * 43)
+        self.assertIsNone(gw.pair())
+        gw.release_pair()
+        self.assertEqual(gw.pair(), 'T' * 43)
+
     def test_window_closed_by_default(self):
         port = self.serve(a03_gateway.Gateway('T' * 43))
         self.assertEqual(self.post_pair(port)[0], 403)
