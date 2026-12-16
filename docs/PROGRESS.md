@@ -178,3 +178,8 @@
 - Claude build lại từ 73e36e0 bằng khóa cũ (chứng chỉ SHA-256 a420f913…3b1a, giống A05.5→A05.10) → cài đè được, giữ dữ liệu. Thêm: câu "bạn là ai" ngoại tuyến đổi sang tên mới.
 - Kiểm thử: app 72/72 PASS (2 bỏ qua), chạy cùng cổng thật. APK v1.3-a05.11, nhãn "A XT AI", 8.383.054 byte, SHA-256 9894d61bf083e8c4ac63d8e759d2a8f7af1128c1d6390baf7dfdf88bf124cb43. Chưa LIVE.
 - RỦI RO KHÓA KÝ: khóa chỉ nằm trong máy chủ phiên Claude này (debug.keystore). Máy chủ bị thu hồi → mất khóa → mọi bản sau phải gỡ app (mất dữ liệu). Claude đã gửi tệp khóa cho Tín cất riêng (KHÔNG đưa lên GitHub công khai). GPT/CI không tự build APK để cài đè cho tới khi có khóa chung (bí mật GitHub Actions khi Tín sửa thanh toán).
+
+### LIVE 06:36 17/12 (ảnh Termux của Tín): thử Qwen3.5-122B-A10B BF16 (5 tệp, ~244 GB) trên điện thoại
+- Vulkan (`--device Vulkan0 -ngl 8 --cpu-moe`): sập sau 5 phút 24 giây — `vk::Device::createComputePipeline: ErrorUnknown` (driver GPU không dựng được pipeline).
+- CPU (`--device none -ngl 0 -t 6 -c 256 --mmap`): cần 233.172 MiB, máy có 15.151 MiB RAM → chạy bằng đọc thẳng từ bộ nhớ trong; ra "1+1=2" nhưng nạp 75 giây, đọc lệnh 18,9 giây/token, sinh 38,9 giây/token (0,03 token/giây) → ~1 giờ cho câu trả lời 100 token. Không dùng được cho app (cổng giới hạn 256 token, app sẽ hết thời gian chờ).
+- Đánh giá Claude: nghẽn ở tốc độ đọc bộ nhớ trong (mỗi token phải đọc ~20 GB trọng số đang dùng), thêm luồng (-t 8) không giúp. Giữ Qwen3 1.7B cho chế độ ngoại tuyến; muốn mạnh hơn thì chọn mô hình lượng tử Q4 có tệp GGUF ≤ ~8 GB (vừa RAM) và chọn bằng `A05_MODEL=<đường dẫn> ai-on --allow-run`; câu hỏi khó dùng chế độ GPT.
