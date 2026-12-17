@@ -33,6 +33,8 @@ internal sealed interface UpdateState {
     data class Downloading(val info: UpdateInfo, val done: Long) : UpdateState
     data class Ready(val info: UpdateInfo, val file: File) : UpdateState
     data class Failed(val message: String, val info: UpdateInfo? = null) : UpdateState
+    /** The followed branch has no CI release yet (still building, or only docs changed). */
+    data class NoBuild(val branch: String) : UpdateState
 }
 
 /**
@@ -51,6 +53,18 @@ internal object AppUpdate {
     private val RUN = Regex("lần chạy (\\d+)")
 
     /** Same rule as the workflow: `/` in the branch name becomes `-`. */
+    const val NO_BUILD = "GitHub chưa có bản tự build cho nhánh này."
+
+    /** Mirrors the CI trigger's paths-ignore (docs/**, **/*.md): true when a push of [paths] starts a build. */
+    fun triggersBuild(paths: Collection<String>) = paths.any { p ->
+        val path = p.trimStart('/')
+        !path.startsWith("docs/") && !path.endsWith(".md", ignoreCase = false)
+    }
+
+    /** Follow a pushed branch for updates only for this app's own repo and only when the push gets a build. */
+    fun shouldFollow(repo: String?, paths: Collection<String>) =
+        repo != null && repo.equals(REPO, ignoreCase = true) && triggersBuild(paths)
+
     fun tagFor(branch: String) = if (branch.isBlank()) "" else "apk-" + branch.trim().replace('/', '-')
 
     fun releaseApi(tag: String) = "https://api.github.com/repos/$REPO/releases/tags/$tag"
@@ -95,7 +109,7 @@ internal object AppUpdate {
             when (val code = c.responseCode) {
                 200 -> parse(c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) })
                     ?.let { it to null } ?: (null to "Bản phát hành chưa có APK hợp lệ.")
-                404 -> null to "GitHub chưa có bản tự build cho nhánh này."
+                404 -> null to NO_BUILD
                 403, 429 -> null to "GitHub tạm giới hạn lượt kiểm tra, thử lại sau ít phút."
                 else -> null to "GitHub báo lỗi $code."
             }

@@ -33,6 +33,7 @@ internal fun UpdateSettings(
             is UpdateState.Downloading -> StatusLight.YELLOW to "Đang tải ${percent(state.done, state.info.size)}%"
             is UpdateState.Ready -> StatusLight.GREEN to "Đã tải và kiểm tra chữ ký. Bấm Cài đặt (lần đầu Android hỏi quyền cài từ nguồn này: bật lên rồi quay lại bấm Cài đặt)."
             is UpdateState.Failed -> StatusLight.RED to state.message
+            is UpdateState.NoBuild -> StatusLight.YELLOW to "Nhánh này chưa có bản build. Nếu vừa gửi mã, đợi khoảng 7 phút rồi Kiểm tra lại; nếu nhánh chỉ đổi tài liệu (.md) thì GitHub không build, bấm Về nhánh chính."
         }
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row {
@@ -65,7 +66,8 @@ internal fun UpdateSettings(
                     enabled = state != UpdateState.Checking, onClick = onCheck
                 )
             }
-            if (branch != AppUpdate.MAIN_BRANCH && state !is UpdateState.Downloading) PillButton("Về nhánh chính", onClick = onMainBranch)
+            if (branch != AppUpdate.MAIN_BRANCH && state !is UpdateState.Downloading)
+                PillButton("Về nhánh chính", primary = state is UpdateState.NoBuild, onClick = onMainBranch)
             Text(
                 "APK do GitHub tự build từ mã mới nhất, ký cùng khóa nên cài đè giữ nguyên dữ liệu. Android sẽ hỏi lại trước khi cài.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary

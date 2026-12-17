@@ -72,7 +72,7 @@ internal fun CodeRepoScreen(
     readAllowed: Boolean = false,
     onAllowRead: () -> Unit = {},
     askAi: (suspend (String) -> AssistantReply)? = null,
-    onSent: (branch: String, commit: String) -> Unit = { _, _ -> },
+    onSent: (repo: String, branch: String, paths: List<String>) -> Unit = { _, _, _ -> },
     local: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
@@ -144,8 +144,10 @@ internal fun CodeRepoScreen(
             if (target !in state.branches) state.branches = state.branches + target
             state.file = withContext(Dispatchers.IO) { client.file(repo, file.path, target) }
             state.editor = null; state.proposal = null
-            state.info = "Đã gửi commit ${commit.take(7)} lên nhánh $target. GitHub đang build APK (khoảng 7 phút); xong, Cài đặt → Cập nhật ứng dụng sẽ báo bản mới."
-            onSent(target, commit)
+            state.info = "Đã gửi commit ${commit.take(7)} lên nhánh $target. " +
+                if (AppUpdate.shouldFollow(repo, listOf(file.path))) "GitHub đang build APK (khoảng 7 phút); xong, Cài đặt → Cập nhật ứng dụng sẽ báo bản mới."
+                else "Tệp này không tạo bản APK mới; app vẫn cập nhật theo nhánh cũ."
+            onSent(repo, target, listOf(file.path))
         }
     }
     fun loadAccount(t: String = token, save: Boolean = false) = run {

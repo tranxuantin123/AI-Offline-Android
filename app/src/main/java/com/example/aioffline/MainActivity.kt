@@ -201,7 +201,8 @@ private fun AppRoot(
         updateState = UpdateState.Checking
         scope.launch {
             val (info, error) = withContext(Dispatchers.IO) { AppUpdate.check(AppUpdate.tagFor(updateBranch)) }
-            updateState = if (info == null) UpdateState.Failed(error ?: "Không kiểm tra được.")
+            updateState = if (info == null && error == AppUpdate.NO_BUILD) UpdateState.NoBuild(updateBranch)
+            else if (info == null) UpdateState.Failed(error ?: "Không kiểm tra được.")
             else AppUpdate.compare(info, BuildConfig.GIT_COMMIT, BuildConfig.GIT_TIME)
         }
     }
@@ -452,11 +453,13 @@ private fun AppRoot(
             }
             result.onSuccess { commit ->
                 pendingChanges = null
-                followBranch(target)
+                val follow = AppUpdate.shouldFollow(pc.workspace.repo, changes.map { it.path })
+                if (follow) followBranch(target)
                 if (target !in repoState.branches) repoState.branches = repoState.branches + target
                 messages += ChatMessage(nextMessageId++,
                     "Đã gửi commit `${commit.take(7)}` (${changes.size} tệp) lên nhánh `$target`.\n" +
-                        "GitHub đang build APK (khoảng 7 phút). Xong, vào **Cài đặt → Cập nhật ứng dụng** (app đã chuyển sang theo dõi nhánh này).\n" +
+                        (if (follow) "GitHub đang build APK (khoảng 7 phút). Xong, vào **Cài đặt → Cập nhật ứng dụng** (app đã chuyển sang theo dõi nhánh này).\n"
+                        else "Lần gửi này không tạo bản APK mới (chỉ đổi tài liệu hoặc kho khác), app vẫn cập nhật theo nhánh cũ.\n") +
                         "Muốn AI sửa tiếp trên nhánh này: Kho mã → GitHub → Nhánh → chọn `$target`.", false, "GitHub")
             }.onFailure { e ->
                 messages += ChatMessage(nextMessageId++, "Chưa gửi được: ${(e as? GhException)?.message ?: "lỗi kết nối GitHub."} Thay đổi vẫn chờ, bấm Gửi lên GitHub để thử lại.", false, "GitHub")
@@ -686,7 +689,7 @@ private fun AppRoot(
                 },
                 onMenu = { scope.launch { drawerState.open() } },
                 askAi = ::askEditAi,
-                onSent = { branch, _ -> followBranch(branch) },
+                onSent = { repo, branch, paths -> if (AppUpdate.shouldFollow(repo, paths)) followBranch(branch) },
                 readAllowed = permissions.allows(AiPermission.READ_FILES),
                 onAllowRead = {
                     permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)

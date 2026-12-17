@@ -316,3 +316,11 @@
 - Kiểm thử: 111/111 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt. v1.3-a05.20.
 - Giới hạn thật: chất lượng phụ thuộc mô hình (Qwen trên máy nhỏ có thể làm sai/thiếu bước); thay đổi chờ gửi chỉ giữ trong bộ nhớ (đóng app là mất).
 
+- 17/12 10:44 UTC: CI build A05.20 ĐẠT (commit dbf365d, lần chạy 6). APK 27.965.225 byte, SHA-256 176e2a7a…dfea (khớp digest), chứng chỉ a420f913…, v1.3-a05.20, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Job `a05-native` của GPT (android.yml) cũng ĐẠT ở commit này.
+- 17:44 (giờ máy Tín): Cập nhật ứng dụng báo đỏ "GitHub chưa có bản tự build cho nhánh này", Nhánh theo dõi `ai/sua-1712-1727`, vẫn v1.3-a05.19. Nguyên nhân: sau lần gửi README app tự chuyển theo dõi nhánh ai đó, nhưng README.md không kích hoạt build. Cách xử lý trên máy: bấm **Về nhánh chính** → Kiểm tra lại → tải A05.20/21. Sửa trong A05.21.
+
+### 17/12: A05.21 — chỉ theo dõi nhánh ai khi lần gửi có bản build (TESTED trên máy Claude, chưa LIVE)
+- App chỉ chuyển "Nhánh theo dõi" sang nhánh vừa gửi khi: kho là kho của app (tranxuantin123/AI-Offline-Android) VÀ có ít nhất 1 tệp ngoài `docs/` và không phải `*.md` (giống paths-ignore của CI). Gửi chỉ tài liệu hoặc gửi kho khác → giữ nhánh cũ, thông báo "không tạo bản APK mới".
+- Nhánh theo dõi chưa có bản phát hành → chấm VÀNG (không còn đỏ) + hướng dẫn: đợi ~7 phút nếu vừa gửi mã, hoặc bấm **Về nhánh chính** (nút này nổi bật ở trạng thái đó).
+- Tệp: AppUpdate.kt (NO_BUILD, triggersBuild, shouldFollow, UpdateState.NoBuild), MainActivity.kt (checkUpdate, sendChanges, onSent), ui/CodeRepoScreen.kt (onSent gửi kho + đường dẫn, thông báo), ui/UpdateSettings.kt, build.gradle.kts (a05.21), AppUpdateTest (+1).
+- Kiểm thử: 112/112 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt, v1.3-a05.21.

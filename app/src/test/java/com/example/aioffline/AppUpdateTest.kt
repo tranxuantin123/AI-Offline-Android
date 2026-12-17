@@ -2,6 +2,7 @@ package com.example.aioffline
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +44,16 @@ class AppUpdateTest {
         assertEquals(UpdateState.Latest(info, newerHere = true), AppUpdate.compare(info, "b".repeat(40), 3000))
         assertTrue(AppUpdate.compare(info, "", 0) is UpdateState.Available)
         assertEquals("26,6 MB", AppUpdate.sizeLabel(27_882_895))
+    }
+
+    @Test fun followsOnlyPushesThatGetABuild() {
+        assertFalse(AppUpdate.triggersBuild(listOf("README.md")))
+        assertFalse(AppUpdate.triggersBuild(listOf("docs/PROGRESS.md", "docs/a/b.txt", "app/NOTES.md")))
+        assertTrue(AppUpdate.triggersBuild(listOf("README.md", "app/src/main/java/A.kt")))
+        assertFalse(AppUpdate.triggersBuild(emptyList()))
+        assertTrue(AppUpdate.shouldFollow("tranxuantin123/ai-offline-android", listOf("app/build.gradle.kts")))
+        assertFalse(AppUpdate.shouldFollow("someone/other", listOf("app/build.gradle.kts")))
+        assertFalse(AppUpdate.shouldFollow(null, listOf("app/build.gradle.kts")))
+        assertFalse(AppUpdate.shouldFollow(AppUpdate.REPO, listOf("README.md")))
     }
 }
