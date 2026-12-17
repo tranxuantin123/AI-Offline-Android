@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.14 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.15 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -54,6 +54,9 @@
 
 ## A05.14 (mới): AI tự đọc dự án
 - `ProjectScan.kt`: app tự nhận diện loại dự án/tệp chính/kiểm thử, báo trong chat và đưa vào lời nhắc. "sữa"/"sửa mã" khi bật AI đọc & sửa → AI tự tìm hiểu rồi sửa (không hỏi lại). Đính kèm thư mục/tệp Bộ nhớ máy đi vào AI dự án. A05.13 "sữa mã" đã LIVE-VERIFIED. A05.14 TESTED (87/87), chưa LIVE.
+
+## A05.15 (mới): PR #6 GPT — Qwen chạy trực tiếp trong app
+- llama.cpp (ghim d2462f8) qua JNI, CPU arm64; nhập GGUF trong Cài đặt → "Qwen trong ứng dụng"; ô trò chuyện + ô lập trình. Build cần NDK 28.2.13676358, CMake 3.22.1, `scripts/a06/prepare-llama.sh`, cờ `-Pa05Native=true` (không cờ → bản A05.14 không native). Claude sửa: hết giờ trả phần đã viết; lời dặn "sữa mã". TESTED 92/92, ký khóa cũ. Chưa LIVE.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

@@ -47,7 +47,7 @@ internal object QwenPrompt {
     private fun escape(text: String): String = text.replace("<|", "< |")
         .replace("<think>", "< think>").replace("</think>", "</ think>")
     fun build(turns: List<Turn>, qwen3: Boolean): String = buildString {
-        append("<|im_start|>system\nBạn là A XT AI, trợ lý ngoại tuyến hỗ trợ lập trình. Trả lời rõ ràng bằng tiếng Việt. Không bịa kết quả kiểm thử hoặc hành động. Chỉ xuất hành động công cụ khi yêu cầu nêu rõ định dạng.<|im_end|>\n")
+        append("<|im_start|>system\nBạn là A XT AI, trợ lý ngoại tuyến hỗ trợ lập trình trên điện thoại; “mã” thường là mã nguồn. Hiểu câu sai chính tả hoặc không dấu theo ngữ cảnh lập trình (ví dụ “sữa mã” là “sửa mã”). Trả lời rõ ràng bằng tiếng Việt. Không bịa kết quả kiểm thử hoặc hành động. Chỉ xuất hành động công cụ khi yêu cầu nêu rõ định dạng.<|im_end|>\n")
         turns.filter { it.role == "user" || it.role == "assistant" }.takeLast(7).forEach {
             append("<|im_start|>").append(it.role).append('\n')
             append(escape(it.text)).append("<|im_end|>\n")

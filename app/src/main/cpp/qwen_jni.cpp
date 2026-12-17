@@ -117,7 +117,8 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         }
         std::string output;
         for (int i = 0; i < max_new; ++i) {
-            if (expired(&deadline)) { fail(env, "Inference timeout"); return nullptr; }
+            // Out of time while writing: keep what was generated (a slow 7B model still gives a usable answer).
+            if (expired(&deadline)) { if (output.empty()) { fail(env, "Inference timeout"); return nullptr; } break; }
             llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
             if (llama_vocab_is_eog(vocab, token)) break;
             std::vector<char> piece(256);
@@ -131,6 +132,7 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
             }
             output.append(piece.data(), len);
             if (i + 1 < max_new && llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
+                if (expired(&deadline)) break;   // aborted by the deadline: return the partial answer
                 fail(env, "Decode failed"); return nullptr;
             }
         }
