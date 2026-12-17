@@ -301,12 +301,23 @@ private fun AppRoot(
         }
     }
 
+    fun projectLabel(): String =
+        (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~"
+
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
         val attached = attachment?.takeIf { permissions.allows(it.needs) }
         attachment = null
         messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        val toolsOn = (projectOn && permissions.allows(AiPermission.READ_FILES)) || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
+        val intent = if (attached == null && !toolsOn) ChatIntent.detect(question) else null
+        if (intent != null) {
+            // A bare "sửa mã"/"sữa mã" etc.: guide the user and offer the project switch instead of asking the model.
+            messages += ChatMessage(nextMessageId++, ChatIntent.guide(intent, projectLabel()), false, "A XT AI • hướng dẫn", animate = true, projectActions = true)
+            persist()
+            return
+        }
         persist()
         liveText.value = ""
         responding = true
@@ -329,12 +340,14 @@ private fun AppRoot(
                 return@launch
             }
             val client = GatewayClient(pairing)
+            val fixed = if (attached == null) ChatIntent.fixTypos(question) else question
+            val heard = if (fixed != question) " • hiểu là “${fixed.take(40)}”" else ""
             val filePrompt = attached?.prompt?.let { p -> withContext(Dispatchers.Default) { p(question) } }
             val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
-            val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(question) } else emptyList()
-            val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(question, results) else null
+            val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
+            val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
             var reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
+                runCatching { HybridAssistant(engine, client).reply(fixed, history, selectedMode, { liveText.value = it }, prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
             if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
@@ -346,7 +359,7 @@ private fun AppRoot(
                 reply = reply.copy(source = reply.source + " • " + attached.label.take(40))
             }
             val streamed = liveText.value.isNotBlank()
-            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source, animate = !streamed)
+            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard, animate = !streamed)
             responding = false
             liveText.value = ""
             persist()
@@ -425,7 +438,7 @@ private fun AppRoot(
                     }
                 },
                 projectOn = projectOn && permissions.allows(AiPermission.READ_FILES),
-                projectLabel = (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~",
+                projectLabel = projectLabel(),
                 projectAsks = permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE),
                 onToggleProject = {
                     when {
@@ -436,6 +449,7 @@ private fun AppRoot(
                 },
                 attachment = attachment?.label,
                 onClearAttachment = { attachment = null },
+                onOpenCode = { repoState.onDevice = true; screen = Screen.CODE },
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }

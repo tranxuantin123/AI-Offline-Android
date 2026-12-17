@@ -21,6 +21,11 @@ class GatewayTests(unittest.TestCase):
     def test_local_context(self):
         g = self.make(); r = g.chat(self.request(messages=[{'role':'user','content':'Tên An'},{'role':'assistant','content':'Chào An'},{'role':'user','content':'Hỏi tiếp'}]))
         self.assertEqual(r['text'],'Trả lời GGUF'); self.assertEqual(self.calls[0][0], LLAMA_BASE+'/v1/chat/completions'); self.assertEqual(len(self.calls[0][1]['messages']),4)
+    def test_system_prompt_knows_programming_app(self):
+        g = self.make(); g.chat(self.request(messages=[{'role':'user','content':'sữa mã'}]))
+        system = self.calls[0][1]['messages'][0]
+        self.assertEqual(system['role'], 'system')
+        self.assertIn('A XT AI', system['content']); self.assertIn('sửa mã', system['content'])
     def test_local_fast_mode_only_current_turn_and_bounded_response(self):
         g = self.make()
         body = self.request(messages=[{'role':'user','content':'Tên An'}, {'role':'assistant','content':'Chào An'}, {'role':'user','content':'Hỏi tiếp'}])

@@ -27,7 +27,9 @@ OPENAI_URL = 'https://api.openai.com/v1/responses'
 MAX_BODY, MAX_REPLY = 32768, 65536
 LOCAL_MAX_TOKENS = 256
 MAX_STREAM_BYTES = 512 * 1024
-INSTRUCTIONS = ('Bạn là trợ lý trò chuyện tiếng Việt hữu ích, tự nhiên và trung thực. '
+INSTRUCTIONS = ('Bạn là trợ lý trò chuyện tiếng Việt hữu ích, tự nhiên và trung thực, trong ứng dụng A XT AI '
+                'giúp lập trình trên điện thoại; "mã" thường là mã nguồn. '
+                'Hiểu câu sai chính tả hoặc không dấu theo ngữ cảnh lập trình (ví dụ "sữa mã" là "sửa mã"). '
                 'Không tự nhận đã hành động, truy cập thiết bị, tệp hay chạy lệnh. '
                 'Nếu chưa biết, hãy nói rõ. Không yêu cầu người dùng tiết lộ mật khẩu/mã khóa.')
 

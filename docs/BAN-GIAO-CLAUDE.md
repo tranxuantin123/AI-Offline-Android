@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.12 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.13 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -48,6 +48,9 @@
 
 ## A05.12 (mới): PR #5 GPT đã hợp nhất
 - AI tạo dự án (PLAN/NEW/MKDIR), chạy kiểm thử cố định (TEST python/node), lưu tiến độ theo cuộc trò chuyện ("Tiếp tục"). Claude sửa TEST python → `python -B`. TESTED, ký khóa cũ. Quy trình: GPT làm nhánh gpt/* + PR vào nhánh này; Claude review, kiểm thử, build, ký.
+
+## A05.13 (mới): hiểu "sữa mã" = "sửa mã"
+- `ChatIntent.kt`: lệnh lập trình ngắn (gõ sai/không dấu) → app tự hướng dẫn + nút "Bật AI đọc & sửa dự án"/"Mở Kho mã", không hỏi Qwen; câu dài được sửa chính tả trong ngữ cảnh mã trước khi gửi. Cổng: lời dặn biết đây là app lập trình. TESTED (83/83, cổng 34/34), ký khóa cũ. Chưa LIVE.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

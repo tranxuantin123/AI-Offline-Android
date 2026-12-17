@@ -51,7 +51,9 @@ internal data class ChatMessage(
     val text: String,
     val fromUser: Boolean,
     val source: String = "",
-    val animate: Boolean = false
+    val animate: Boolean = false,
+    /** Shows "Bật AI đọc & sửa dự án" / "Mở Kho mã" under a guide reply. */
+    val projectActions: Boolean = false
 )
 
 @Composable
@@ -89,6 +91,7 @@ internal fun ChatScreen(
     projectLabel: String = "",
     projectAsks: Boolean = true,
     onToggleProject: () -> Unit = {},
+    onOpenCode: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -155,7 +158,7 @@ internal fun ChatScreen(
             ) {
                 if (responding) item(key = "live") { LiveReply(preview) }
                 items(items = messages.asReversed(), key = { m: ChatMessage -> m.id }) { m: ChatMessage ->
-                    if (m.fromUser) UserBubble(m.text) else AssistantMessage(m, onAnimationDone)
+                    if (m.fromUser) UserBubble(m.text) else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode)
                 }
             }
         }
@@ -319,7 +322,13 @@ private fun rememberTypewriter(full: String, animate: Boolean, onDone: () -> Uni
 }
 
 @Composable
-private fun AssistantMessage(m: ChatMessage, onAnimationDone: (Long) -> Unit) {
+private fun AssistantMessage(
+    m: ChatMessage,
+    onAnimationDone: (Long) -> Unit,
+    projectOn: Boolean = false,
+    onToggleProject: () -> Unit = {},
+    onOpenCode: () -> Unit = {}
+) {
     val c = LocalChatColors.current
     val clipboard = LocalClipboardManager.current
     val shown = rememberTypewriter(m.text, m.animate) { onAnimationDone(m.id) }
@@ -327,6 +336,12 @@ private fun AssistantMessage(m: ChatMessage, onAnimationDone: (Long) -> Unit) {
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Column(Modifier.fillMaxWidth()) {
         SelectionContainer { MarkdownView(shown) }
+        if (shown.length == m.text.length && m.projectActions) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                PillButton(if (projectOn) "Đã bật AI đọc & sửa" else "Bật AI đọc & sửa dự án", primary = !projectOn, enabled = !projectOn, onClick = onToggleProject)
+                PillButton("Mở Kho mã", onClick = onOpenCode)
+            }
+        }
         if (shown.length == m.text.length) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 IconButton(onClick = { clipboard.setText(AnnotatedString(Markdown.toPlainText(m.text))); copied = true }, modifier = Modifier.size(36.dp)) {
