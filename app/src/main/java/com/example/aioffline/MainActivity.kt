@@ -52,6 +52,7 @@ import com.example.aioffline.ui.Tab
 import kotlinx.coroutines.CompletableDeferred
 import com.example.aioffline.ui.EmbeddedSettings
 import com.example.aioffline.ui.SettingsScreen
+import com.example.aioffline.ui.UpdateSettings
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -175,6 +176,50 @@ private fun AppRoot(
     val appContext = LocalContext.current.applicationContext
     val speaker = remember { Speaker(appContext) }
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    // A05.18: update from the APK GitHub Actions built for this branch (Settings → Cập nhật ứng dụng).
+    var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    val updateCancel = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val installedLabel = remember {
+        val v = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "?"
+        "v$v" + if (BuildConfig.GIT_COMMIT.isNotEmpty()) " · commit " + BuildConfig.GIT_COMMIT.take(7) else ""
+    }
+    fun checkUpdate() {
+        if (updateState == UpdateState.Checking || updateState is UpdateState.Downloading) return
+        updateState = UpdateState.Checking
+        scope.launch {
+            val (info, error) = withContext(Dispatchers.IO) { AppUpdate.check(BuildConfig.UPDATE_TAG) }
+            updateState = if (info == null) UpdateState.Failed(error ?: "Không kiểm tra được.")
+            else AppUpdate.compare(info, BuildConfig.GIT_COMMIT, BuildConfig.GIT_TIME)
+        }
+    }
+    fun downloadUpdate(info: UpdateInfo) {
+        if (updateState is UpdateState.Downloading) return
+        updateCancel.set(false)
+        updateState = UpdateState.Downloading(info, 0)
+        scope.launch {
+            val file = AppUpdate.apkFile(appContext)
+            var shown = -1L
+            val error = withContext(Dispatchers.IO) {
+                AppUpdate.download(info, file, cancelled = { updateCancel.get() }) { done ->
+                    val step = done * 50 / info.size.coerceAtLeast(1)
+                    if (step != shown) { shown = step; updateState = UpdateState.Downloading(info, done) }
+                } ?: AppUpdate.verify(appContext, file)
+            }
+            if (error != null) file.delete()
+            updateState = if (error == null) UpdateState.Ready(info, file) else UpdateState.Failed(error, info)
+        }
+    }
+    fun installUpdate() {
+        val ready = updateState as? UpdateState.Ready ?: return
+        runCatching {
+            if (!AppUpdate.canInstall(appContext)) appContext.startActivity(AppUpdate.unknownSourcesIntent(appContext))
+            else appContext.startActivity(AppUpdate.installIntent(appContext, ready.file))
+        }.onFailure { updateState = UpdateState.Failed("Không mở được trình cài đặt của Android.", ready.info) }
+    }
+    // Checks once when Settings opens; GitHub allows 60 checks an hour without a token.
+    LaunchedEffect(screen) {
+        if (screen == Screen.SETTINGS && updateState == UpdateState.Idle && BuildConfig.UPDATE_TAG.isNotEmpty()) checkUpdate()
+    }
     // Photo → text on the phone (ML Kit); the text goes with the next question as an attachment.
     var imageNotice by remember { mutableStateOf<String?>(null) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -676,6 +721,13 @@ private fun AppRoot(
                                 updateEmbedded()
                             }
                         }
+                    )
+                },
+                updateSettings = {
+                    if (BuildConfig.UPDATE_TAG.isNotEmpty()) UpdateSettings(
+                        installed = installedLabel, state = updateState,
+                        onCheck = ::checkUpdate, onDownload = ::downloadUpdate,
+                        onCancel = { updateCancel.set(true) }, onInstall = ::installUpdate
                     )
                 },
                 onPermissions = { screen = Screen.PERMISSIONS },

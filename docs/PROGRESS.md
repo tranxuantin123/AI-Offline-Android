@@ -263,3 +263,12 @@
 - Claude đọc kết quả qua API check-runs công khai (không qua đường dẫn Actions bị proxy chặn).
 - Nâng `actions/checkout` và `actions/setup-java` lên v5 (Node 24, hết cảnh báo) → đẩy lên để workflow tự chạy lại với secret.
 - Chờ: bản phát hành `apk-claude-ui-chatgpt-20261216` xuất hiện; Claude kiểm tra chứng chỉ APK tải về = a420f913…3b1a.
+
+### 17/12 09:00: CI lần 2 lỗi + A05.18 "Cập nhật ứng dụng" (TESTED trên máy Claude)
+- CI commit 0f4afb8: job `apk` lỗi sau 4 phút, log chỉ có "exit code 1" (proxy chặn xem log Actions). Job `a05-native` của GPT (android.yml) cũng lỗi ở bước dài (dòng 19766), trong khi cùng mã ở a7cb5d2 thì đạt → chưa rõ nguyên nhân, cần annotation.
+- Sửa workflow `a05-apk.yml`: giải mã khóa vào $RUNNER_TEMP và đưa đường dẫn cho Gradle qua A05_KEYSTORE (signingConfig `a05` rõ ràng, không phụ thuộc vị trí debug.keystore); báo lỗi rõ khi secret dán thiếu; bước "Explain failure" ghi kiểm thử lỗi + dòng lỗi Gradle thành annotation; ghi dòng ẩn `axt:commit=…;time=…;run=…` vào ghi chú bản phát hành cho app đọc.
+- Mô phỏng bước khóa trên máy Claude: secret đúng → qua; secret cắt cụt → báo "không phải khóa A05". PASS.
+- App A05.18: Cài đặt → Cập nhật ứng dụng (tự kiểm tra khi mở Cài đặt; Tải bản mới / Dừng tải / Cài đặt). Tệp: AppUpdate.kt, ui/UpdateSettings.kt, uiTest/AndroidManifest.xml (+REQUEST_INSTALL_PACKAGES, FileProvider), uiTest/res/xml/update_paths.xml, build.gradle.kts (BuildConfig GIT_COMMIT/GIT_TIME/UPDATE_TAG, signingConfig a05), AppUpdateTest (4), ScreenshotTest (ảnh 4b).
+- Kiểm thử: 102/102 JVM PASS (2 bỏ qua có chủ đích); APK native 27.899.689 byte, SHA-256 432950df801771dd…, chứng chỉ a420f913…, có FileProvider `com.example.aioffline.a05ui.updates`. Ảnh 4b-cap-nhat hiển thị đúng.
+- Chưa LIVE: tải + cài từ GitHub trên điện thoại.
+

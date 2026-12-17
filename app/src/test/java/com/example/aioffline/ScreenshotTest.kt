@@ -82,6 +82,8 @@ class ScreenshotTest {
             shot("3-hoi-thoai-$suffix")
             compose.onNodeWithText("Cài đặt").performClick()
             shot("4-cai-dat-$suffix")
+            compose.onNodeWithText("APK do GitHub tự build", substring = true).performScrollTo()
+            shot("4b-cap-nhat-$suffix")
             compose.onNodeWithText("Quyền của AI").performScrollTo().performClick()
             shot("5-quyen-$suffix")
             compose.onNodeWithText("Kho mã").performClick()

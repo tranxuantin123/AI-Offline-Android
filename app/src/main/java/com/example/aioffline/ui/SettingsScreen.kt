@@ -40,7 +40,8 @@ internal fun SettingsScreen(
     appInfo: String,
     onPermissions: () -> Unit,
     onBack: () -> Unit,
-    embeddedSettings: @Composable () -> Unit = {}
+    embeddedSettings: @Composable () -> Unit = {},
+    updateSettings: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
@@ -128,6 +129,8 @@ internal fun SettingsScreen(
                 SettingRow("Xóa tất cả cuộc trò chuyện", "$historyCount cuộc trò chuyện lưu trên máy", destructive = true,
                     onClick = { confirmClear = true }) {}
             }
+
+            updateSettings()
 
             Section("Giới thiệu") {
                 SettingRow("A XT AI", appInfo, onClick = null) {}

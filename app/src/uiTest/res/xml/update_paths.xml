@@ -1,0 +1,4 @@
+<paths>
+    <!-- Only the downloaded update APK is shared, read-only, with the system installer. -->
+    <cache-path name="updates" path="updates/" />
+</paths>

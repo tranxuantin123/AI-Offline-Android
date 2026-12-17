@@ -8,6 +8,17 @@ val a05Native = (providers.gradleProperty("a05Native").orNull
     ?: providers.gradleProperty("a06Native").orNull) == "true"
 val llamaSource = rootProject.file(".deps/llama.cpp").absolutePath
 
+// Which commit and branch this APK comes from, for the in-app update check (A05.18).
+fun git(vararg args: String): String = runCatching {
+    providers.exec { commandLine("git", *args); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+val gitCommit = (providers.environmentVariable("GITHUB_SHA").orNull ?: git("rev-parse", "HEAD")).takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: ""
+val gitTime = git("log", "-1", "--format=%ct", gitCommit.ifEmpty { "HEAD" }).toLongOrNull() ?: 0L
+val gitBranch = providers.environmentVariable("GITHUB_REF_NAME").orNull ?: git("rev-parse", "--abbrev-ref", "HEAD")
+// CI passes the A05 key explicitly (A05_KEYSTORE = path); locally the default debug keystore is the same key.
+val a05Keystore = providers.environmentVariable("A05_KEYSTORE").orNull?.takeIf { file(it).isFile }
+val updateTag = if (gitBranch.isEmpty() || gitBranch == "HEAD") "" else "apk-" + gitBranch.replace('/', '-').filter { it.isLetterOrDigit() || it in "._-" }
+
 android {
     namespace = "com.example.aioffline"
     compileSdk = 34
@@ -18,6 +29,9 @@ android {
         targetSdk = 34
         versionCode = 4
         versionName = "1.3"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
+        buildConfigField("long", "GIT_TIME", "${gitTime}L")
+        buildConfigField("String", "UPDATE_TAG", "\"\"")
         if (a05Native) {
             ndk { abiFilters += "arm64-v8a" }
             externalNativeBuild {
@@ -38,6 +52,15 @@ android {
             }
         }
         sourceSets.getByName("main").assets.srcDir(rootProject.file(".deps/llama-license"))
+    }
+
+    signingConfigs {
+        if (a05Keystore != null) create("a05") {
+            storeFile = file(a05Keystore)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     // Isolated install for A01 acceptance testing; the normal debug/release IDs stay unchanged.
@@ -67,12 +90,15 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.17" else "-a05.17-lite"
+            versionNameSuffix = if (a05Native) "-a05.18" else "-a05.18-lite"
+            // Only this build carries the installer permission and FileProvider (src/uiTest/AndroidManifest.xml).
+            buildConfigField("String", "UPDATE_TAG", "\"$updateTag\"")
+            if (a05Keystore != null) signingConfig = signingConfigs.getByName("a05")
             matchingFallbacks += listOf("debug")
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.4" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

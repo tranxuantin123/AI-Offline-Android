@@ -49,20 +49,28 @@ jobs:
           if [ -z "$KEYSTORE_B64" ]; then
             echo "::error::Chưa có secret A05_KEYSTORE_B64 (Settings → Secrets and variables → Actions)."; exit 1
           fi
-          mkdir -p ~/.android
-          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > ~/.android/debug.keystore
-          sha=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
-          if [ "$sha" != "$A05_CERT_SHA256" ]; then echo "::error::Khóa trong secret không phải khóa A05."; rm -f ~/.android/debug.keystore; exit 1; fi
+          ks="$RUNNER_TEMP/a05.keystore"
+          if ! printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$ks" 2>/dev/null; then
+            echo "::error::Secret A05_KEYSTORE_B64 không giải mã được (dán thiếu hoặc thừa ký tự). Dán lại toàn bộ tệp .txt."; rm -f "$ks"; exit 1
+          fi
+          sha=$(keytool -list -v -keystore "$ks" -storepass android 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f' || true)
+          if [ "$sha" != "$A05_CERT_SHA256" ]; then
+            echo "::error::Secret A05_KEYSTORE_B64 không phải khóa A05 (đọc được ${#sha} ký tự vân tay, tệp $(stat -c %s "$ks") byte). Dán lại toàn bộ tệp .txt."; rm -f "$ks"; exit 1
+          fi
+          echo "A05_KEYSTORE=$ks" >> "$GITHUB_ENV"
       - name: Tests and signed arm64 APK
-        run: gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
       - name: Remove signing key
         if: always()
-        run: rm -f ~/.android/debug.keystore
+        run: rm -f "$RUNNER_TEMP/a05.keystore" ~/.android/debug.keystore
       - name: Verify APK signature and native library
         run: |
           apk=app/build/outputs/apk/uiTest/app-uiTest.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $A05_CERT_SHA256"
-          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libaxt_qwen.so'
+          digest=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest:' | awk '{print $NF}' || true)
+          if [ "$digest" != "$A05_CERT_SHA256" ]; then echo "::error::APK ký sai khóa (chứng chỉ ${digest:0:12}…), không cài đè được."; exit 1; fi
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libaxt_qwen.so' || { echo "::error::APK thiếu thư viện Qwen (libaxt_qwen.so)."; exit 1; }
       - name: Publish APK to the branch's release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,13 +79,37 @@ jobs:
           tag="apk-$branch"
           file="A-XT-AI-$branch.apk"
           cp app/build/outputs/apk/uiTest/app-uiTest.apk "$file"
-          notes="Tự build từ nhánh $GITHUB_REF_NAME, commit $GITHUB_SHA, lần chạy $GITHUB_RUN_NUMBER ($(date -u +%Y-%m-%dT%H:%MZ)). Ký khóa A05, cài đè được. Chưa kiểm thử trên điện thoại."
+          ct=$(git log -1 --format=%ct "$GITHUB_SHA")
+          # The last line is read by the app (Settings → Cập nhật ứng dụng); hidden on the release page.
+          notes="Tự build từ nhánh $GITHUB_REF_NAME, commit $GITHUB_SHA, lần chạy $GITHUB_RUN_NUMBER ($(date -u +%Y-%m-%dT%H:%MZ)). Ký khóa A05, cài đè được. Chưa kiểm thử trên điện thoại.
+          <!-- axt:commit=$GITHUB_SHA;time=$ct;run=$GITHUB_RUN_NUMBER -->"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$file" --clobber
             gh release edit "$tag" --notes "$notes"
           else
             gh release create "$tag" "$file" --prerelease --target "$GITHUB_SHA" --title "APK tự build: $GITHUB_REF_NAME" --notes "$notes"
           fi
+      - name: Explain failure (annotations readable without the Actions log)
+        if: failure()
+        run: |
+          python3 - <<'PYCODE'
+          import glob, os, re, xml.etree.ElementTree as ET
+          def emit(title, lines):
+              msg = "\n".join(lines)[:3000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title={title}::{msg}")
+          failed = []
+          for p in glob.glob("app/build/test-results/testUiTestUnitTest/*.xml"):
+              for tc in ET.parse(p).getroot().iter("testcase"):
+                  for x in tc:
+                      if x.tag in ("failure", "error"):
+                          failed.append(f"{tc.get('classname')}.{tc.get('name')}: {(x.get('message') or '')[:300]}")
+          if failed: emit(f"{len(failed)} kiểm thử lỗi", failed[:15])
+          log = os.path.join(os.environ.get("RUNNER_TEMP", "."), "gradle.log")
+          if os.path.exists(log):
+              lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+              keep = [l for l in lines if re.search(r"^e: |error:|FAILED|What went wrong|Execution failed|> .*Exception|Caused by", l)]
+              if keep: emit("Gradle", keep[:30])
+          PYCODE
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
