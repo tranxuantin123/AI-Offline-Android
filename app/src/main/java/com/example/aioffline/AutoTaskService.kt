@@ -22,6 +22,8 @@ internal class AutoTaskService : Service() {
         const val LIMIT_MS = 10 * 60_000L
         private var active: String? = null
         private var stopTurn: (() -> Unit)? = null
+        /** startForeground has run for the live service. Stopping a service started with startForegroundService before that crashes the app. */
+        private var foreground = false
 
         fun start(context: Context, stop: () -> Unit): String? {
             val id = UUID.randomUUID().toString()
@@ -41,7 +43,8 @@ internal class AutoTaskService : Service() {
             if (id == null || id != active) return
             active = null
             stopTurn = null
-            context.stopService(Intent(context, AutoTaskService::class.java))
+            // A turn that ends before onStartCommand: the service goes foreground there, sees no active turn and stops itself.
+            if (foreground) context.stopService(Intent(context, AutoTaskService::class.java))
         }
 
         fun connected(context: Context) = runCatching {
@@ -56,12 +59,9 @@ internal class AutoTaskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getStringExtra("turn")
-        if (active == null || id != active) {
-            if (active == null) stopSelf(startId)
-            return START_NOT_STICKY
-        }
         if (intent?.action == "stop") {
-            stopTurn?.invoke()
+            // Sent by the notification with startService (no foreground promise), so no startForeground is needed here.
+            if (active != null && id == active) stopTurn?.invoke() else if (!foreground) stopSelf(startId)
             return START_NOT_STICKY
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
@@ -79,13 +79,20 @@ internal class AutoTaskService : Service() {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(Notification.Action.Builder(null, "Dừng", stop).build()).build()
         try {
+            // Always keep the startForegroundService promise first, even for a turn that already ended.
             startForeground(ID, notification)
-            release()
-            lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Axt:Turn")
-                ?.apply { acquire(LIMIT_MS) }
+            foreground = true
         } catch (_: RuntimeException) {
             stopSelf(startId)
+            return START_NOT_STICKY
         }
+        if (active == null || id != active) {
+            if (active == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId) }
+            return START_NOT_STICKY
+        }
+        release()
+        lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Axt:Turn")
+            ?.apply { acquire(LIMIT_MS) }
         return START_NOT_STICKY
     }
 
@@ -95,6 +102,7 @@ internal class AutoTaskService : Service() {
     }
 
     override fun onDestroy() {
+        foreground = false
         release()
         super.onDestroy()
     }

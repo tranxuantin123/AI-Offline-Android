@@ -1,6 +1,9 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## A05.23 — nhánh thử nghiệm GPT ngày 17/12/2026
+## Bản hiện tại: A05.23 (nhánh `claude/ui-chatgpt-20261216`) — đã hợp nhất PR #7 của GPT
+- Claude duyệt + hợp nhất 17/12 (TESTED 135/135 trên máy Claude, chưa LIVE). Claude sửa thêm: AutoTaskService luôn startForeground trước khi tự dừng (tránh app bị Android đóng khi lượt kết thúc quá nhanh); User-Agent tra cứu không chứa tên tài khoản/kho. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.23".
+
+## A05.23 — nhánh thử nghiệm GPT ngày 17/12/2026 (ghi chú gốc của GPT)
 
 - TESTED trên môi trường phát triển, chưa LIVE trên điện thoại. Từ A05.22 tại `a36c765`, nhánh `dev/gpt/a05-23-local-autonomy-20261217`. Xem [cách dùng và nghiệm thu](A05-23-TU-HANH.md).
 - Chat → + → AI tự hành. Qwen cục bộ, tra cứu có nguồn, tự chờ mạng, kiểm thử và sửa trong dự án Termux. Chỉ dùng API công khai để tra cứu. Chế độ GitHub giữ bước duyệt trước khi gửi.

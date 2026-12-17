@@ -75,4 +75,21 @@ class AutoUiTest {
             controller.destroy()
         }
     }
+
+    @Test fun turnEndingBeforeServiceStartsStillKeepsForegroundPromise() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val controller = Robolectric.buildService(AutoTaskService::class.java).create()
+        val service = controller.get()
+        val id = AutoTaskService.start(app) { fail("Turn already finished") }
+        assertNotNull(id)
+        AutoTaskService.finish(app, id)
+        try {
+            service.onStartCommand(Intent().putExtra("turn", id), 0, 1)
+            assertTrue(shadowOf(service).isForegroundStopped)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        } finally {
+            controller.destroy()
+        }
+    }
 }

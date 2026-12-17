@@ -173,7 +173,8 @@ internal object PublicResearch {
             c.instanceFollowRedirects = false
             c.connectTimeout = 6_000
             c.readTimeout = 8_000
-            c.setRequestProperty("User-Agent", "AXTAI/1.3 (https://github.com/tranxuantin123/AI-Offline-Android)")
+            // Same generic name as WebLookup: no account or repository name leaves the phone.
+            c.setRequestProperty("User-Agent", "AI-Offline-Android/1.3 (personal assistant app)")
             val start = System.nanoTime()
             check(c.responseCode == 200)
             val out = ByteArrayOutputStream()
