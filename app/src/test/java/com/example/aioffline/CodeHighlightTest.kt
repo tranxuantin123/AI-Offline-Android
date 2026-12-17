@@ -71,4 +71,13 @@ class CodeHighlightTest {
         assertEquals(html to false, GameStudio.findGame(listOf("```html\n$html\n```", py)))
         assertNull(GameStudio.findGame(listOf("```bash\nls\n```", "chào")))
     }
+
+    // Phone 23:37: the sandbox blocked the game page itself (data: URL) -> "net::ERR_HTTP_RESPONSE_CODE_FAILURE".
+    @Test fun sandboxLetsThePageLoadButNothingElse() {
+        assertTrue(com.example.aioffline.ui.GameSandbox.allowed("data:text/html;charset=utf-8;base64,PGh0bWw+"))
+        assertTrue(com.example.aioffline.ui.GameSandbox.allowed("blob:https://game.axt.invalid/1234"))
+        assertTrue(com.example.aioffline.ui.GameSandbox.allowed("about:blank"))
+        listOf("https://cdn.example.com/x.js", "http://x", "file:///sdcard/a", "content://x/y", "https://game.axt.invalid/a.png")
+            .forEach { assertFalse(it, com.example.aioffline.ui.GameSandbox.allowed(it)) }
+    }
 }

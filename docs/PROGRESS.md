@@ -451,3 +451,10 @@
 - Kiểm thử: 174/174 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.36. LIVE thêm từ ảnh: cổng Termux kết nối lại được, công cụ "Dự án" chạy với Qwen trong app.
 - GIT-VERIFIED A05.36: CI run 18 (commit 0aaa823) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 2b48807738136f5b7878ec333c4ee15cb85d62d2434506a086c34046c174ae80 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.36, có libaxt_qwen.so. Chưa LIVE.
 
+### 17/12 23:37: LIVE A05.36 — Xưởng game tạo được "ran-san-moi", màn Chơi thử mở nhưng trang trắng lỗi → A05.37
+- LIVE-VERIFIED (ảnh 23:37): "chạy thử" → Xưởng game làm game ran-san-moi (bản web) → màn hình Chơi thử mở (tiêu đề, Chơi lại, Đóng). Lỗi: khung game hiện "Trang web hiện không khả dụng… data:text/html;charset=utf-8;base64, … net::ERR_HTTP_RESPONSE_CODE_FAILURE".
+- Nguyên nhân: WebView trên máy Tín gọi shouldInterceptRequest cho chính trang game (URL data:), hộp cát trả 403 cho mọi yêu cầu → chặn luôn trang. Bước chạy thử ngầm cũng không thấy lỗi JavaScript nào (vì trang không chạy) nên báo nhầm "không thấy lỗi".
+- A05.37: GameSandbox.allowed cho phép data:, blob:, about: (cục bộ); mọi http/https/file/content vẫn chặn, blockNetworkLoads giữ nguyên. Lỗi tải trang chính (onReceivedError/onReceivedHttpError) được báo "Không tải được trang game" để bước chạy thử không báo nhầm; lỗi này không gửi AI sửa (là lỗi hộp cát của app).
+- Tệp: ui/GameView.kt, MainActivity.kt (bỏ vòng sửa khi chỉ có lỗi tải trang), build.gradle.kts (a05.37), CodeHighlightTest (+1).
+- Kiểm thử: 175/175 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.37. WebView thật chưa kiểm được trên máy Claude (Robolectric), cần thử trên điện thoại.
+

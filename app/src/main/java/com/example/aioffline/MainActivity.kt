@@ -695,7 +695,9 @@ private fun AppRoot(
         var errors: List<String> = emptyList()
         for (attempt in 0..GameStudio.MAX_FIXES) {
             errors = GameStudio.problems(html!!).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, html!!) }
-            if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES) break
+            // The page not loading at all is the app's sandbox, not the AI's code: don't spend a fix round on it.
+            if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES ||
+                errors.all { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }) break
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "Chạy thử thấy lỗi: ${errors.first()}\nAI đang sửa (lần ${attempt + 1}/${GameStudio.MAX_FIXES})…", false, "Xưởng game")
             persist()

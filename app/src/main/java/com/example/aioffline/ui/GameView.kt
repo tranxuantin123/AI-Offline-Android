@@ -33,6 +33,13 @@ import kotlin.coroutines.resume
  */
 internal object GameSandbox {
     private const val BASE = "https://game.axt.invalid/"
+    const val LOAD_FAILED = "Không tải được trang game"
+
+    /**
+     * A05.37: the page itself arrives as a data: URL on some WebView versions (phone 23:37: blocking it showed
+     * "net::ERR_HTTP_RESPONSE_CODE_FAILURE"). Local schemes load normally; everything else stays blocked.
+     */
+    fun allowed(url: String): Boolean = url.substringBefore(':').lowercase() in setOf("data", "blob", "about")
 
     @SuppressLint("SetJavaScriptEnabled")
     fun configure(web: WebView, onError: (String) -> Unit) {
@@ -49,8 +56,16 @@ internal object GameSandbox {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             // Anything the page asks for besides itself gets an empty answer (no network, no files).
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if (allowed(request.url.toString())) null
+                else WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            // The game page itself failed to load: report it so the check and the player do not say "no errors".
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame) onError("$LOAD_FAILED (${error.description})")
+            }
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) onError("$LOAD_FAILED (mã ${response.statusCode})")
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
