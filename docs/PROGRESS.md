@@ -213,3 +213,8 @@
 - Lệnh mơ hồ ("sữa", "sửa mã", "sửa dự án này", "fix code"): không hỏi lại nữa, AI tự tìm hiểu: READ README/tệp chính → TEST nếu có → sửa lỗi rõ ràng, nếu không chắc thì chỉ báo dự án làm gì + lỗi + đề xuất. Thư mục không có mã (vd ~/A03_BF16 chỉ chứa .gguf) → báo ngay, không gọi mô hình.
 - Kiểm thử: app 87/87 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; ProjectScanTest 3, ChatIntentTest 7. APK v1.3-a05.14, 8.651.720 byte, SHA-256 c688c9f4d8499c4574f65b0343107037e3a4de012a3bc45611e0d5456f186e53, chứng chỉ a420f913…3b1a (cài đè được). Không đổi cổng. Chưa LIVE.
 - Giới hạn: Qwen 1.7B ngoại tuyến nhỏ, lời nhắc ≤2000 ký tự, trả lời ≤256 token → hiểu dự án ở mức cơ bản; dự án lớn/khó nên chọn chế độ GPT.
+
+### LIVE 11:34 17/12 (ảnh app của Tín) — Terminal trong app chạy llama trực tiếp
+- Tại /storage/emulated/0/Download, Tín chạy llama (mô hình chưa rõ tên, n_ctx 1024, n_predict 48, temp 0) với lệnh "Write a Python function that adds two numbers." → viết đúng hàm `add_numbers`. Mã thoát 0, 15,7 giây; nạp 2,25 giây; đọc lệnh 7,55 token/giây; sinh 5,46 token/giây.
+- LIVE-VERIFIED: Terminal trong app chạy lệnh dài (>15 giây) qua cổng, hiện kết quả + nút "Dịch AI"/"Hỏi AI".
+- Đánh giá: sinh chậm hơn Qwen3 1.7B trong cổng (3–5 giây/lượt chat) → 256 token ≈ 50 giây/bước; AI đọc & sửa (nhiều bước) sẽ rất chậm nếu dùng mô hình này. Chờ Tín cho biết tên tệp mô hình.
