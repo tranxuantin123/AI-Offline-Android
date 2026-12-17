@@ -272,3 +272,9 @@
 - Kiểm thử: 102/102 JVM PASS (2 bỏ qua có chủ đích); APK native 27.899.689 byte, SHA-256 432950df801771dd…, chứng chỉ a420f913…, có FileProvider `com.example.aioffline.a05ui.updates`. Ảnh 4b-cap-nhat hiển thị đúng.
 - Chưa LIVE: tải + cài từ GitHub trên điện thoại.
 
+### 17/12 09:15: Nguyên nhân CI lỗi = Maven Central báo 429 (không phải mã, không phải secret)
+- Annotation mới (commit 89160d9) cho thấy: Gradle không tải được thư viện vì repo.maven.apache.org trả "429 Too Many Requests" cho máy GitHub. Job `a05-native` (GPT) lỗi cùng lý do. Bước khóa ký đã QUA → secret A05_KEYSTORE_B64 đúng.
+- Sửa: `.github/ci/maven-central-mirror.gradle` (chỉ dùng trong CI qua `gradle -I`): ưu tiên bản sao Maven Central chính thức của Google (maven-central.storage-download.googleapis.com), giữ kho cũ làm dự phòng. Áp dụng cho `a05-apk.yml` và 3 lệnh gradle trong `android.yml`.
+- `a05-apk.yml`: `cache-read-only: false` (nhánh claude cũng ghi cache thư viện); tự thử lại tối đa 3 lần chỉ khi log có "status code 429".
+- Kiểm chứng trên máy Claude với Gradle home trống: phân giải đủ thư viện; `--info` cho thấy chỉ gọi bản sao Google (319 lượt) + dl.google.com (99), không gọi Maven Central.
+

@@ -1,0 +1,11 @@
+// CI only (gradle -I): Maven Central answers GitHub runners with 429 Too Many Requests at busy times.
+// Resolve from Google's official Maven Central mirror first; the repositories in settings.gradle.kts stay as fallback.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { name = 'MavenCentralMirror'; url = mirror }
+    }
+    settings.dependencyResolutionManagement.repositories {
+        maven { name = 'MavenCentralMirror'; url = mirror }
+    }
+}

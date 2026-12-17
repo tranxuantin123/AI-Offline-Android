@@ -36,6 +36,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4.4.2
         with:
           gradle-version: '8.7'
+          # Keep downloaded libraries between runs on this branch too (default: only main writes the cache).
+          cache-read-only: false
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - name: Install Android SDK and NDK
@@ -61,7 +63,13 @@ jobs:
       - name: Tests and signed arm64 APK
         run: |
           set -o pipefail
-          gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace -I .github/ci/maven-central-mirror.gradle -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then exit 0; fi
+            # Retry only when a library server refused for load (HTTP 429); a real build or test failure stops here.
+            grep -q "status code 429" "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "Máy chủ thư viện báo 429, chờ $((attempt * 60)) giây rồi thử lại."; sleep $((attempt * 60))
+          done
+          exit 1
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/a05.keystore" ~/.android/debug.keystore

@@ -37,9 +37,9 @@ jobs:
       - name: Install Android SDK 34
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - name: Unit tests and debug APK
-        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon --stacktrace -I .github/ci/maven-central-mirror.gradle :app:testDebugUnitTest :app:assembleDebug
       - name: A05 UI build (side-by-side package .a05ui)
-        run: gradle --no-daemon --stacktrace :app:testUiTestUnitTest :app:assembleUiTest
+        run: gradle --no-daemon --stacktrace -I .github/ci/maven-central-mirror.gradle :app:testUiTestUnitTest :app:assembleUiTest
       - name: Upload A05 APK
         uses: actions/upload-artifact@v4
         with:
@@ -88,7 +88,7 @@ jobs:
       - name: Prepare pinned llama.cpp source
         run: bash scripts/a06/prepare-llama.sh
       - name: Native A05.15 tests and arm64 APK
-        run: gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest
+        run: gradle --no-daemon --stacktrace -I .github/ci/maven-central-mirror.gradle -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest
       - name: Verify native library is packaged
         run: |
           python - <<'PYCODE'
