@@ -324,3 +324,4 @@
 - Nhánh theo dõi chưa có bản phát hành → chấm VÀNG (không còn đỏ) + hướng dẫn: đợi ~7 phút nếu vừa gửi mã, hoặc bấm **Về nhánh chính** (nút này nổi bật ở trạng thái đó).
 - Tệp: AppUpdate.kt (NO_BUILD, triggersBuild, shouldFollow, UpdateState.NoBuild), MainActivity.kt (checkUpdate, sendChanges, onSent), ui/CodeRepoScreen.kt (onSent gửi kho + đường dẫn, thông báo), ui/UpdateSettings.kt, build.gradle.kts (a05.21), AppUpdateTest (+1).
 - Kiểm thử: 112/112 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt, v1.3-a05.21.
+- CI build A05.21 ĐẠT (commit 8ccad1f, lần chạy 7). APK 27.965.225 byte, SHA-256 df6d61b6…d33b (khớp digest), chứng chỉ a420f913…, v1.3-a05.21, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Job a05-native + build của android.yml cũng ĐẠT. Chờ Tín: Về nhánh chính → cập nhật → thử AI sửa README trong Chat.
