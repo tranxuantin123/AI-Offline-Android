@@ -420,4 +420,6 @@
 - Tệp: ToolRouter.kt (mới), ChatIntent.kt (words), ProjectAgent.kt (mã 5, gợi ý tạo test), MainActivity.kt (route trong send, bỏ loại trừ, askAll, autoPossible/allToolsOn), ui/ChatScreen.kt (mục Bật tất cả, nhãn gộp, gợi ý ô nhập), build.gradle.kts (a05.33), ToolRouterTest (mới, 4), AutoUiTest (sửa 1 theo thiết kế mới, +1 turnAllToolsOnTogetherThenOffWithOneTap).
 - Kiểm thử: 166/166 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.33.
 - Ghi chú cho Tín: giới hạn 20 lượt GPT mỗi lần chạy cổng vẫn giữ (chống phát sinh phí).
+- GIT-VERIFIED A05.33: CI run 15 (commit a2b9e1b) apk/build/a05-native thành công; APK release 28.359.457 byte, SHA-256 a3c5061c15d0e4a7a5fb745fd9e1c12f52bb18903ffbb3cb491ea92719b04a0d (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.33, có libaxt_qwen.so. Chưa LIVE.
+- LIVE 22:58 (ảnh Tín, Cài đặt): app đã lên bản ≥ A05.31 (có nút Xóa, chữ Qwen3.5) → nút Xóa hiển thị đúng. Hai ô vẫn là bản cũ: Trò chuyện 1,19 GiB (Qwen3 1.7B), Lập trình 4,36 GiB (Qwen2.5-Coder 7B); chế độ GPT; Trực tiếp bật. Tín đã tải Qwen3.5-9B Q6_K nhưng chưa nhập. Đã hướng dẫn: Xóa ô Lập trình → Nhập 9B → Xóa ô Trò chuyện → chọn Offline → xóa .gguf trong Download.
 
