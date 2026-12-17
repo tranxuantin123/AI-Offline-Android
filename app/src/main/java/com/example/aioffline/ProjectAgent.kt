@@ -2,6 +2,10 @@ package com.example.aioffline
 
 /** One step the model asks for while it works on a project by itself. Paths are as the model wrote them. */
 internal sealed class ProjectAction {
+    data class Plan(val description: String) : ProjectAction()
+    data class NewProject(val name: String) : ProjectAction()
+    data class Mkdir(val path: String) : ProjectAction()
+    data class Test(val profile: String) : ProjectAction()
     data class ListDir(val path: String) : ProjectAction()
     data class Read(val path: String, val from: Int?, val to: Int?) : ProjectAction()
     data class Find(val query: String) : ProjectAction()
@@ -17,21 +21,23 @@ internal sealed class ProjectAction {
  * Each turn is one self-contained message within the gateway's 2000-character limit.
  */
 internal object ProjectAgent {
-    const val MAX_STEPS = 10
-    const val MAX_WRITES = 3
+    const val MAX_STEPS = 24
+    const val MAX_WRITES = 10
+    const val MAX_TESTS = 3
     const val VIEW_CHARS = 900
     private const val LIMIT = 1990
 
-    private val ACTION = Regex("(?m)^[ \\t>*`#-]*(LIST|READ|FIND|EDIT|CREATE)\\b[*`:]*[ \\t]*(.*)$")
+    private val ACTION = Regex("(?m)^[ \\t>*`#-]*(PLAN|NEW|MKDIR|TEST|LIST|READ|FIND|EDIT|CREATE)\\b[*`:]*[ \\t]*(.*)$")
     private val BLOCK = Regex("```[^\\n`]*\\n([\\s\\S]*?)```")
     private val RANGE = Regex("^(.*?)(?:[: \\t]+|#L?)(\\d+)(?:\\s*(?:-|–|—|\\.\\.|đến|to)\\s*L?(\\d+))?$")
 
     private const val RULES = "Mỗi lượt trả lời ĐÚNG MỘT hành động ở đầu dòng (viết hoa):\n" +
-        "LIST <thư mục>\nREAD <tệp> <từ>-<đến>\nFIND <chữ cần tìm>\n" +
+        "PLAN <kế hoạch ngắn>\nNEW <tên dự án mới> (chỉ bước đầu, sau PLAN)\nMKDIR <thư mục con>\nTEST python hoặc TEST node\nLIST <thư mục>\nREAD <tệp> <từ>-<đến>\nFIND <chữ cần tìm>\n" +
         "EDIT <tệp> <từ>-<đến> rồi khối ``` chứa các dòng mới thay cho các dòng đó\n" +
         "CREATE <tệp> rồi khối ``` chứa nội dung tệp mới\n" +
         "Đường dẫn tính từ thư mục dự án. Phải READ đúng các dòng trước khi EDIT; mỗi lần chỉ sửa ít dòng. " +
-        "Khi xong hoặc đã đủ thông tin: trả lời bằng tiếng Việt, KHÔNG kèm hành động."
+        "Nếu tạo dự án: PLAN rồi NEW trước khi tạo tệp. TEST chạy bộ kiểm thử thực, nếu lỗi hãy READ/EDIT rồi TEST lại. " +
+        "Không tự nhận PASS nếu chưa chạy. Khi xong: trả lời tiếng Việt, KHÔNG kèm hành động."
 
     /** The action in a reply, or null when the reply is a final answer. */
     fun parse(reply: String): ProjectAction? {
@@ -49,17 +55,22 @@ internal object ProjectAgent {
             return null
         }
         return when (verb) {
+            "PLAN" -> if (arg.isBlank()) ProjectAction.Invalid("PLAN cần kế hoạch.") else ProjectAction.Plan(arg.take(300))
+            "NEW" -> if (arg.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))) ProjectAction.NewProject(arg) else ProjectAction.Invalid("NEW cần một tên dự án (chữ, số, _ hoặc -).")
+            "MKDIR" -> if (arg.isBlank()) ProjectAction.Invalid("MKDIR cần thư mục con.") else ProjectAction.Mkdir(arg)
+            "TEST" -> if (testCommand(arg) != null) ProjectAction.Test(arg) else ProjectAction.Invalid("TEST chỉ hỗ trợ python hoặc node.")
             "LIST" -> ProjectAction.ListDir(arg.ifEmpty { "." })
             "FIND" -> if (arg.isEmpty()) ProjectAction.Invalid("FIND cần chữ cần tìm.") else ProjectAction.Find(arg.take(100))
             "READ" -> {
                 if (arg.isEmpty()) return ProjectAction.Invalid("READ cần tên tệp.")
                 val r = RANGE.find(arg)
+                if (r != null && r.groupValues[2].toIntOrNull() == null) return ProjectAction.Invalid("Số dòng READ không hợp lệ.")
                 if (r == null || r.groupValues[1].isBlank()) ProjectAction.Read(arg, null, null)
                 else ProjectAction.Read(r.groupValues[1].trim(), r.groupValues[2].toInt(), r.groupValues[3].toIntOrNull())
             }
             "EDIT" -> {
                 val r = RANGE.find(arg) ?: return ProjectAction.Invalid("EDIT cần dạng: EDIT <tệp> <từ>-<đến> rồi khối ```.")
-                val from = r.groupValues[2].toInt(); val to = r.groupValues[3].toIntOrNull() ?: from
+                val from = r.groupValues[2].toIntOrNull() ?: return ProjectAction.Invalid("Số dòng EDIT không hợp lệ."); val to = r.groupValues[3].toIntOrNull() ?: from
                 if (r.groupValues[1].isBlank() || from < 1 || to < from) return ProjectAction.Invalid("Số dòng EDIT không hợp lệ.")
                 val code = code() ?: return ProjectAction.Invalid("EDIT cần khối ``` chứa các dòng mới.")
                 ProjectAction.Edit(r.groupValues[1].trim(), from, to, code)
@@ -70,6 +81,21 @@ internal object ProjectAgent {
                 ProjectAction.Create(arg, code)
             }
         }
+    }
+
+    /** Fixed profiles; never run model-generated arbitrary shell in project mode. */
+    fun testCommand(profile: String): String? = when (profile) {
+        "python" -> "python -m unittest discover -v"
+        "node" -> "node --test"
+        else -> null
+    }
+
+    fun testStatus(result: RunResult, profile: String): String = when {
+        result.error != null || result.timedOut || result.stopped || result.exit == null -> "CHƯA HOÀN TẤT"
+        result.exit != 0 -> "FAIL"
+        profile == "python" && !Regex("Ran [1-9]\\d* tests?").containsMatchIn(result.output) -> "CHƯA CÓ KIỂM THỬ"
+        profile == "node" && !Regex("(?m)^# tests [1-9]\\d*\\s*$").containsMatchIn(result.output) -> "CHƯA CÓ KIỂM THỬ"
+        else -> "PASS"
     }
 
     /** Absolute path for [path] inside [root] ("~" is [home]); null when it would leave the project folder. */
@@ -94,8 +120,8 @@ internal object ProjectAgent {
     fun relative(root: String, abs: String): String = abs.removePrefix(root.trimEnd('/')).trimStart('/').ifEmpty { "." }
 
     fun firstPrompt(task: String, project: String, view: String): String {
-        val head = "Bạn là trợ lý lập trình, tự đọc và sửa dự án $project trên điện thoại (Termux).\nNhiệm vụ: ${task.take(300)}\n$RULES\nThư mục dự án gồm:\n"
-        return head + view.take(maxOf(200, LIMIT - head.length))
+        val head = "Bạn là trợ lý lập trình, tự đọc và sửa dự án ${project.take(120)} trên điện thoại (Termux).\nNhiệm vụ: ${task.take(300)}\n$RULES\nThư mục dự án gồm:\n"
+        return head + view.take(maxOf(0, LIMIT - head.length))
     }
 
     /** The next turn: the task, what was done, and what the last step showed (cut to fit). */
@@ -105,12 +131,12 @@ internal object ProjectAgent {
             writesLeft <= 0 -> "$RULES\nKhông được sửa thêm (đã dùng hết lượt sửa)."
             else -> RULES
         }
-        val history = done.dropLast(1).takeLast(6).joinToString("\n") { "- " + it.take(90) }
-        val head = "Dự án $project. Nhiệm vụ: ${task.take(300)}\n$rules\n" +
+        val history = done.dropLast(1).takeLast(5).joinToString("\n") { "- " + it.take(75) }
+        val head = "Dự án ${project.take(120)}. Nhiệm vụ: ${task.take(300)}\n$rules\n" +
             (if (history.isNotEmpty()) "Đã làm:\n$history\n" else "") +
             "Kết quả bước vừa rồi (${done.lastOrNull().orEmpty().take(90)}):\n```\n"
         val tail = "\n```\nCòn $stepsLeft lượt."
-        return head + view.take(maxOf(150, LIMIT - head.length - tail.length)) + tail
+        return head + view.take(maxOf(0, LIMIT - head.length - tail.length)) + tail
     }
 
     fun listingView(listing: FsListing, root: String): String {
@@ -167,6 +193,10 @@ internal object ProjectAgent {
     fun label(a: ProjectAction, root: String, home: String): String {
         fun rel(p: String) = resolve(root, home, p)?.let { relative(root, it) } ?: p
         return when (a) {
+            is ProjectAction.Plan -> "Kế hoạch: ${a.description}"
+            is ProjectAction.NewProject -> "Tạo dự án mới ${a.name}"
+            is ProjectAction.Mkdir -> "Tạo thư mục ${rel(a.path)}"
+            is ProjectAction.Test -> "Kiểm thử ${a.profile}"
             is ProjectAction.ListDir -> "Xem thư mục ${rel(a.path)}"
             is ProjectAction.Read -> "Đọc ${rel(a.path)}" + (a.from?.let { f -> " dòng $f" + (a.to?.let { "–$it" } ?: "") } ?: "")
             is ProjectAction.Find -> "Tìm \"${a.query}\""
@@ -197,7 +227,8 @@ internal class ProjectRunner(
     private val ask: suspend (prompt: String) -> AssistantReply,
     private val confirm: suspend (path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean) -> Boolean,
     private val say: (text: String, source: String) -> Unit,
-    private val canRead: () -> Boolean = { true }
+    private val canRead: () -> Boolean = { true },
+    private val runTest: suspend (command: String, root: String) -> RunResult? = { _, _ -> RunResult(error = "Chưa bật kiểm thử qua Terminal.") }
 ) {
     private val io = kotlinx.coroutines.Dispatchers.IO
     private suspend fun <T> gw(block: () -> T): T = kotlinx.coroutines.withContext(io) { block() }
@@ -208,17 +239,25 @@ internal class ProjectRunner(
         val start = try { gw { files.list(startPath) } } catch (e: FsException) {
             say(e.message.orEmpty() + if (e.setup) setupHint else "", "Dự án"); return null
         }
-        val root = start.path; val home = start.home
-        val project = LocalFiles.label(root, home)
+        var root = start.path; val home = start.home
+        var project = LocalFiles.label(root, home)
         var prompt = ProjectAgent.firstPrompt(task, project, ProjectAgent.listingView(start, root))
         val done = mutableListOf<String>()
         val seen = mutableMapOf<String, String>()   // file -> hash when the AI last read or wrote it
         var writes = 0
+        var tests = 0
+        var lastTest: String? = null
+        var changedSinceTest = false
+        var newProject = false
         while (true) {
             val reply = ask(prompt)
             val noModel = reply.source == "Bộ nhớ" || reply.source == "Cục bộ"
             val action = if (noModel || done.size >= ProjectAgent.MAX_STEPS) null else ProjectAgent.parse(reply.text)
-            if (action == null) return reply
+            if (action == null) {
+                val state = if (lastTest == null) "CHƯA KIỂM THỬ" else if (changedSinceTest) "ĐÃ SỬA SAU KIỂM THỬ — cần chạy lại" else lastTest
+                val end = if (done.size >= ProjectAgent.MAX_STEPS) "Đã hết giới hạn bước." else "Đã kết thúc lượt."
+                return reply.copy(text = reply.text + "\n\nTiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử. $end\nKết quả xác minh: $state.")
+            }
             if (!canRead()) { say("Quyền đọc tệp đã tắt, AI dừng.", "Dự án"); return null }
             val label = ProjectAgent.label(action, root, home)
             var stop = false
@@ -227,6 +266,42 @@ internal class ProjectRunner(
             val outside = "Chỉ làm việc trong thư mục dự án."
             val view: String = try {
                 when (action) {
+                    is ProjectAction.Plan -> "Kế hoạch đã ghi trong cuộc trò chuyện. Tiếp tục thực hiện."
+                    is ProjectAction.NewProject, is ProjectAction.Mkdir -> {
+                        val isNew = action is ProjectAction.NewProject
+                        val path = if (action is ProjectAction.NewProject) action.name else (action as ProjectAction.Mkdir).path
+                        val abs = inside(path)
+                        when {
+                            writes >= ProjectAgent.MAX_WRITES -> "Hết lượt thay đổi."
+                            isNew && (newProject || done.any { !it.startsWith("Kế hoạch:") }) -> "NEW chỉ dùng đầu nhiệm vụ, sau PLAN."
+                            abs == null || abs == root -> outside
+                            !confirm(ProjectAgent.relative(root, abs) + "/", CodeEdit.diff("", "Tạo thư mục mới"), true) -> {
+                                stop = true; say("Bạn đã bỏ qua việc tạo thư mục.", "Dự án"); ""
+                            }
+                            else -> {
+                                val created = gw { files.mkdir(root, ProjectAgent.relative(root, abs)) }
+                                writes++; wrote = true; changedSinceTest = true
+                                say("Đã tạo thư mục $created", "Dự án")
+                                if (isNew) { root = created; project = LocalFiles.label(root, home); newProject = true; seen.clear() }
+                                "Đã tạo thư mục. Thư mục làm việc: $project."
+                            }
+                        }
+                    }
+                    is ProjectAction.Test -> {
+                        if (tests >= ProjectAgent.MAX_TESTS) "Hết lượt kiểm thử."
+                        else {
+                            val command = ProjectAgent.testCommand(action.profile)!!
+                            val result = runTest(command, root)
+                            if (result == null) { stop = true; say("Bạn đã bỏ qua kiểm thử.", "Dự án"); "" }
+                            else {
+                                tests++
+                                val status = ProjectAgent.testStatus(result, action.profile)
+                                lastTest = status; changedSinceTest = false
+                                say("Kiểm thử ${action.profile}: $status (mã thoát: ${result.exit ?: "—"})", "Dự án")
+                                "$status (mã thoát: ${result.exit ?: "—"})\n" + (result.error ?: result.output).takeLast(850)
+                            }
+                        }
+                    }
                     is ProjectAction.Invalid -> action.problem
                     is ProjectAction.ListDir -> inside(action.path)?.let { abs -> ProjectAgent.listingView(gw { files.list(abs) }, root) } ?: outside
                     is ProjectAction.Read -> inside(action.path)?.let { abs ->
@@ -285,9 +360,10 @@ internal class ProjectRunner(
                 "Lỗi: " + e.message
             }
             if (stop) return null
+            if (wrote) changedSinceTest = true
             val explain = action is ProjectAction.Edit || action is ProjectAction.Create || action is ProjectAction.Invalid || view.startsWith("Lỗi") || view == outside
             if (!wrote) say(label + if (explain) ": " + view.take(200) else "", reply.source + " • Dự án")
-            done += label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else "")
+            done += label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else if (action is ProjectAction.Test) " → " + view.lineSequence().firstOrNull().orEmpty() else "")
             prompt = ProjectAgent.nextPrompt(task, project, done, view, ProjectAgent.MAX_STEPS - done.size, ProjectAgent.MAX_WRITES - writes)
         }
     }

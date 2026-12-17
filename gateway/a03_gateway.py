@@ -242,7 +242,7 @@ def run_shell(command, timeout, cwd=None, session=None):
             'ms': int((time.monotonic() - start) * 1000), 'cwd': new_cwd, 'home': home}
 
 FS_MAX_FILE, FS_MAX_BODY, FS_MAX_ENTRIES = 1_000_000, 6_000_000, 500
-FS_PATHS = ('/fs/list', '/fs/read', '/fs/write', '/fs/search')
+FS_PATHS = ('/fs/list', '/fs/read', '/fs/write', '/fs/search', '/fs/mkdir')
 FS_SKIP_DIRS = {'node_modules', 'build', 'dist', '__pycache__', 'venv', 'site-packages', 'Android', 'DCIM'}
 FS_SEARCH_FILES, FS_SEARCH_HITS, FS_SEARCH_SECONDS = 3000, 40, 8.0
 
@@ -354,6 +354,27 @@ class LocalFiles:
                 break
         return {'ok': True, 'path': root, 'names': names, 'hits': hits, 'truncated': truncated or len(hits) >= FS_SEARCH_HITS}
 
+    def mkdir(self, body):
+        root = self.resolve(body.get('root'))
+        relative = body.get('path')
+        if not isinstance(relative, str) or not relative or len(relative) > 512 or os.path.isabs(relative):
+            raise ValueError('invalid directory')
+        parts = relative.split('/')
+        if any(p in ('', '.', '..') or '\\x00' in p for p in parts):
+            raise ValueError('invalid directory')
+        path = os.path.join(root, *parts)
+        if os.path.realpath(path) != path:
+            raise PermissionError('symlink')
+        if not os.path.isdir(root):
+            raise NotADirectoryError(root)
+        if os.path.lexists(path):
+            raise FsConflict()
+        try:
+            os.mkdir(path, 0o700)
+        except FileExistsError:
+            raise FsConflict()
+        return {'ok': True, 'path': path}
+
     def write(self, body):
         path, text, expected = self.resolve(body.get('path')), body.get('text'), body.get('sha')
         if not isinstance(text, str) or len(text) > FS_MAX_FILE or not isinstance(expected, str):
@@ -454,7 +475,7 @@ class Gateway:
         if not self.allow_run:
             raise RunDisabled()
         return {'/fs/list': self.files.list, '/fs/read': self.files.read, '/fs/write': self.files.write,
-                '/fs/search': self.files.search}[path](body)
+                '/fs/search': self.files.search, '/fs/mkdir': self.files.mkdir}[path](body)
 
     def stop_run(self):
         if not self.allow_run:
@@ -705,7 +726,7 @@ def local_model(args):
         env = os.environ.copy()
         # Never pass API credentials or enable environment-provided tool/MCP/host options in the model child.
         env = {k: v for k, v in env.items() if not k.startswith(('LLAMA_', 'OPENAI_', 'GITHUB_', 'GH_'))}
-        process = subprocess.Popen([executable, '-m', str(model), '--host', '127.0.0.1', '--port', '18788',
+        process = subprocess.Popen([executable, '--device', 'none', '-ngl', '0', '-m', str(model), '--host', '127.0.0.1', '--port', '18788',
                                     '--api-key-file', str(keyfile), '-c', str(args.context), '-t', str(args.threads)],
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    env=env, cwd=folder)

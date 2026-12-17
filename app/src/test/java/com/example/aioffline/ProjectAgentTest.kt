@@ -25,6 +25,20 @@ class ProjectAgentTest {
         assertNull(ProjectAgent.parse("Mình đã read xong, list các tệp: Main.kt và README.md. Hoàn tất."))
     }
 
+    @Test fun plansAndCreatesAndUsesFixedTestProfiles() {
+        assertEquals(ProjectAction.Plan("tạo app rồi kiểm thử"), ProjectAgent.parse("PLAN tạo app rồi kiểm thử"))
+        assertEquals(ProjectAction.NewProject("demo_1"), ProjectAgent.parse("NEW demo_1"))
+        assertTrue(ProjectAgent.parse("NEW ../other") is ProjectAction.Invalid)
+        assertEquals(ProjectAction.Mkdir("src"), ProjectAgent.parse("MKDIR src"))
+        assertEquals(ProjectAction.Test("python"), ProjectAgent.parse("TEST python"))
+        assertTrue(ProjectAgent.parse("TEST python; ls") is ProjectAction.Invalid)
+        assertEquals("python -m unittest discover -v", ProjectAgent.testCommand("python"))
+        assertEquals("PASS", ProjectAgent.testStatus(RunResult(output = "Ran 2 tests", exit = 0), "python"))
+        assertEquals("FAIL", ProjectAgent.testStatus(RunResult(exit = 1), "python"))
+        assertEquals("CHƯA CÓ KIỂM THỬ", ProjectAgent.testStatus(RunResult(output = "Ran 0 tests", exit = 0), "python"))
+        assertEquals("CHƯA HOÀN TẤT", ProjectAgent.testStatus(RunResult(exit = 0, timedOut = true), "python"))
+    }
+
     @Test fun staysInsideTheProject() {
         val root = "/home/u/proj"; val home = "/home/u"
         assertEquals("/home/u/proj/src/a.kt", ProjectAgent.resolve(root, home, "src/a.kt"))
@@ -58,6 +72,32 @@ class ProjectAgentTest {
         assertTrue(ProjectAgent.nextPrompt("n", "~/p", listOf("a"), "v", 3, 0).contains("Không được sửa thêm"))
     }
 
+    @Test fun liveNewProjectAndTestUsesNewRoot() = runBlocking {
+        val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
+        val files = LocalFiles(token!!)
+        val home = files.list(null).path
+        val name = "agent-" + java.util.UUID.randomUUID().toString().take(8)
+        val script = ArrayDeque(listOf(
+            "PLAN tạo dự án và kiểm thử",
+            "NEW $name",
+            "MKDIR src",
+            "CREATE src/demo.py\n```python\nprint(1)\n```",
+            "TEST python",
+            "Đã kiểm thử."
+        ))
+        val final = ProjectRunner(files,
+            ask = { AssistantReply(script.removeFirst(), "Qwen") },
+            confirm = { _, _, _ -> true },
+            say = { _, _ -> },
+            runTest = { command, root ->
+                assertEquals("$home/$name", root)
+                assertEquals("python -m unittest discover -v", command)
+                RunResult(output = "Ran 0 tests", exit = 0)
+            }).run("Tạo dự án mới", home)
+        assertTrue(final!!.text.contains("CHƯA CÓ KIỂM THỬ"))
+        assertEquals("print(1)", files.read("$home/$name/src/demo.py").text)
+    }
+
     /** Scripted model + real gateway: list, read, find, edit (with backup), create, refused edit, outside path, final answer. */
     @Test fun liveRunReadsAndEdits() = runBlocking {
         val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
@@ -81,7 +121,8 @@ class ProjectAgentTest {
             confirm = { path, _, _ -> asked += path; true },
             say = { t, _ -> said += t })
         val final = runner.run("Đổi hienThi thành 2", "$home/$dir")
-        assertEquals("Đã đổi hienThi thành 2 và tạo Moi.kt.", final?.text)
+        assertTrue(final?.text.orEmpty().startsWith("Đã đổi hienThi thành 2 và tạo Moi.kt."))
+        assertTrue(final?.text.orEmpty().contains("CHƯA KIỂM THỬ"))
         assertTrue(prompts.all { it.length <= 2000 })
         assertTrue(prompts[0].contains("README.md") && prompts[0].contains("src/"))
         assertTrue(prompts[1].contains("Main.kt"))

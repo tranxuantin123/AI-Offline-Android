@@ -93,6 +93,8 @@ internal class LocalFiles(private val pairing: String) {
     }
 
     fun list(path: String?): FsListing = parseListing(call("/fs/list", JSONObject().put("path", path ?: "~")))
+    fun mkdir(root: String, relative: String): String =
+        call("/fs/mkdir", JSONObject().put("root", root).put("path", relative)).getString("path")
     fun read(path: String): FsFile = parseFile(call("/fs/read", JSONObject().put("path", path)))
     /** File names and lines under [path] containing [query] (case and Vietnamese marks ignored). */
     fun search(path: String, query: String): FsSearch = parseSearch(call("/fs/search", JSONObject().put("path", path).put("query", query), 30_000))

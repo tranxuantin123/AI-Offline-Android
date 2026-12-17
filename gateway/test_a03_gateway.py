@@ -291,6 +291,25 @@ class LocalFilesTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.fs.search({'path': '/etc', 'query': 'root'})
 
+    def test_mkdir_only_new_directory_inside_project(self):
+        import os
+        root = os.path.join(self.home, 'proj')
+        result = self.fs.mkdir({'root': root, 'path': 'new'})
+        self.assertTrue(os.path.isdir(result['path']))
+        self.assertTrue(self.fs.mkdir({'root': root, 'path': 'new/src'})['ok'])
+        with self.assertRaises(a03_gateway.FsConflict):
+            self.fs.mkdir({'root': root, 'path': 'new'})
+        for bad in ('../other', '/tmp/other', 'new/../other'):
+            with self.assertRaises(ValueError):
+                self.fs.mkdir({'root': root, 'path': bad})
+        os.symlink(self.home, os.path.join(root, 'link'))
+        with self.assertRaises(PermissionError):
+            self.fs.mkdir({'root': root, 'path': 'link/escape'})
+        self.assertFalse(os.path.exists(os.path.join(self.home, 'escape')))
+        gw = a03_gateway.Gateway('F' * 43)
+        with self.assertRaises(a03_gateway.RunDisabled):
+            gw.fs('/fs/mkdir', {'root': root, 'path': 'disabled'})
+
     def test_endpoint_needs_allow_run(self):
         gw = a03_gateway.Gateway('F' * 43)
         with self.assertRaises(a03_gateway.RunDisabled):

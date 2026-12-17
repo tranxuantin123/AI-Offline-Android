@@ -237,7 +237,13 @@ private fun AppRoot(
             },
             confirm = { path, diff, isNew -> confirmEdit(path, diff, isNew) },
             say = { text, source -> liveText.value = ""; messages += ChatMessage(nextMessageId++, text, false, source); persist() },
-            canRead = { permissions.allows(AiPermission.READ_FILES) }
+            canRead = { permissions.allows(AiPermission.READ_FILES) },
+            runTest = { command, root ->
+                if (!permissions.allows(AiPermission.RUN_TERMUX)) RunResult(error = "Bật quyền Chạy lệnh Termux để kiểm thử.")
+                else if (!confirmRun("$command\n# Thư mục: $root\n# Kiểm thử chạy mã của dự án, chỉ đồng ý nếu tin cậy.")) null
+                else if (!permissions.allows(AiPermission.RUN_TERMUX)) RunResult(error = "Quyền chạy lệnh đã tắt.")
+                else withContext(Dispatchers.IO) { client.run(command, root, 120) }
+            }
         )
         val final = runner.run(question, localState.path ?: "~") ?: return
         val streamed = liveText.value.isNotBlank()
