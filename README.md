@@ -72,4 +72,4 @@ APK thử nghiệm: `app/build/outputs/apk/smartTest/app-smartTest.apk`. Chưa �
 
 ## A04: Claude Code trên điện thoại (Termux + Ubuntu)
 
-Cài Claude Code chính thức trong Ubuntu (proot-distro) bên trong Termux để Claude chạy lệnh, cài công cụ lập trình và dùng adb trên chính điện thoại. Không phải bản sao Termux, không sửa app Android hay Termux Bridge. Hướng dẫn, phạm vi và tiêu chí nghiệm thu: [docs/A04-CLAUDE-CODE-TERMUX.md](docs/A04-CLAUDE-CODE-TERMUX.md). Chưa nghiệm thu trên thiết bị thật.
+Cài Claude Code chính thức trong Ubuntu (proot-distro) bên trong Termux để Claude chạy lệnh, cài công cụ lập trình và dùng adb trên chính điện thoại. Không phải bản sao Termux, không sửa app Android hay Termux Bridge. Hướng dẫn, phạm vi và tiêu chí nghiệm thu: [docs/A04-CLAUDE-CODE-TERMUX.md](docs/A04-CLAUDE-CODE-TERMUX.md). Chưa nghiệm thu trên thiết bị thật.Thử gửi từ app A XT AI.
