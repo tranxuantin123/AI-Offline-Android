@@ -495,5 +495,6 @@
   - Đã chạy mã đo trên Chromium thật (Playwright): nút hiện và có xử lý = 11; nút dưới canvas cao 1500px và nút display:none = 00; nút không có xử lý = 10.
   - Định tuyến: chip tắt nhưng có game trong 12 tin gần nhất, và tin nhắn nói về game (nút, di chuyển, điều khiển, game, tên game…, không phải câu hỏi) → Xưởng game sửa game đó, chip bật lại.
 - Tệp: GameStudio.kt (RULES, NO_BUTTONS, controlProblems, aboutGame), ui/GameView.kt (RECORD, MEASURE, kích thước kiểm tra), MainActivity.kt (định tuyến), build.gradle.kts (a05.39), GameStudioTest (+2 và sửa 1), GameEditUiTest (thêm tình huống chip tắt).
-- Kiểm thử: 181/181 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.39, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.
+- Kiểm thử: 181/181 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.39, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.- GIT-VERIFIED A05.39: CI run 22 (commit 45b75f5) apk/build/a05-native thành công. APK release 28.375.841 byte, SHA-256 625cfb043f9fc0c210d9598b61a6a67ff9a78e7dc4d289f0b0ca53b52b5365a6 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.39, có libaxt_qwen.so. Chưa LIVE.
+- Yêu cầu mới của Tín: "đang chạy ko chạy thêm cửa sổ khác được; bố cục tin nhắn chưa được tốt; phần mã viết xong phải gói vô, ấn xem mới mở ra xem". Claude làm A05.40.
 
