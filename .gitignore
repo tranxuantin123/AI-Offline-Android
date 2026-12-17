@@ -7,3 +7,7 @@ local.properties
 *.keystore
 __pycache__/
 *.pyc
+
+
+.deps/
+**/.cxx/

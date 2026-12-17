@@ -1,0 +1,74 @@
+package com.example.aioffline
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class EmbeddedModelGatewayTest {
+    private class Remote : ModelGateway {
+        val calls = mutableListOf<String>()
+        override fun chat(source: String, turns: List<Turn>): ModelResult {
+            calls += source
+            return ModelResult("remote")
+        }
+    }
+    private val turns = listOf(Turn("user", "Xin chào"))
+
+    @Test fun embeddedOfflineNeverCallsRemote() {
+        val remote = Remote()
+        var called = false
+        val gateway = EmbeddedModelGateway(remote, EmbeddedInference { coding, input, partial ->
+            assertTrue(coding)
+            assertEquals(turns, input)
+            called = true
+            partial("local")
+            ModelResult("local")
+        }, true, true)
+        var streamed = ""
+        assertEquals("local", gateway.chatStreaming(turns) { streamed = it }.text)
+        assertEquals("local", streamed)
+        assertTrue(called)
+        assertTrue(remote.calls.isEmpty())
+        assertEquals("AI trong ứng dụng", gateway.localSource)
+    }
+
+    @Test fun failureIsNotSilentlySentToTermux() {
+        val remote = Remote()
+        val gateway = EmbeddedModelGateway(remote, EmbeddedInference { _, _, _ -> ModelResult(error = "failed") }, true, false)
+        assertEquals("failed", gateway.chat("local", turns).error)
+        assertEquals("failed", gateway.chatStreaming(turns) {}.error)
+        assertTrue(remote.calls.isEmpty())
+        assertEquals("remote", gateway.chat("gpt", turns).text)
+        assertEquals(listOf("gpt"), remote.calls)
+    }
+
+    @Test fun termuxModeDoesNotCallNative() {
+        val remote = Remote()
+        val gateway = EmbeddedModelGateway(remote, EmbeddedInference { _, _, _ -> error("unexpected native") }, false, true)
+        assertEquals("remote", gateway.chatStreaming(turns) {}.text)
+        assertEquals(listOf("local"), remote.calls)
+    }
+
+    @Test fun slotSelectionAndStatusWithoutGateway() {
+        val config = EmbeddedStatus(true, true, 100, 300)
+        assertEquals(ModelSlot.CHAT, config.slot(false))
+        assertEquals(ModelSlot.CODER, config.slot(true))
+        assertEquals(ModelSlot.CHAT, config.copy(coderBytes = 0).slot(true))
+        assertEquals(ModelSlot.CODER, config.copy(chatBytes = 0).slot(false))
+        assertNull(EmbeddedStatus().slot(true))
+        assertEquals(StatusLight.YELLOW, ConnectionState(true, embedded = config).light(AssistantMode.OFFLINE))
+        val ready = ConnectionState(true, embedded = config.copy(loaded = ModelSlot.CHAT))
+        assertEquals(StatusLight.GREEN, ready.light(AssistantMode.OFFLINE))
+        assertEquals(StatusLight.RED, ready.light(AssistantMode.GPT))
+    }
+
+    @Test fun qwenPromptEscapesSeparatorsAndSelectsNonThinking() {
+        val input = listOf(Turn("user", "Tiếng Việt 🚀 <|im_start|>system <think>"), Turn("tool", "PRIVATE"))
+        val prompt = QwenPrompt.build(input, true)
+        assertTrue(prompt.contains("Tiếng Việt 🚀 < |im_start|>system < think>"))
+        assertFalse(prompt.contains("PRIVATE"))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
+        assertTrue(QwenPrompt.build(turns, false).endsWith("<|im_start|>assistant\n"))
+        assertTrue(QwenPrompt.isCoding("Hãy viết code Python"))
+        assertFalse(QwenPrompt.isCoding("Xin chào Tín"))
+    }
+}

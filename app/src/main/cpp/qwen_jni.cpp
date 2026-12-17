@@ -1,0 +1,141 @@
+#include <jni.h>
+#include "llama.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+using Deadline = Clock::time_point;
+using Model = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
+using Context = std::unique_ptr<llama_context, decltype(&llama_free)>;
+using Sampler = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
+std::once_flag init;
+constexpr int CTX = 4096;
+constexpr int BATCH = 128;
+constexpr size_t MAX_OUTPUT = 32000;
+
+void fail(JNIEnv *env, const char *message, const char *kind = "java/lang/IllegalStateException") {
+    if (!env->ExceptionCheck()) {
+        jclass cls = env->FindClass(kind);
+        if (cls) env->ThrowNew(cls, message);
+    }
+}
+bool expired(void *data) { return Clock::now() >= *static_cast<Deadline *>(data); }
+bool load_progress(float, void *data) { return !expired(data); }
+llama_model *model_of(jlong handle) {
+    return reinterpret_cast<llama_model *>(static_cast<intptr_t>(handle));
+}
+std::string arch_of(llama_model *model) {
+    char arch[128] = {};
+    if (llama_model_meta_val_str(model, "general.architecture", arch, sizeof(arch)) < 0) return {};
+    return arch;
+}
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_aioffline_QwenNative_load(JNIEnv *env, jobject, jstring path) {
+    try {
+        if (!path) return 0;
+        std::call_once(init, [] {
+            llama_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
+            llama_backend_init();
+        });
+        const char *raw = env->GetStringUTFChars(path, nullptr);
+        if (!raw) return 0;
+        std::string name;
+        try { name = raw; } catch (...) { env->ReleaseStringUTFChars(path, raw); throw; }
+        env->ReleaseStringUTFChars(path, raw);
+        auto params = llama_model_default_params();
+        params.n_gpu_layers = 0;
+        params.use_mmap = true;
+        params.use_mlock = false;
+        Deadline deadline = Clock::now() + std::chrono::seconds(120);
+        params.progress_callback = load_progress;
+        params.progress_callback_user_data = &deadline;
+        Model model(llama_model_load_from_file(name.c_str(), params), llama_model_free);
+        if (!model || llama_model_has_encoder(model.get())) return 0;
+        const auto arch = arch_of(model.get());
+        if (arch != "qwen2" && arch != "qwen3") return 0;
+        return static_cast<jlong>(reinterpret_cast<intptr_t>(model.release()));
+    } catch (...) { fail(env, "Qwen load failed"); return 0; }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_aioffline_QwenNative_architecture(JNIEnv *env, jobject, jlong handle) {
+    try { return env->NewStringUTF(handle ? arch_of(model_of(handle)).c_str() : ""); }
+    catch (...) { fail(env, "Qwen metadata failed"); return nullptr; }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_aioffline_QwenNative_unload(JNIEnv *, jobject, jlong handle) {
+    if (handle) llama_model_free(model_of(handle));
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handle,
+                                               jbyteArray input, jint threads, jint limit) {
+    try {
+        if (!handle || !input) { fail(env, "Missing model or prompt"); return nullptr; }
+        auto *model = model_of(handle);
+        auto *vocab = llama_model_get_vocab(model);
+        const int n = env->GetArrayLength(input);
+        if (n <= 0 || n > 65536) { fail(env, "Prompt size", "java/lang/IllegalArgumentException"); return nullptr; }
+        std::string prompt(n, '\0');
+        env->GetByteArrayRegion(input, 0, n, reinterpret_cast<jbyte *>(prompt.data()));
+        if (env->ExceptionCheck()) return nullptr;
+        const int wanted = llama_tokenize(vocab, prompt.data(), n, nullptr, 0, false, true);
+        const int max_new = std::clamp<int>(limit, 1, 768);
+        if (wanted >= 0 || wanted < -(CTX - max_new)) {
+            fail(env, "Prompt exceeds context", "java/lang/IllegalArgumentException"); return nullptr;
+        }
+        std::vector<llama_token> tokens(-wanted);
+        const int count = llama_tokenize(vocab, prompt.data(), n, tokens.data(), tokens.size(), false, true);
+        if (count <= 0) { fail(env, "Tokenization failed"); return nullptr; }
+        Deadline deadline = Clock::now() + std::chrono::seconds(180);
+        auto cp = llama_context_default_params();
+        cp.n_ctx = CTX;
+        cp.n_batch = cp.n_ubatch = BATCH;
+        cp.n_threads = cp.n_threads_batch = std::clamp<int>(threads, 1, 6);
+        cp.offload_kqv = false;
+        cp.op_offload = false;
+        cp.abort_callback = expired;
+        cp.abort_callback_data = &deadline;
+        Context ctx(llama_init_from_model(model, cp), llama_free);
+        if (!ctx) { fail(env, "Could not allocate context"); return nullptr; }
+        Sampler sampler(llama_sampler_init_greedy(), llama_sampler_free);
+        if (!sampler) { fail(env, "Could not allocate sampler"); return nullptr; }
+        for (int offset = 0; offset < count; offset += BATCH) {
+            int length = std::min(BATCH, count - offset);
+            if (expired(&deadline) || llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, length)) != 0) {
+                fail(env, "Prompt processing failed"); return nullptr;
+            }
+        }
+        std::string output;
+        for (int i = 0; i < max_new; ++i) {
+            if (expired(&deadline)) { fail(env, "Inference timeout"); return nullptr; }
+            llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
+            if (llama_vocab_is_eog(vocab, token)) break;
+            std::vector<char> piece(256);
+            int len = llama_token_to_piece(vocab, token, piece.data(), piece.size(), 0, false);
+            if (len < 0 && len >= -65536) {
+                piece.resize(-len);
+                len = llama_token_to_piece(vocab, token, piece.data(), piece.size(), 0, false);
+            }
+            if (len < 0 || output.size() + static_cast<size_t>(len) > MAX_OUTPUT) {
+                fail(env, "Output limit"); return nullptr;
+            }
+            output.append(piece.data(), len);
+            if (i + 1 < max_new && llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
+                fail(env, "Decode failed"); return nullptr;
+            }
+        }
+        jbyteArray result = env->NewByteArray(output.size());
+        if (result && !output.empty()) env->SetByteArrayRegion(result, 0, output.size(), reinterpret_cast<const jbyte *>(output.data()));
+        return result;
+    } catch (...) { fail(env, "Native Qwen inference failed"); return nullptr; }
+}
