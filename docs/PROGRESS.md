@@ -257,3 +257,9 @@
 - Máy chủ Claude không ghi được Secrets (proxy chặn đường dẫn GitHub Actions, HTTP 403) → Tín tự thêm secret `A05_KEYSTORE_B64` (base64 của tệp khóa, Claude gửi tệp .txt riêng cho Tín, KHÔNG đưa vào kho).
 - `.github/workflows/a05-apk.yml`: chạy khi đẩy lên `claude/ui-chatgpt-20261216` hoặc `ai/**` (bỏ qua thay đổi chỉ docs/md) hoặc bấm Run workflow; không chạy cho pull request. Giải mã khóa vào ~/.android/debug.keystore, kiểm tra chứng chỉ = a420f913…3b1a (sai thì dừng), build `-Pa05Native=true` + kiểm thử, xóa khóa, kiểm tra chữ ký + thư viện Qwen, đăng APK lên bản phát hành thử nghiệm `apk-<nhánh>` (tệp `A-XT-AI-<nhánh>.apk`, tải công khai không cần đăng nhập).
 - Đã thử bước kiểm tra khóa trên máy Claude: OK. Chưa chạy trên GitHub (chờ secret). Bước sau: app tải APK từ bản phát hành này để cài; AI dự án đẩy mã lên nhánh `ai/*` để build.
+
+### 17/12 15:49: Tín đã thêm secret `A05_KEYSTORE_B64` (GIT-VERIFIED một phần)
+- Lần chạy đầu của `a05-apk.yml` (commit a7cb5d2, 05:42 UTC) lỗi đúng chỗ dự kiến: "Chưa có secret A05_KEYSTORE_B64" → bước kiểm tra khóa hoạt động. GitHub Actions chạy được (không còn bị khóa thanh toán).
+- Claude đọc kết quả qua API check-runs công khai (không qua đường dẫn Actions bị proxy chặn).
+- Nâng `actions/checkout` và `actions/setup-java` lên v5 (Node 24, hết cảnh báo) → đẩy lên để workflow tự chạy lại với secret.
+- Chờ: bản phát hành `apk-claude-ui-chatgpt-20261216` xuất hiện; Claude kiểm tra chứng chỉ APK tải về = a420f913…3b1a.

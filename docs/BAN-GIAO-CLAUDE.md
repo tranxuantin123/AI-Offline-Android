@@ -66,7 +66,7 @@
 - Kế tiếp đã chọn: AI tự build APK qua GitHub Actions (chờ Tín đồng ý lưu khóa ký vào GitHub Secrets).
 
 ## Rủi ro / việc chờ Tín
-- GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.
+- GitHub Actions đã chạy lại được (17/12). Secret `A05_KEYSTORE_B64` đã có (Tín thêm 17/12) → workflow `a05-apk.yml` build APK ký khóa A05 và đăng lên bản phát hành thử nghiệm `apk-<nhánh>`. Xem kết quả qua API `commits/<sha>/check-runs` (đường dẫn Actions bị proxy chặn).
 - APK ký bằng debug key của phiên cloud hiện tại; phiên mới → khóa khác → không cài đè A05. Đề xuất lưu khóa ký cố định vào Google Drive của Tín (chưa duyệt).
 - Gemini: Tín đã hủy; không có trên GitHub.
 - Không gửi nội dung `agent.token`, `github.token` vào chat.
