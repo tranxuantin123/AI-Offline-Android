@@ -449,4 +449,5 @@
 - Lỗi 2: mô hình nhỏ viết PLAN rồi trả lời bằng chữ → lượt kết thúc. A05.36: nếu mới chỉ có PLAN, chưa ghi gì, nhắc MỘT lần "trả lời bằng đúng một hành động (LIST . / READ …)".
 - Tệp: GameStudio.kt (findGame), MainActivity.kt, ProjectAgent.kt (nudged), build.gradle.kts (a05.36), CodeHighlightTest (+1 đúng tình huống ảnh), AutoProjectTest (+1).
 - Kiểm thử: 174/174 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.36. LIVE thêm từ ảnh: cổng Termux kết nối lại được, công cụ "Dự án" chạy với Qwen trong app.
+- GIT-VERIFIED A05.36: CI run 18 (commit 0aaa823) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 2b48807738136f5b7878ec333c4ee15cb85d62d2434506a086c34046c174ae80 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.36, có libaxt_qwen.so. Chưa LIVE.
 
