@@ -196,3 +196,7 @@
 - Câu dài hơn: tự sửa "sữa/sua/xửa" + mã/lỗi/code/tệp/dự án… thành "sửa …" ("sua ma" → "sửa mã"; "mà" không bị đổi) trước khi gửi mô hình/web; nhãn nguồn thêm "• hiểu là “…”".
 - Cổng: lời dặn hệ thống thêm "ứng dụng A XT AI giúp lập trình; "mã" thường là mã nguồn; hiểu câu sai chính tả/không dấu theo ngữ cảnh lập trình". Áp dụng cho cả Qwen và GPT.
 - Kiểm thử: app 83/83 PASS (bỏ qua có chủ đích: kiểm thử cần internet) chạy cùng cổng thật; ChatIntentTest 6 (gồm câu thường không bị bắt: "sữa mẹ có tốt không", "sửa lỗi chính tả", "sửa mà không được"; chữ tổ hợp NFD); cổng 34/34 PASS. APK v1.3-a05.13 "A XT AI", 8.413.030 byte, SHA-256 dd3171e3a6cd364454d3029790e0ec3f92b8c85700937d7f9ac25b38866e5476, chứng chỉ a420f913…3b1a (cài đè được). Chưa LIVE. Cần `ai-on --update --allow-run` để cổng có lời dặn mới.
+
+### LIVE 10:15 17/12 (ảnh Termux của Tín)
+- Tín tự vá `~/a03_gateway.py` chạy CPU (`--device none -ngl 0`, giống bản cổng mới) rồi chạy `A05_MODEL=…qwen3-1.7b-q4_k_m.gguf A05_THREADS=6 ai-on --allow-run`: cổng sẵn sàng, 3 lượt chat cục bộ, chữ đầu 0,4–2,8 giây, xong 3,1–4,7 giây → LIVE-VERIFIED cổng + Qwen 1.7B chạy CPU.
+- Tín gõ `ai-on --update --allow-run` ngay trong phiên đang chạy cổng → lệnh không chạy (chỉ là chữ nhập vào cổng). Cần Ctrl+C trước. Lưu ý: không đặt `A05_MODEL` thì ai-on chọn tệp .gguf lớn nhất trong Download (có thể là Qwen3.5-122B) → luôn giữ `A05_MODEL=…qwen3-1.7b…`.
