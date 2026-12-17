@@ -302,4 +302,6 @@
 - 17/12 10:20 UTC: CI build A05.19 ĐẠT (commit 92bfca1, lần chạy 5). APK 27.932.457 byte, SHA-256 3bfdfd5e…f92d (khớp digest), chứng chỉ a420f913…, v1.3-a05.19, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED.
 - Tín đang tạo token Fine-grained: chỉ kho AI-Offline-Android, Contents = Read and write, Metadata = Read-only (ảnh chụp đúng).
 - 17:21 (giờ máy Tín): token mới đã lưu trong app (Kho mã → GitHub: chấm xanh, "Đã kết nối • 7 kho", trước đó 8 kho → kho riêng tư không còn trong phạm vi token mới, đúng như chỉ chọn AI-Offline-Android + kho công khai chỉ đọc). Chưa thử ghi.
+- 17:22 (giờ máy Tín): cập nhật trong app A05.18 → A05.19 THÀNH CÔNG (LIVE-VERIFIED): Cập nhật ứng dụng báo "Đang dùng bản mới nhất", v1.3-a05.19 · commit 92bfca1, Nhánh theo dõi claude/ui-chatgpt-20261216, giữ nguyên 12 cuộc trò chuyện. Luồng GitHub build → app tải + kiểm tra chữ ký → Android cài đè chạy trọn vẹn.
+- Tiếp: thử gửi sửa đổi nhỏ (README.md, không kích hoạt build vì *.md bị bỏ qua) lên nhánh ai/… để kiểm tra quyền ghi token.
 
