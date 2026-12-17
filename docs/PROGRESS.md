@@ -590,3 +590,5 @@
   - APK native v1.3-a05.41 có libaxt_qwen.so.
   - Chưa GIT-VERIFIED, chưa LIVE.
 - Chưa làm: AI vẽ nhiều khung hình; bảng màu tự chọn; xuất game ra tệp HTML có kèm ảnh.
+- GIT-VERIFIED A05.41: CI run 24 (commit 86c5117) apk/build/a05-native thành công. APK release 28.490.529 byte, SHA-256 cb9f9f1537c857d4c972b823d46c594715829f9f3e622359f37382fa215d9382 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.41, có libaxt_qwen.so. Chưa LIVE. Chưa thử AI vẽ và game dùng ảnh với Qwen thật (máy phát triển không có mô hình).
+- Việc nhỏ để lần sau: SpriteStore.list() nên bỏ ảnh trùng tên (chỉ xảy ra nếu ai đó tự chép tệp vào thư mục sprites).

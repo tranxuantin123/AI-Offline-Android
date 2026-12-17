@@ -8,7 +8,7 @@
 
 ## Bản hiện tại: A05.41 (nhánh `claude/ui-chatgpt-20261216`)
 - Tín đi ngủ và giao Claude tự quyết ("Đề xuất làm luôn để tôi đi ngủ còn bạn làm").
-- A05.41 "Xưởng đồ họa" (TESTED 197/197, chưa GIT-VERIFIED, chưa LIVE). Tín: "làm studio như Godot để làm đồ họa cho game".
+- A05.41 "Xưởng đồ họa" (TESTED 197/197, GIT-VERIFIED CI run 24 86c5117 sha cb9f9f15…, chưa LIVE). Tín: "làm studio như Godot để làm đồ họa cho game".
   - Tab mới **Xưởng** ở thanh dưới, gồm Đồ họa và Game.
   - Đồ họa:
     - vẽ ảnh pixel 16×16 hoặc 32×32, có Bút, Tẩy, Đổ màu, Hút màu, Lật, Hoàn tác và khung hình hoạt hình;
