@@ -6,7 +6,10 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.23 (nhánh `claude/ui-chatgpt-20261216`) — đã hợp nhất PR #7 của GPT
+## Bản hiện tại: A05.29 (nhánh `claude/ui-chatgpt-20261216`) — đã hợp nhất PR #8 của GPT
+- Claude duyệt + hợp nhất 17/12 (TESTED 152/152 trên máy Claude, chưa LIVE). Chat → + → Nhiệm vụ: tiếp tục dự án, hẹn giờ một lần (chỉ đọc/lập kế hoạch), kiểm tra GitHub Actions + AI đề xuất sửa theo chú thích lỗi, tự quản RAM/pin/nhiệt cho Qwen, đối chiếu Wikipedia + Wikidata, "Đọc web" liên kết tài liệu. Claude sửa thêm: tệp AI vừa tạo trong lượt không bị hỏi lại như ghi đè. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.29".
+
+## A05.23 — đã hợp nhất PR #7 của GPT
 - Claude duyệt + hợp nhất 17/12 (TESTED 135/135; GIT-VERIFIED: CI bba4f82 lần chạy 10, APK ký đúng, v1.3-a05.23; chưa LIVE). CI cần Robolectric tải android-all qua bản sao Google (đã cấu hình trong app/build.gradle.kts). Claude sửa thêm: AutoTaskService luôn startForeground trước khi tự dừng (tránh app bị Android đóng khi lượt kết thúc quá nhanh); User-Agent tra cứu không chứa tên tài khoản/kho. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.23".
 
 ## A05.23 — nhánh thử nghiệm GPT ngày 17/12/2026 (ghi chú gốc của GPT)

@@ -166,6 +166,8 @@ private fun AppRoot(
     var pendingNewProject by remember { mutableStateOf<String?>(null) }
     /** "Ghi tất cả" in the edit dialog: the rest of this project run writes without asking again. */
     var acceptAllEdits by remember { mutableStateOf(false) }
+    /** Files the AI created in the current project run: changing them again is not overwriting the user's files. */
+    val createdThisRun = remember { mutableSetOf<String>() }
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
@@ -367,8 +369,11 @@ private fun AppRoot(
     suspend fun confirmEdit(path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean): Boolean {
         val grants = !permissions.allows(AiPermission.WRITE_CODE)
         if (permissions.paused) return false
-        val confirmOverwrite = !isNew && (autoOn || permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE))
-        if (!grants && !confirmOverwrite && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) return true
+        val confirmOverwrite = !isNew && path !in createdThisRun && (autoOn || permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE))
+        if (!grants && !confirmOverwrite && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) {
+            if (isNew) createdThisRun += path
+            return true
+        }
         val answer = CompletableDeferred<Boolean>()
         pendingEdit = PendingEdit(path, diff, isNew, grants, answer)
         val ok = try { answer.await() } finally { if (pendingEdit?.answer === answer) pendingEdit = null }
@@ -377,12 +382,14 @@ private fun AppRoot(
             permissions = permissions.copy(granted = permissions.granted + AiPermission.WRITE_CODE)
             permissionStore.save(permissions)
         }
+        if (ok && isNew) createdThisRun += path
         return ok
     }
 
     /** The AI reads (LIST/READ/FIND, no confirmation) and edits (EDIT/CREATE, diff + backup) files in one project folder. */
     suspend fun runProject(question: String, selectedMode: AssistantMode, explore: Boolean = false, startAt: String? = null) {
         acceptAllEdits = false
+        createdThisRun.clear()
         val previous = projectCheckpoint
         val wantsResume = ProjectAgent.wantsResume(question)
         val resume = previous.takeIf { wantsResume }
@@ -430,7 +437,7 @@ private fun AppRoot(
             observe = { path, entries -> if (automatic) notebook.observe(ProjectNotebook.local(path), entries) else "" },
             onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
-        val final = try { runner.run(task, start, resume, explore && resume == null) } finally { acceptAllEdits = false } ?: return
+        val final = try { runner.run(task, start, resume, explore && resume == null) } finally { acceptAllEdits = false; createdThisRun.clear() } ?: return
         val streamed = liveText.value.isNotBlank()
         liveText.value = ""
         messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án" + took(), animate = !streamed)
