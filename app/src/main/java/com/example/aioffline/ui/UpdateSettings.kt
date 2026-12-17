@@ -16,6 +16,8 @@ import com.example.aioffline.UpdateState
 internal fun UpdateSettings(
     installed: String,
     state: UpdateState,
+    branch: String,
+    onMainBranch: () -> Unit,
     onCheck: () -> Unit,
     onDownload: (UpdateInfo) -> Unit,
     onCancel: () -> Unit,
@@ -39,6 +41,7 @@ internal fun UpdateSettings(
             }
             Text(status, style = MaterialTheme.typography.bodyMedium, color = c.text)
             Text("Đang dùng: $installed", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Text("Nhánh theo dõi: " + branch.ifEmpty { "?" }, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             val info = when (state) {
                 is UpdateState.Latest -> state.info
                 is UpdateState.Available -> state.info
@@ -51,6 +54,7 @@ internal fun UpdateSettings(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (state) {
                     is UpdateState.Available -> PillButton("Tải bản mới (${AppUpdate.sizeLabel(state.info.size)})", primary = true) { onDownload(state.info) }
+                    is UpdateState.Latest -> if (state.newerHere && state.info != null) PillButton("Tải bản này") { onDownload(state.info) }
                     is UpdateState.Downloading -> PillButton("Dừng tải", onClick = onCancel)
                     is UpdateState.Ready -> PillButton("Cài đặt", primary = true, onClick = onInstall)
                     is UpdateState.Failed -> if (state.info != null) PillButton("Tải lại", primary = true) { onDownload(state.info) }
@@ -61,6 +65,7 @@ internal fun UpdateSettings(
                     enabled = state != UpdateState.Checking, onClick = onCheck
                 )
             }
+            if (branch != AppUpdate.MAIN_BRANCH && state !is UpdateState.Downloading) PillButton("Về nhánh chính", onClick = onMainBranch)
             Text(
                 "APK do GitHub tự build từ mã mới nhất, ký cùng khóa nên cài đè giữ nguyên dữ liệu. Android sẽ hỏi lại trước khi cài.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary

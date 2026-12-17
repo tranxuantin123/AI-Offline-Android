@@ -17,7 +17,8 @@ val gitTime = git("log", "-1", "--format=%ct", gitCommit.ifEmpty { "HEAD" }).toL
 val gitBranch = providers.environmentVariable("GITHUB_REF_NAME").orNull ?: git("rev-parse", "--abbrev-ref", "HEAD")
 // CI passes the A05 key explicitly (A05_KEYSTORE = path); locally the default debug keystore is the same key.
 val a05Keystore = providers.environmentVariable("A05_KEYSTORE").orNull?.takeIf { file(it).isFile }
-val updateTag = if (gitBranch.isEmpty() || gitBranch == "HEAD") "" else "apk-" + gitBranch.replace('/', '-').filter { it.isLetterOrDigit() || it in "._-" }
+val safeBranch = if (gitBranch == "HEAD") "" else gitBranch.filter { it.isLetterOrDigit() || it in "/._-" }
+val updateTag = if (safeBranch.isEmpty()) "" else "apk-" + safeBranch.replace('/', '-')
 
 android {
     namespace = "com.example.aioffline"
@@ -32,6 +33,7 @@ android {
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         buildConfigField("long", "GIT_TIME", "${gitTime}L")
         buildConfigField("String", "UPDATE_TAG", "\"\"")
+        buildConfigField("String", "GIT_BRANCH", "\"$safeBranch\"")
         if (a05Native) {
             ndk { abiFilters += "arm64-v8a" }
             externalNativeBuild {
@@ -90,7 +92,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.18" else "-a05.18-lite"
+            versionNameSuffix = if (a05Native) "-a05.19" else "-a05.19-lite"
             // Only this build carries the installer permission and FileProvider (src/uiTest/AndroidManifest.xml).
             buildConfigField("String", "UPDATE_TAG", "\"$updateTag\"")
             if (a05Keystore != null) signingConfig = signingConfigs.getByName("a05")

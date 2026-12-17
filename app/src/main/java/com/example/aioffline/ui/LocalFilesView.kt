@@ -131,7 +131,7 @@ internal fun LocalFilesPane(
         when {
             proposal != null -> ProposalView(proposal, onWrite = { requestWrite(proposal.newText) },
                 onEdit = { state.editor = proposal.newText; state.proposal = null }, onDiscard = { state.proposal = null })
-            editor != null && file != null -> EditorView(file, editor, onChange = { state.editor = it }, onSave = { requestWrite(editor) },
+            editor != null && file != null -> EditorView(file.path.substringAfterLast('/'), file.text, editor, onChange = { state.editor = it }, onSave = { requestWrite(editor) },
                 onCancel = { if (editor != file.text) discardEditor = true else state.editor = null })
             state.setup && file == null -> GatewaySetup(state.error ?: "", onRetry = { openDir(state.path) })
             file != null -> FileLines(file, state.home, onFocus = { state.focusLine = it },
@@ -189,7 +189,7 @@ internal fun LocalFilesPane(
 }
 
 @Composable
-private fun Note(text: String, light: StatusLight) {
+internal fun Note(text: String, light: StatusLight) {
     val c = LocalChatColors.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.padding(top = 6.dp)) { StatusDot(light.color()) }
@@ -273,13 +273,13 @@ private fun FileLines(file: FsFile, home: String, onFocus: (Int) -> Unit, onAsk:
 }
 
 @Composable
-private fun EditorView(file: FsFile, text: String, onChange: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit) {
+internal fun EditorView(name: String, original: String?, text: String, onChange: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit, saveLabel: String = "Lưu") {
     val c = LocalChatColors.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Sửa: " + file.path.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Sửa: $name", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             PillButton("Hủy", onClick = onCancel)
-            PillButton("Lưu", primary = true, enabled = text != file.text, onClick = onSave)
+            PillButton(saveLabel, primary = true, enabled = text != original, onClick = onSave)
         }
         BasicTextField(
             value = text, onValueChange = onChange,
@@ -293,11 +293,11 @@ private fun EditorView(file: FsFile, text: String, onChange: (String) -> Unit, o
 }
 
 @Composable
-private fun ProposalView(p: EditProposal, onWrite: () -> Unit, onEdit: () -> Unit, onDiscard: () -> Unit) {
+internal fun ProposalView(p: EditProposal, onWrite: () -> Unit, onEdit: () -> Unit, onDiscard: () -> Unit, writeLabel: String = "Ghi vào tệp") {
     val c = LocalChatColors.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Ghi vào tệp", primary = true, onClick = onWrite)
+            PillButton(writeLabel, primary = true, onClick = onWrite)
             PillButton("Sửa thêm", onClick = onEdit)
             PillButton("Bỏ", onClick = onDiscard)
         }
@@ -312,7 +312,7 @@ private fun ProposalView(p: EditProposal, onWrite: () -> Unit, onEdit: () -> Uni
 }
 
 @Composable
-private fun AiEditDialog(text: String, onDismiss: () -> Unit, onSend: (IntRange, String) -> Unit) {
+internal fun AiEditDialog(text: String, onDismiss: () -> Unit, onSend: (IntRange, String) -> Unit) {
     val c = LocalChatColors.current
     val total = remember(text) { CodeEdit.lines(text).size }
     val start = remember(text) { CodeEdit.defaultRange(text) }

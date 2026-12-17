@@ -1,6 +1,7 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.18 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.19 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.19 (TESTED, chưa LIVE): Kho mã → GitHub sửa tệp (AI hoặc tay) → Gửi lên nhánh `ai/…` (tạo từ nhánh đang xem) → GitHub Actions build + ký → app theo dõi nhánh đó và báo bản mới. Chỉ ghi `ai/…`, cấm `.github/`, dừng nếu tệp trên nhánh đích đã khác. Nhánh ai/… cần Claude xem lại rồi mới gộp vào nhánh chính.
 - CI build APK ký khóa A05 ĐẠT (17/12, commit 407a879, GIT-VERIFIED): mỗi lần đẩy mã (không phải chỉ docs) lên nhánh này hoặc `ai/**`, GitHub tự build + ký và cập nhật bản phát hành `apk-<nhánh>`.
 - A05.18 (LIVE-VERIFIED 17/12: bản CI cài đè giữ dữ liệu, mục Cập nhật báo "mới nhất" commit 407a879; CHƯA LIVE: tải + cài bản mới hơn): Cài đặt → "Cập nhật ứng dụng": app đọc bản phát hành công khai `apk-<nhánh>` (không gửi token), so commit, tải APK vào cache, kiểm tra kích thước + SHA-256 + chứng chỉ ký = bản đang cài, rồi mở trình cài của Android (quyền REQUEST_INSTALL_PACKAGES + FileProvider chỉ ở build `uiTest`). BuildConfig: GIT_COMMIT, GIT_TIME, UPDATE_TAG. CI ký bằng signingConfig `a05` khi có biến A05_KEYSTORE; lỗi CI được ghi thành annotation đọc được qua API check-runs. CI tải thư viện qua bản sao Maven Central của Google (`.github/ci/maven-central-mirror.gradle`) vì Maven Central hay báo 429 cho máy GitHub.
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.

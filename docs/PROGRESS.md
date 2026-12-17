@@ -292,3 +292,11 @@
 - Kết nối: Cổng AI (Termux) đã ghép nối, Mô hình Termux sẵn sàng, Termux Bridge HTTP 200 (xanh); GPT chưa cấu hình.
 - Chưa LIVE: nút Tải bản mới + Cài đặt (cần một bản build mới hơn; lần đẩy mã tới sẽ tạo).
 
+### 17/12: A05.19 — AI gửi mã lên GitHub nhánh ai/… (TESTED trên máy Claude, chưa LIVE)
+- Tín chọn "Tiếp" (phương án đề xuất: AI tự đẩy mã).
+- Kho mã → GitHub: mở kho → chọn **Nhánh** (kho của app mở sẵn nhánh APK được build); mở tệp → **Sửa bằng AI** (chọn dòng, AI viết lại, xem khác biệt) hoặc **Sửa tay** → **Gửi lên GitHub**: nhập nhánh `ai/…` (mặc định ai/sua-NNTT-GGPP) + ghi chú commit → app tạo nhánh từ nhánh đang xem nếu chưa có, ghi tệp bằng Contents API, rồi chuyển sang theo dõi bản build của nhánh đó (Cài đặt → Cập nhật ứng dụng: "Nhánh theo dõi", nút "Về nhánh chính", "Tải bản này" khi bản GitHub cũ hơn).
+- An toàn: chỉ ghi nhánh khớp `ai/[a-z0-9][a-z0-9._-]*` (không main, không claude/…); không ghi `.github/` (quy trình build + ký); nếu tệp trên nhánh đích khác bản đang sửa thì dừng, không ghi đè; token vẫn chỉ gửi tới api.github.com, không đưa cho AI; mỗi lần gửi do người bấm.
+- Tệp: GitHubClient.kt (request/ghi, sendEdit, branches, defaultBranch, ref), ui/CodeRepoScreen.kt (chọn nhánh, sửa, SendDialog, BranchDialog), ui/LocalFilesView.kt (EditorView/ProposalView/AiEditDialog dùng chung), MainActivity.kt (askEditAi dùng chung, theo dõi nhánh), UiState.kt (updateBranch), AppUpdate.kt (MAIN_BRANCH), ui/UpdateSettings.kt, build.gradle.kts (GIT_BRANCH, a05.19), GitHubWriteTest (6, máy chủ GitHub giả trên 127.0.0.1).
+- Kiểm thử: 108/108 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt; ảnh 4b hiển thị "Nhánh theo dõi".
+- Cần Tín: token GitHub Fine-grained chỉ cho kho AI-Offline-Android, Contents = Read and write, dán ở Kho mã → GitHub.
+

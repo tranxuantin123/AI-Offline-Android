@@ -18,6 +18,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.aioffline.AppUpdate
+import com.example.aioffline.AssistantReply
+import com.example.aioffline.BuildConfig
+import com.example.aioffline.CodeEdit
 import com.example.aioffline.FileContext
 import com.example.aioffline.GhEntry
 import com.example.aioffline.GhFile
@@ -44,6 +48,14 @@ internal class RepoBrowserState {
     var onDevice by mutableStateOf(true)
     /** First line (0-based) of the page being read; "Hỏi AI" starts there when the question matches nothing. */
     var focusLine by mutableIntStateOf(0)
+    /** Branch being read (A05.19); edits are sent from it to an `ai/…` branch. */
+    var ref by mutableStateOf<String?>(null)
+    var branches by mutableStateOf<List<String>>(emptyList())
+    var editor by mutableStateOf<String?>(null)
+    var proposal by mutableStateOf<EditProposal?>(null)
+    var info by mutableStateOf<String?>(null)
+    /** What the user asked the AI to change, reused as the commit message. */
+    var request by mutableStateOf("")
     internal var job: Job? = null
 }
 
@@ -59,15 +71,22 @@ internal fun CodeRepoScreen(
     onMenu: () -> Unit,
     readAllowed: Boolean = false,
     onAllowRead: () -> Unit = {},
+    askAi: (suspend (String) -> AssistantReply)? = null,
+    onSent: (branch: String, commit: String) -> Unit = { _, _ -> },
     local: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
     val client = remember(token) { GitHubClient(token) }
 
+    var editDialog by remember { mutableStateOf(false) }
+    var sendText by remember { mutableStateOf<String?>(null) }
+    var branchDialog by remember { mutableStateOf(false) }
+
     fun run(block: suspend () -> Unit) {
         state.job?.cancel()
         state.error = null
+        state.info = null
         state.loading = true
         state.job = scope.launch {
             try { block() } catch (e: com.example.aioffline.GhException) { state.error = e.message }
@@ -75,15 +94,59 @@ internal fun CodeRepoScreen(
         }
     }
     fun openFile(repo: String, path: String) = run {
-        state.file = withContext(Dispatchers.IO) { client.file(repo, path) }
+        state.file = withContext(Dispatchers.IO) { client.file(repo, path, state.ref) }
+        state.editor = null; state.proposal = null
     }
     fun openDir(repo: String, path: String) = run {
-        val list = withContext(Dispatchers.IO) { client.list(repo, path) }
+        val list = withContext(Dispatchers.IO) { client.list(repo, path, state.ref) }
         state.repo = repo
+        state.editor = null; state.proposal = null
         if (list == null) {
             state.path = path.substringBeforeLast('/', "")
-            state.file = withContext(Dispatchers.IO) { client.file(repo, path) }
+            state.file = withContext(Dispatchers.IO) { client.file(repo, path, state.ref) }
         } else { state.path = path; state.entries = list; state.file = null }
+    }
+    /** Opens a repository on its default branch; this app's own repository opens on the branch the APK came from. */
+    fun openRepo(repo: String) = run {
+        val (default, branches) = withContext(Dispatchers.IO) { client.defaultBranch(repo) to client.branches(repo) }
+        val own = BuildConfig.GIT_BRANCH.takeIf { repo.equals(AppUpdate.REPO, ignoreCase = true) && it in branches }
+        state.branches = branches
+        state.ref = own ?: default
+        state.entries = withContext(Dispatchers.IO) { client.list(repo, "", state.ref) } ?: emptyList()
+        state.repo = repo; state.path = ""; state.file = null; state.editor = null; state.proposal = null
+    }
+    fun aiEdit(file: GhFile, range: IntRange, request: String) {
+        val ask = askAi ?: return
+        val original = file.text ?: return
+        state.request = request
+        run {
+            state.info = "AI đang sửa dòng ${range.first}–${range.last}…"
+            val reply = ask(CodeEdit.prompt(file.path, original, range, request))
+            state.info = null
+            val seg = CodeEdit.extract(reply.text)
+            when {
+                seg == null -> state.error = "AI không trả về khối mã (${reply.source}). Thử lại hoặc chọn đoạn ngắn hơn."
+                else -> {
+                    val updated = CodeEdit.apply(original, range, seg)
+                    if (updated == original) state.info = "AI không thay đổi gì."
+                    else state.proposal = EditProposal(updated, CodeEdit.diff(original, updated), CodeEdit.note(reply.text), reply.source,
+                        CodeEdit.looksTruncated(CodeEdit.segment(original, range), seg))
+                }
+            }
+        }
+    }
+    fun send(file: GhFile, text: String, target: String, message: String) {
+        val repo = state.repo ?: return
+        val base = state.ref ?: return
+        run {
+            val commit = withContext(Dispatchers.IO) { client.sendEdit(repo, base, target, file.path, file.text.orEmpty(), text, message) }
+            state.ref = target
+            if (target !in state.branches) state.branches = state.branches + target
+            state.file = withContext(Dispatchers.IO) { client.file(repo, file.path, target) }
+            state.editor = null; state.proposal = null
+            state.info = "Đã gửi commit ${commit.take(7)} lên nhánh $target. GitHub đang build APK (khoảng 7 phút); xong, Cài đặt → Cập nhật ứng dụng sẽ báo bản mới."
+            onSent(target, commit)
+        }
     }
     fun loadAccount(t: String = token, save: Boolean = false) = run {
         val c2 = GitHubClient(t)
@@ -97,6 +160,8 @@ internal fun CodeRepoScreen(
     }
     BackHandler(enabled = !state.onDevice && state.repo != null) {
         when {
+            state.proposal != null -> state.proposal = null
+            state.editor != null -> state.editor = null
             state.file != null -> state.file = null
             state.path.isNotEmpty() -> openDir(state.repo!!, state.path.substringBeforeLast('/', ""))
             else -> { state.job?.cancel(); state.repo = null; state.entries = emptyList(); state.error = null }
@@ -132,16 +197,29 @@ internal fun CodeRepoScreen(
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.text, trackColor = c.composer)
         else Spacer(Modifier.height(2.dp))
         state.error?.let { ErrorLine(it) }
+        state.info?.let { Note(it, StatusLight.GREEN) }
+        if (allowed && state.repo != null && state.ref != null) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            PillButton("Nhánh: " + state.ref, enabled = !state.loading && state.editor == null && state.proposal == null) { branchDialog = true }
+        }
 
         when {
             !allowed -> AllowPanel(
                 AppIcons.Branch, "Kết nối GitHub",
-                "Xem kho, duyệt thư mục và đọc tệp qua GitHub API (chỉ đọc, miễn phí). AI chỉ đọc tệp khi bạn bấm \"Hỏi AI về tệp này\".",
+                "Xem kho, duyệt thư mục và đọc tệp qua GitHub API (miễn phí). AI chỉ đọc tệp khi bạn bấm \"Hỏi AI về tệp này\". Mã chỉ được gửi lên nhánh ai/… khi bạn bấm Gửi.",
                 "Cho phép GitHub", paused, onAllow
             )
-            state.repo == null -> RepoHome(state, token, onOpen = { openDir(it, "") }, onVerify = { loadAccount(it, save = true) },
+            state.repo == null -> RepoHome(state, token, onOpen = { openRepo(it) }, onVerify = { loadAccount(it, save = true) },
                 onClearToken = { onSaveToken(""); state.login = null; state.repos = emptyList(); state.error = null })
-            state.file != null -> FileView(state.file!!, onFocus = { state.focusLine = it }, onAsk = { onAskAi(state.repo!!, state.file!!) })
+            state.proposal != null -> ProposalView(state.proposal!!, onWrite = { sendText = state.proposal!!.newText },
+                onEdit = { state.editor = state.proposal!!.newText; state.proposal = null }, onDiscard = { state.proposal = null },
+                writeLabel = "Gửi lên GitHub")
+            state.editor != null && state.file != null -> EditorView(state.file!!.path.substringAfterLast('/'), state.file!!.text, state.editor!!,
+                onChange = { state.editor = it }, onSave = { state.request = ""; sendText = state.editor }, onCancel = { state.editor = null },
+                saveLabel = "Gửi lên GitHub")
+            state.file != null -> FileView(state.file!!, onFocus = { state.focusLine = it }, onAsk = { onAskAi(state.repo!!, state.file!!) },
+                canEdit = askAi != null, onAiEdit = { editDialog = true }, onManual = { state.editor = state.file!!.text })
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
                 if (state.entries.isEmpty() && !state.loading) item {
                     Text("Thư mục trống.", color = c.textSecondary, modifier = Modifier.padding(20.dp))
@@ -163,6 +241,78 @@ internal fun CodeRepoScreen(
         }
         }
     }
+
+    val file = state.file
+    if (editDialog && file?.text != null) AiEditDialog(file.text, onDismiss = { editDialog = false }) { range, request ->
+        editDialog = false
+        aiEdit(file, range, request)
+    }
+    val pending = sendText
+    if (pending != null && file != null) SendDialog(
+        path = file.path, base = state.ref.orEmpty(), hasToken = token.isNotEmpty(),
+        defaultMessage = (if (state.request.isNotBlank()) "AI: " + state.request else "Sửa " + file.path.substringAfterLast('/')).take(120),
+        onDismiss = { sendText = null }
+    ) { target, message -> sendText = null; send(file, pending, target, message) }
+    if (branchDialog) BranchDialog(state.branches, state.ref, onDismiss = { branchDialog = false }) { b ->
+        branchDialog = false
+        state.ref = b
+        state.repo?.let { openDir(it, state.file?.path ?: state.path) }
+    }
+}
+
+/** Where the change goes: always an `ai/…` branch, created from the branch being read when it does not exist yet. */
+@Composable
+private fun SendDialog(path: String, base: String, hasToken: Boolean, defaultMessage: String, onDismiss: () -> Unit, onSend: (String, String) -> Unit) {
+    val c = LocalChatColors.current
+    var branch by remember { mutableStateOf(if (GitHubClient.isAiBranch(base)) base else GitHubClient.defaultAiBranch()) }
+    var message by remember { mutableStateOf(defaultMessage) }
+    val protected = GitHubClient.isProtectedPath(path)
+    val ok = hasToken && !protected && GitHubClient.isAiBranch(branch) && message.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.drawer,
+        title = { Text("Gửi lên GitHub", style = MaterialTheme.typography.titleMedium, color = c.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(path, style = MaterialTheme.typography.bodySmall, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                MonoField(branch, { branch = it.trim().lowercase().take(63) }, "Nhánh (ai/…)", singleLine = true, modifier = Modifier.fillMaxWidth())
+                MonoField(message, { message = it.take(200) }, "Ghi chú commit", minLines = 2, modifier = Modifier.fillMaxWidth())
+                Text(
+                    when {
+                        !hasToken -> "Cần token GitHub có quyền ghi (Contents: Read and write): dán ở trang chủ Kho mã → GitHub."
+                        protected -> "Không sửa thư mục .github/ từ ứng dụng."
+                        !GitHubClient.isAiBranch(branch) -> "Chỉ gửi lên nhánh bắt đầu bằng ai/ (chữ thường, số, - . _)."
+                        branch == base -> "Gửi tiếp lên nhánh $branch. GitHub tự build APK, ký khóa A05."
+                        else -> "Nhánh mới tạo từ $base nếu chưa có. Nhánh chính không bị đổi. GitHub tự build APK, ký khóa A05."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (ok) onSend(branch, message.trim()) }, enabled = ok) { Text("Gửi", color = if (ok) c.text else c.disabled) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy", color = c.textSecondary) } }
+    )
+}
+
+@Composable
+private fun BranchDialog(branches: List<String>, current: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val c = LocalChatColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.drawer,
+        title = { Text("Chọn nhánh", style = MaterialTheme.typography.titleMedium, color = c.text) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                items(branches.sortedWith(compareBy<String>({ !it.startsWith("ai/") && it != current }, { it })), key = { it }) { b ->
+                    Row(Modifier.fillMaxWidth().clickable { onPick(b) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(b, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (b == current) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng", color = c.textSecondary) } }
+    )
 }
 
 private fun sizeLabel(bytes: Long) = if (bytes < 1024) "$bytes B" else "%.1f KB".format(bytes / 1024.0)
@@ -233,7 +383,7 @@ private fun RepoHome(state: RepoBrowserState, token: String, onOpen: (String) ->
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Tạo token: github.com/settings/personal-access-tokens → Fine-grained → chọn kho → Permissions: Contents = Read-only. Token chỉ lưu mã hóa trên máy này, không gửi cho AI.",
+                    "Tạo token: github.com/settings/personal-access-tokens → Fine-grained → chọn kho → Permissions: Contents = Read-only (chỉ đọc) hoặc Read and write (để gửi mã lên nhánh ai/…). Token chỉ lưu mã hóa trên máy này, không gửi cho AI.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary
                 )
             }
@@ -256,7 +406,7 @@ private fun RepoHome(state: RepoBrowserState, token: String, onOpen: (String) ->
 }
 
 @Composable
-private fun FileView(file: GhFile, onFocus: (Int) -> Unit, onAsk: () -> Unit) {
+private fun FileView(file: GhFile, onFocus: (Int) -> Unit, onAsk: () -> Unit, canEdit: Boolean = false, onAiEdit: () -> Unit = {}, onManual: () -> Unit = {}) {
     val c = LocalChatColors.current
     val text = file.text
     val lines = remember(text) { text?.let { FileContext.lines(it) } ?: emptyList() }
@@ -271,7 +421,13 @@ private fun FileView(file: GhFile, onFocus: (Int) -> Unit, onAsk: () -> Unit) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(sizeLabel(file.size) + if (lines.size > 1) " • ${lines.size} dòng" else "", style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary, modifier = Modifier.weight(1f))
-            PillButton("Hỏi AI về tệp này", primary = true, enabled = text != null, onClick = onAsk)
+            PillButton("Hỏi AI về tệp này", primary = !canEdit, enabled = text != null, onClick = onAsk)
+        }
+        if (canEdit && text != null && !GitHubClient.isProtectedPath(file.path)) Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PillButton("Sửa bằng AI", primary = true, onClick = onAiEdit)
+            PillButton("Sửa tay", enabled = text.length <= 100_000, onClick = onManual)
         }
         if (starts.size > 1) {
             FindBar(lines, { from }) { line -> page = FileContext.pageOf(starts, line) }

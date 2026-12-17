@@ -179,6 +179,12 @@ private fun AppRoot(
     // A05.18: update from the APK GitHub Actions built for this branch (Settings → Cập nhật ứng dụng).
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     val updateCancel = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var updateBranch by remember { mutableStateOf(prefs.updateBranch ?: BuildConfig.GIT_BRANCH) }
+    fun followBranch(branch: String) {
+        prefs.updateBranch = branch
+        updateBranch = branch
+        if (updateState !is UpdateState.Downloading) updateState = UpdateState.Idle
+    }
     val installedLabel = remember {
         val v = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "?"
         "v$v" + if (BuildConfig.GIT_COMMIT.isNotEmpty()) " · commit " + BuildConfig.GIT_COMMIT.take(7) else ""
@@ -187,7 +193,7 @@ private fun AppRoot(
         if (updateState == UpdateState.Checking || updateState is UpdateState.Downloading) return
         updateState = UpdateState.Checking
         scope.launch {
-            val (info, error) = withContext(Dispatchers.IO) { AppUpdate.check(BuildConfig.UPDATE_TAG) }
+            val (info, error) = withContext(Dispatchers.IO) { AppUpdate.check(AppUpdate.tagFor(updateBranch)) }
             updateState = if (info == null) UpdateState.Failed(error ?: "Không kiểm tra được.")
             else AppUpdate.compare(info, BuildConfig.GIT_COMMIT, BuildConfig.GIT_TIME)
         }
@@ -215,6 +221,16 @@ private fun AppRoot(
             if (!AppUpdate.canInstall(appContext)) appContext.startActivity(AppUpdate.unknownSourcesIntent(appContext))
             else appContext.startActivity(AppUpdate.installIntent(appContext, ready.file))
         }.onFailure { updateState = UpdateState.Failed("Không mở được trình cài đặt của Android.", ready.info) }
+    }
+    /** One code edit by the AI (Kho mã: files on the phone or on GitHub), with the coder model when there is one. */
+    suspend fun askEditAi(prompt: String): AssistantReply {
+        val selected = mode
+        val reply = withContext(Dispatchers.IO) {
+            runCatching { HybridAssistant(engine, models(GatewayClient(pairing), coding = true)).reply("Sửa tệp mã", emptyList(), selected, {}, prompt) }
+                .getOrElse { AssistantReply("Lỗi kết nối.", "Cục bộ") }
+        }
+        updateEmbedded()
+        return reply
     }
     // Checks once when Settings opens; GitHub allows 60 checks an hour without a token.
     LaunchedEffect(screen) {
@@ -601,6 +617,8 @@ private fun AppRoot(
                     screen = Screen.CHAT
                 },
                 onMenu = { scope.launch { drawerState.open() } },
+                askAi = ::askEditAi,
+                onSent = { branch, _ -> followBranch(branch) },
                 readAllowed = permissions.allows(AiPermission.READ_FILES),
                 onAllowRead = {
                     permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)
@@ -613,15 +631,7 @@ private fun AppRoot(
                         writeAllowed = permissions.allows(AiPermission.WRITE_CODE),
                         confirmOverwrite = permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE),
                         onAllowWrite = { askWrite = true },
-                        askAi = { prompt ->
-                            val selected = mode
-                            val reply = withContext(Dispatchers.IO) {
-                                runCatching { HybridAssistant(engine, models(GatewayClient(pairing), coding = true)).reply("Sửa tệp mã", emptyList(), selected, {}, prompt) }
-                                    .getOrElse { AssistantReply("Lỗi kết nối.", "Cục bộ") }
-                            }
-                            updateEmbedded()
-                            reply
-                        },
+                        askAi = ::askEditAi,
                         onAskChat = { label, prompt ->
                             attachment = ChatAttachment(label, AiPermission.READ_FILES, prompt)
                             screen = Screen.CHAT
@@ -725,7 +735,8 @@ private fun AppRoot(
                 },
                 updateSettings = {
                     if (BuildConfig.UPDATE_TAG.isNotEmpty()) UpdateSettings(
-                        installed = installedLabel, state = updateState,
+                        installed = installedLabel, state = updateState, branch = updateBranch,
+                        onMainBranch = { followBranch(AppUpdate.MAIN_BRANCH); checkUpdate() },
                         onCheck = ::checkUpdate, onDownload = ::downloadUpdate,
                         onCancel = { updateCancel.set(true) }, onInstall = ::installUpdate
                     )

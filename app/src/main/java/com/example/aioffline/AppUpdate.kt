@@ -42,6 +42,8 @@ internal sealed interface UpdateState {
  */
 internal object AppUpdate {
     const val REPO = "tranxuantin123/AI-Offline-Android"
+    /** Claude's reviewed branch: the update channel to return to after trying an `ai/…` build. */
+    const val MAIN_BRANCH = "claude/ui-chatgpt-20261216"
     private const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/"
     private const val MAX_APK_BYTES = 200L * 1024 * 1024
     private val MACHINE = Regex("axt:commit=([0-9a-f]{40});time=(\\d+);run=(\\d+)")

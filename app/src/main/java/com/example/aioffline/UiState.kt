@@ -82,5 +82,9 @@ internal class UiPrefs(context: Context) {
     var lastChat: String?
         get() = prefs.getString("last_chat", null)
         set(value) { prefs.edit().putString("last_chat", value).apply() }
+    /** Branch whose GitHub build the app offers as an update; null = the branch this APK was built from. */
+    var updateBranch: String?
+        get() = prefs.getString("update_branch", null)
+        set(value) { prefs.edit().putString("update_branch", value).apply() }
 }
 
