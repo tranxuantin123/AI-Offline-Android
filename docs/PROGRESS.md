@@ -337,3 +337,4 @@
 - Tệp: ChatIntent.kt (tu/thu/nho/dongian/ngay, "trò chơi", genericNew, newProjectRequest, newProjectTask ≤300 ký tự), MainActivity.kt (startNewProject, send, runProject startAt + mở dự án mới, acceptAllEdits, askProject chạy yêu cầu chờ), ui/LocalFilesView.kt (request mở thư mục, Ghi tất cả), build.gradle.kts (a05.22), ChatIntentTest (+1).
 - Kiểm thử: 113/113 JVM PASS (2 bỏ qua có chủ đích; gồm kiểm thử thật NEW/CREATE/TEST qua cổng trên máy Claude); APK native build đạt, v1.3-a05.22.
 - Rủi ro: Qwen 1.7B có thể không theo đúng giao thức (PLAN/NEW/CREATE) hoặc viết mã lỗi; cần cổng `ai-on --allow-run` đang chạy. Câu trả lời chat thường 3 phút là do mô hình trên máy chậm — chưa xử lý.
+- CI build A05.22 ĐẠT (commit ba29d70, lần chạy 8). APK 27.981.609 byte, SHA-256 74558c49…d07d (khớp digest), chứng chỉ a420f913…, v1.3-a05.22, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Chờ Tín cập nhật trong app rồi thử "làm một game".
