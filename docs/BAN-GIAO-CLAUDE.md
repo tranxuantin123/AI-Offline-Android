@@ -12,7 +12,7 @@
   - Vẽ sprite pixel bằng tay.
   - AI tự vẽ sprite theo lời nhắn.
   - Game dùng được các sprite đó.
-- A05.40 (TESTED 187/187, chưa GIT-VERIFIED, chưa LIVE):
+- A05.40 (TESTED 187/187, GIT-VERIFIED CI run 23 8dd68af sha f078961e…, chưa LIVE):
   - Khi AI đang chạy vẫn mở được chat khác hoặc chat mới. Tin gửi ở đó xếp hàng và chạy lần lượt trong đúng chat của nó. Có chip "Đang chạy" để quay lại.
   - Mã dài hơn 10 dòng được gói lại; bấm "Xem mã" mới mở toàn màn hình.
   - "game khác/mới" không lặp game cũ.

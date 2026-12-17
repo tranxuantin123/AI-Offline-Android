@@ -545,3 +545,4 @@
   - Một lần chạy toàn bộ có AutoUiTest lỗi NPE Compose chập chờn. Nghi do bộ kiểm thử Compose dùng UnconfinedTestDispatcher (đã xác nhận trong thư viện 1.6.5), nên mã sau withContext(IO) chạy trên luồng IO; trên điện thoại đoạn này chạy trên luồng chính. Chạy lại riêng và toàn bộ đều qua.
   - APK native v1.3-a05.40 có libaxt_qwen.so.
   - Chưa GIT-VERIFIED, chưa LIVE.
+- GIT-VERIFIED A05.40: CI run 23 (commit 8dd68af) apk/build/a05-native thành công. APK release 28.408.609 byte, SHA-256 f078961e55e6c9cd9c6676c06a7835652341bb90327e2cf72fbc4e3f4bc149d6 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.40, có libaxt_qwen.so. Chưa LIVE.
