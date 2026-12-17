@@ -95,6 +95,9 @@ internal fun ChatScreen(
     autoAvailable: Boolean = false,
     autoOn: Boolean = false,
     onToggleAuto: () -> Unit = {},
+    allOn: Boolean = false,
+    onToggleAll: () -> Unit = {},
+    onAllOff: () -> Unit = {},
     onTasks: () -> Unit = {},
     gameLabel: String? = null,
     onClearGame: () -> Unit = {},
@@ -212,7 +215,24 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (autoOn) Row(
+            // A05.33: several tools on → one label "AI tự chọn: …"; tap it to turn them all off.
+            val toolNames = listOfNotNull(
+                "Tự hành".takeIf { autoOn }, "Dự án".takeIf { projectOn }, "Terminal".takeIf { agentOn }, "Web".takeIf { webOn }
+            )
+            val several = toolNames.size >= 2
+            if (several && attachment == null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onAllOff).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("AI tự chọn: " + toolNames.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = c.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
+            if (autoOn && (!several || attachment != null)) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleAuto).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -235,7 +255,7 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (agentOn && attachment == null) Row(
+            if (agentOn && attachment == null && !several) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleAgent).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -246,7 +266,7 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (projectOn && attachment == null) Row(
+            if (projectOn && attachment == null && !several) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleProject).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -258,7 +278,7 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
-            if (webOn && attachment == null && !agentOn && !projectOn) Row(
+            if (webOn && attachment == null && !several) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -282,6 +302,18 @@ internal fun ChatScreen(
                         contentAlignment = Alignment.Center
                     ) { Icon(AppIcons.Plus, "Công cụ", tint = c.text, modifier = Modifier.size(22.dp)) }
                     DropdownMenu(expanded = tools, onDismissRequest = { tools = false }, modifier = Modifier.background(c.drawer)) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text(if (allOn) "Tắt tất cả công cụ" else "Bật tất cả công cụ", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("AI tự chọn: dự án, Terminal, web" + if (autoAvailable) ", tự hành" else "",
+                                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            trailingIcon = { if (allOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            onClick = { tools = false; onToggleAll() }
+                        )
                         if (autoAvailable) DropdownMenuItem(
                             leadingIcon = { Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             text = {
@@ -351,7 +383,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; gameLabel != null -> "Nhắn để sửa game"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; gameLabel != null -> "Nhắn để sửa game"; several -> "Hỏi hoặc giao việc (AI tự chọn công cụ)"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },

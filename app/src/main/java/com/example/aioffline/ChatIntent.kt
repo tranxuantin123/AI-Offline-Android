@@ -55,6 +55,9 @@ internal object ChatIntent {
         return out
     }
 
+    /** Folded words for routing (A05.33 ToolRouter). */
+    fun words(text: String): List<String> = tokens(text)
+
     /** A bare programming command (only known words, ≤8 words, no code or newline), or null. */
     fun detect(text: String): ChatIntentKind? {
         val t = text.trim()

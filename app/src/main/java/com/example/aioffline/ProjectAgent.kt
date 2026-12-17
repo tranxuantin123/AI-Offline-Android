@@ -108,6 +108,8 @@ internal object ProjectAgent {
 
     fun testStatus(result: RunResult, profile: String): String = when {
         result.error != null || result.timedOut || result.stopped || result.exit == null -> "CHƯA HOÀN TẤT"
+        // Python 3.12+: unittest exits 5 when it finds no tests; that is a missing test, not a failure.
+        profile == "python" && result.exit == 5 -> "CHƯA CÓ KIỂM THỬ"
         result.exit != 0 -> "FAIL"
         profile == "python" && !Regex("Ran [1-9]\\d* tests?").containsMatchIn(result.output) -> "CHƯA CÓ KIỂM THỬ"
         profile == "node" && !Regex("(?m)^# tests [1-9]\\d*\\s*$").containsMatchIn(result.output) -> "CHƯA CÓ KIỂM THỬ"
@@ -408,7 +410,11 @@ internal class ProjectRunner(
                                 repairHint = result.output.takeLast(650)
                                 reminderSent = false
                                 say("Kiểm thử ${action.profile}: $status (mã thoát: ${result.exit ?: "—"})", "Dự án")
-                                "$status (mã thoát: ${result.exit ?: "—"})\n" + (result.error ?: result.output).takeLast(850)
+                                "$status (mã thoát: ${result.exit ?: "—"})\n" +
+                                    (if (status != "CHƯA CÓ KIỂM THỬ") "" else if (action.profile == "python")
+                                        "Dự án chưa có bài kiểm thử: CREATE test_<tên>.py (unittest, không nhập bàn phím) rồi TEST python lại.\n"
+                                    else "Dự án chưa có bài kiểm thử: CREATE <tên>.test.js (node:test) rồi TEST node lại.\n") +
+                                    (result.error ?: result.output).takeLast(850)
                             }
                         }
                     }

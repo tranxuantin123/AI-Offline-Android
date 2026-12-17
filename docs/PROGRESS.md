@@ -411,3 +411,13 @@
 - GIT-VERIFIED A05.32: CI run 14 (commit 4cbce99) apk/build/a05-native thành công; APK release 28.343.073 byte, SHA-256 2f50f55c12bcbf45935798361c8571af8bf67baaaa323c8215aca2cf93166ac3 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.32, có libaxt_qwen.so. Chưa LIVE.
 - Tín hỏi bản lớn hơn / "tầm 10g": 27B (~16,5 GB) và 35B-A3B (~21 GB) không vừa RAM trống (~9–10 GB của máy ~15 GB); 9B Q8_0 (~9,5 GB) vượt giới hạn nhập 8 GiB và chậm gần gấp đôi. Đã gợi ý Qwen3.5-9B Q6_K (~7,5 GB, vừa giới hạn) nếu muốn chính xác hơn, Q4_K_M nếu muốn nhanh. Không đổi mã.
 
+### 17/12: A05.33 — bật nhiều công cụ cùng lúc, AI tự chọn (TESTED, chưa LIVE)
+- 22:47 (ảnh Tín, chế độ GPT, AI đọc & sửa dự án snake.py): GPT hết 20 lượt/phiên sau 20 bước, 2 thay đổi, kiểm thử python "FAIL (mã thoát: 5)". Tín: "Hiện tại chỉ bật được từng cái các tính năng nên để luôn bật để ai có thể tự động hoá".
+- Nguyên nhân FAIL: Python 3.12+ `unittest discover` trả mã 5 khi không có bài kiểm thử → không phải lỗi mã. A05.33: python mã 5 = "CHƯA CÓ KIỂM THỬ" và nhắc AI tạo test_<tên>.py (node: <tên>.test.js).
+- Quyết định thiết kế (theo yêu cầu Tín): bỏ loại trừ lẫn nhau giữa AI tự hành, Tìm trên web, AI dùng Terminal, AI đọc & sửa dự án. Một công cụ bật: như cũ. Nhiều công cụ bật: ToolRouter chọn theo từng tin nhắn — lệnh (lệnh, termux, pip, git, dung lượng…) → Terminal; mã/lỗi/dự án/tệp .py…/tiếp tục → dự án; câu hỏi khác → tự hành (nếu bật) → web → chat. Nhãn "Sửa game" luôn ưu tiên (chạm ✕ để thoát). Tạo game/dự án không còn tắt công cụ khác.
+- Giữ an toàn: tự hành vẫn chỉ chạy Offline (không tốn phí GPT); chạy lệnh và ghi tệp vẫn hỏi trước theo Quyền của AI.
+- Menu +: mục mới "Bật tất cả công cụ" (hộp xác nhận cấp Internet + chạy lệnh Termux + đọc tệp; bật tự hành nếu đang Offline) / "Tắt tất cả công cụ". Nhiều công cụ bật → một nhãn "AI tự chọn: Tự hành · Dự án · Terminal · Web ✕" (chạm để tắt hết).
+- Tệp: ToolRouter.kt (mới), ChatIntent.kt (words), ProjectAgent.kt (mã 5, gợi ý tạo test), MainActivity.kt (route trong send, bỏ loại trừ, askAll, autoPossible/allToolsOn), ui/ChatScreen.kt (mục Bật tất cả, nhãn gộp, gợi ý ô nhập), build.gradle.kts (a05.33), ToolRouterTest (mới, 4), AutoUiTest (sửa 1 theo thiết kế mới, +1 turnAllToolsOnTogetherThenOffWithOneTap).
+- Kiểm thử: 166/166 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.33.
+- Ghi chú cho Tín: giới hạn 20 lượt GPT mỗi lần chạy cổng vẫn giữ (chống phát sinh phí).
+

@@ -154,10 +154,11 @@ private fun AppRoot(
     var showTasks by remember { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var lookupStarted by remember { mutableLongStateOf(0L) }
-    var webOn by rememberSaveable { mutableStateOf(prefs.webOn && !autoOn) }
+    var webOn by rememberSaveable { mutableStateOf(prefs.webOn) }
     var askInternet by remember { mutableStateOf(false) }
-    var agentOn by rememberSaveable { mutableStateOf(prefs.agentOn && !autoOn) }
+    var agentOn by rememberSaveable { mutableStateOf(prefs.agentOn) }
     var askTerminal by remember { mutableStateOf(false) }
+    var askAll by remember { mutableStateOf(false) }
     var askWrite by remember { mutableStateOf(false) }
     // "AI tự đọc & sửa dự án": the AI works in the folder open in Kho mã → Trên máy.
     var projectOn by rememberSaveable { mutableStateOf(prefs.projectOn) }
@@ -184,6 +185,10 @@ private fun AppRoot(
     /** "AI đọc & sửa" works on GitHub when Kho mã shows an open GitHub repository, else on the phone (Termux). */
     fun onGitHub() = !repoState.onDevice && repoState.repo != null && repoState.ref != null && permissions.allows(AiPermission.GITHUB)
     fun projectAllowed() = if (onGitHub()) permissions.allows(AiPermission.GITHUB) else permissions.allows(AiPermission.READ_FILES)
+    /** A05.33 "Bật tất cả": tự hành only runs Offline (no GPT cost), so in GPT modes "all" means the other three. */
+    fun autoPossible() = autoAvailable && mode == AssistantMode.OFFLINE
+    fun allToolsOn() = webOn && permissions.allows(AiPermission.INTERNET) && agentOn && permissions.allows(AiPermission.RUN_TERMUX) &&
+        projectOn && projectAllowed() && (autoOn || !autoPossible())
     var githubToken by remember { mutableStateOf("") }
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
@@ -697,7 +702,6 @@ private fun AppRoot(
     }
 
     fun startGame(request: String) {
-        agentOn = false; webOn = false; projectOn = false
         persist()
         runTurn {
             val slug = GameStudio.slug(request, withContext(Dispatchers.IO) { games.list() })
@@ -728,7 +732,7 @@ private fun AppRoot(
             persist()
             return
         }
-        projectOn = true; agentOn = false; webOn = false
+        projectOn = true
         persist()
         runTurn {
             messages += ChatMessage(nextMessageId++, "Mình tự tạo dự án: *${request.take(80)}* trong Termux (`~`). " +
@@ -748,9 +752,14 @@ private fun AppRoot(
         if (!restore) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
         val github = onGitHub()
         val projectReady = !restore && projectOn && projectAllowed()
+        val terminalReady = agentOn && permissions.allows(AiPermission.RUN_TERMUX)
+        // A05.33: several tools can be on together; each message goes to the one it needs (one tool on: as before).
+        val route = ToolRouter.route(question, ToolSet(auto = autoEnabled(), web = webOn && permissions.allows(AiPermission.INTERNET),
+            terminal = terminalReady, project = projectReady))
         // A folder/file from Bộ nhớ máy (or from the open GitHub repository) is the project itself: with "AI đọc & sửa" on, the project AI takes it.
-        val useProject = projectReady && (attached == null || attached.needs == (if (github) AiPermission.GITHUB else AiPermission.READ_FILES))
-        val toolsOn = projectReady || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
+        val useProject = projectReady &&
+            (if (attached == null) route == ToolRoute.PROJECT else attached.needs == (if (github) AiPermission.GITHUB else AiPermission.READ_FILES))
+        val toolsOn = projectReady || terminalReady
         val detected = if (!restore && !hasAttachment) ChatIntent.detect(question) else null
         val createProject = if (autoEnabled()) {
             AutoPlan.newProject(question) || (detected == ChatIntentKind.NEW_PROJECT &&
@@ -763,7 +772,8 @@ private fun AppRoot(
             return
         }
         val game = activeGame
-        if (game != null && !restore && !hasAttachment && !useProject) {
+        // "Sửa game" chip on: messages change that game (tap ✕ on the chip to leave), whatever tools are on.
+        if (game != null && !restore && !hasAttachment) {
             improveGame(game, question)
             return
         }
@@ -774,7 +784,7 @@ private fun AppRoot(
             persist()
             return
         }
-        val lookup = if (autoEnabled() && !useProject && !agentOn) AutoPlan.plan(question, project = false, attached = hasAttachment) else null
+        val lookup = if (route == ToolRoute.AUTO && !useProject) AutoPlan.plan(question, project = false, attached = hasAttachment) else null
         if (lookup != null && !restore) lookupStarted = System.currentTimeMillis()
         persist()
         runTurn {
@@ -787,7 +797,7 @@ private fun AppRoot(
                 if (github) runGitHubProject(task, selectedMode, explore) else runProject(task, selectedMode, explore)
                 return@runTurn
             }
-            if (!restore && !autoEnabled() && attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
+            if (!restore && attached == null && route == ToolRoute.TERMINAL) {
                 runAgent(question, history, selectedMode)
                 return@runTurn
             }
@@ -795,7 +805,7 @@ private fun AppRoot(
             val fixed = if (attached == null) ChatIntent.fixTypos(question) else question
             val heard = if (fixed != question) " • hiểu là “${fixed.take(40)}”" else ""
             val filePrompt = attached?.prompt?.let { p -> withContext(Dispatchers.Default) { p(question) } }
-            val useWeb = !autoEnabled() && !hasAttachment && webOn && permissions.allows(AiPermission.INTERNET)
+            val useWeb = !hasAttachment && route == ToolRoute.WEB
             val research = lookup?.let { networkWindow(lookupStarted).lookup(it) }
             if (lookup != null) {
                 lookupStarted = 0L
@@ -913,6 +923,9 @@ private fun AppRoot(
                 autoAvailable = autoAvailable,
                 autoOn = autoEnabled(),
                 onToggleAuto = { if (autoOn) autoOn = false else askAuto = true },
+                allOn = allToolsOn(),
+                onToggleAll = { if (allToolsOn()) { autoOn = false; webOn = false; agentOn = false; projectOn = false } else askAll = true },
+                onAllOff = { autoOn = false; webOn = false; agentOn = false; projectOn = false },
                 onTasks = { showTasks = true },
                 gameLabel = activeGame,
                 onClearGame = { activeGame = null },
@@ -923,14 +936,14 @@ private fun AppRoot(
                 },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
-                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { autoOn = false; agentOn = false; projectOn = false } } else askInternet = true
+                    if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
                 },
                 agentOn = agentOn && permissions.allows(AiPermission.RUN_TERMUX),
                 agentAsks = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND),
                 onToggleAgent = {
                     when {
                         agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = false
-                        permissions.allows(AiPermission.RUN_TERMUX) -> { autoOn = false; agentOn = true; webOn = false; projectOn = false }
+                        permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = true
                         else -> askTerminal = true
                     }
                 },
@@ -940,7 +953,7 @@ private fun AppRoot(
                 onToggleProject = {
                     when {
                         projectOn && projectAllowed() -> projectOn = false
-                        projectAllowed() -> { projectOn = true; agentOn = false; webOn = false }
+                        projectAllowed() -> projectOn = true
                         else -> askProject = true
                     }
                 },
@@ -1187,7 +1200,7 @@ private fun AppRoot(
     if (askAuto) MonoDialog(
         "Bật AI tự hành?",
         if (permissions.paused) "Quyền đang tạm dừng. Mở Quyền của AI để tiếp tục."
-        else "Dùng Qwen trên máy, tắt GPT và Terminal tự do. Tra chủ đề ngắn trên Wikipedia, thêm Wikidata khi chọn đối chiếu. Chỉ đọc liên kết tài liệu được hỗ trợ. " +
+        else "Dùng Qwen trên máy, tắt GPT. Tra chủ đề ngắn trên Wikipedia, thêm Wikidata khi chọn đối chiếu. Chỉ đọc liên kết tài liệu được hỗ trợ. " +
             "Lưu cấu trúc dự án trên máy. Theo dõi bản dựng khi bạn gửi mã A05. Sửa và kiểm thử tệp trên máy cần Termux.\n\n" +
             "Mỗi lượt tối đa 10 phút, kể cả khi tắt màn hình. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
         if (permissions.paused) "Đóng" else "Cho phép và bật",
@@ -1197,7 +1210,7 @@ private fun AppRoot(
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET)
                 permissionStore.save(permissions)
                 mode = AssistantMode.OFFLINE
-                agentOn = false; webOn = false; autoOn = true
+                autoOn = true
                 if (android.os.Build.VERSION.SDK_INT >= 33 &&
                     appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -1214,7 +1227,7 @@ private fun AppRoot(
             askInternet = false
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET)
-                permissionStore.save(permissions); autoOn = false; agentOn = false; projectOn = false; webOn = true
+                permissionStore.save(permissions); webOn = true
             }
         },
         onDismiss = { askInternet = false }
@@ -1228,10 +1241,36 @@ private fun AppRoot(
             askTerminal = false
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.RUN_TERMUX)
-                permissionStore.save(permissions); autoOn = false; agentOn = true; webOn = false; projectOn = false
+                permissionStore.save(permissions); agentOn = true
             }
         },
         onDismiss = { askTerminal = false }
+    )
+    if (askAll) MonoDialog(
+        "Bật tất cả công cụ?",
+        if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else "AI tự chọn công cụ cho từng tin nhắn: lệnh → Terminal; mã, lỗi, dự án → AI đọc & sửa thư mục đang mở ở Kho mã; " +
+            (if (autoPossible()) "câu hỏi khác → AI tự hành (Qwen trên máy, tra cứu, không tốn phí GPT)."
+            else "câu hỏi khác → tra cứu web. AI tự hành chỉ chạy ở chế độ Offline nên chưa bật.") +
+            "\n\nCấp quyền: Internet, chạy lệnh Termux, đọc tệp. Ghi tệp và chạy lệnh vẫn hỏi trước theo Quyền của AI. " +
+            "Chạm nhãn \"AI tự chọn\" trên ô nhập để tắt hết.",
+        if (permissions.paused) "Đóng" else "Bật tất cả",
+        onConfirm = {
+            askAll = false
+            if (!permissions.paused && !responding) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET + AiPermission.RUN_TERMUX + AiPermission.READ_FILES)
+                permissionStore.save(permissions)
+                webOn = true; agentOn = true
+                projectOn = projectAllowed()
+                if (autoPossible()) {
+                    autoOn = true
+                    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                        appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        },
+        onDismiss = { askAll = false }
     )
     if (askWrite) MonoDialog(
         "Cho phép AI ghi và sửa mã?",
@@ -1261,7 +1300,7 @@ private fun AppRoot(
             pendingNewProject = null
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)
-                permissionStore.save(permissions); projectOn = true; agentOn = false; webOn = false
+                permissionStore.save(permissions); projectOn = true
                 if (request != null) startNewProject(request)
             }
         },

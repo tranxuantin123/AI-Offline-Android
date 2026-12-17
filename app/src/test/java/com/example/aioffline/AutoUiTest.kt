@@ -23,7 +23,8 @@ import org.robolectric.annotation.Config
 class AutoUiTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun consentGrantsInternetOnlyAndTurnsOffPaidModeAndFreeShell() {
+    // A05.33: tools stay on together (Tín: "luôn bật để AI có thể tự động hoá"); tự hành still turns paid GPT off.
+    @Test fun consentGrantsInternetOnlyAndTurnsOffPaidMode() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         val app = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -45,10 +46,33 @@ class AutoUiTest {
             compose.waitForIdle()
             assertEquals(setOf(AiPermission.INTERNET), PermissionStore(app).load().granted)
             assertEquals(AssistantMode.OFFLINE, prefs.mode)
-            assertTrue(prefs.autoOn && !prefs.agentOn && !prefs.webOn)
-            compose.onNodeWithText("AI tự hành · Qwen + tra cứu").performClick()
+            assertTrue(prefs.autoOn && prefs.agentOn && prefs.webOn)
+            // Terminal is not allowed yet, so the label lists the two tools that work; tapping it turns everything off.
+            compose.onNodeWithText("AI tự chọn: Tự hành · Web").performClick()
             compose.waitForIdle()
-            assertFalse(prefs.autoOn)
+            assertFalse(prefs.autoOn || prefs.agentOn || prefs.webOn)
+        }
+    }
+
+    @Test fun turnAllToolsOnTogetherThenOffWithOneTap() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = UiPrefs(app)
+        prefs.mode = AssistantMode.OFFLINE
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithContentDescription("Công cụ").performClick()
+            compose.onNodeWithText("Bật tất cả công cụ").performClick()
+            compose.onNodeWithText("Bật tất cả").performClick()
+            compose.waitForIdle()
+            assertEquals(setOf(AiPermission.INTERNET, AiPermission.RUN_TERMUX, AiPermission.READ_FILES), PermissionStore(app).load().granted)
+            assertTrue(prefs.autoOn && prefs.webOn && prefs.agentOn && prefs.projectOn)
+            assertEquals(AssistantMode.OFFLINE, prefs.mode)
+            compose.onNodeWithText("AI tự chọn: Tự hành · Dự án · Terminal · Web").assertExists()
+            compose.onNodeWithContentDescription("Công cụ").performClick()
+            compose.onNodeWithText("Tắt tất cả công cụ").performClick()
+            compose.waitForIdle()
+            assertFalse(prefs.autoOn || prefs.webOn || prefs.agentOn || prefs.projectOn)
         }
     }
 
