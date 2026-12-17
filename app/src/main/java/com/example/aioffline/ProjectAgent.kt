@@ -248,13 +248,15 @@ internal object ProjectAgent {
  * Reads need no confirmation; each write goes through [confirm] (diff), is checked against the hash the AI read, and is backed up.
  */
 internal class ProjectRunner(
-    private val files: LocalFiles,
+    private val files: ProjectFiles,
     private val ask: suspend (prompt: String) -> AssistantReply,
     private val confirm: suspend (path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean) -> Boolean,
     private val say: (text: String, source: String) -> Unit,
     private val canRead: () -> Boolean = { true },
     private val runTest: suspend (command: String, root: String) -> RunResult? = { _, _ -> RunResult(error = "Chưa bật kiểm thử qua Terminal.") },
-    private val onCheckpoint: (ProjectCheckpoint) -> Unit = {}
+    private val onCheckpoint: (ProjectCheckpoint) -> Unit = {},
+    private val autoVerify: Boolean = false,
+    private val requireNewFolder: Boolean = false
 ) {
     private val io = kotlinx.coroutines.Dispatchers.IO
     private suspend fun <T> gw(block: () -> T): T = kotlinx.coroutines.withContext(io) { block() }
@@ -289,20 +291,46 @@ internal class ProjectRunner(
         var lastTest: String? = null
         var changedSinceTest = false
         var newProject = resume != null
+        var profile = scan.testCommand
+        var changedCode = false
+        var repairHint = ""
+        var reminderSent = false
         fun verification(): String = if (lastTest == null) "CHƯA KIỂM THỬ TRONG LƯỢT NÀY" else if (changedSinceTest) "ĐÃ SỬA SAU KIỂM THỬ — cần chạy lại" else lastTest!!
         fun checkpoint() {
+            if (requireNewFolder && !newProject) return
             onCheckpoint(ProjectCheckpoint(root, task.take(300), (resume?.recent.orEmpty() + done).takeLast(8), verification()))
         }
         checkpoint()
         while (true) {
+            if (!canRead()) { say("Quyền đọc tệp đã tắt, AI dừng.", "Dự án"); return null }
             val reply = ask(prompt)
             val noModel = reply.source == "Bộ nhớ" || reply.source == "Cục bộ"
-            val action = if (noModel || done.size >= ProjectAgent.MAX_STEPS) null else ProjectAgent.parse(reply.text)
+            val budget = !noModel && done.size < ProjectAgent.MAX_STEPS
+            val proposed = if (budget) ProjectAgent.parse(reply.text) else null
+            val verify = autoVerify && budget && tests < ProjectAgent.MAX_TESTS && root != home && changedCode
+            val action = when {
+                requireNewFolder && !newProject && proposed != null &&
+                    proposed !is ProjectAction.Plan && proposed !is ProjectAction.NewProject ->
+                    ProjectAction.Invalid("Phải tạo thư mục mới bằng NEW trước. Không làm việc ngay trong thư mục nhà.")
+                proposed != null -> proposed
+                verify && changedSinceTest && profile != null -> ProjectAction.Test(profile)
+                verify && !reminderSent && lastTest == "FAIL" && !changedSinceTest -> {
+                    reminderSent = true
+                    prompt = ProjectAgent.nextPrompt(task, project, done,
+                        "Chưa xong. Kiểm thử thất bại. READ tệp lỗi, EDIT rồi TEST lại.\n$repairHint",
+                        ProjectAgent.MAX_STEPS - done.size, ProjectAgent.MAX_WRITES - writes)
+                    continue
+                }
+                else -> null
+            }
             if (action == null) {
+                if (requireNewFolder && !newProject) return reply.copy(text = "Chưa tạo được thư mục dự án. Không ghi tệp.")
                 val state = verification()
                 checkpoint()
                 val end = if (done.size >= ProjectAgent.MAX_STEPS) "Đã hết giới hạn bước." else "Đã kết thúc lượt."
-                return reply.copy(text = reply.text + "\n\nTiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử. $end\nKết quả xác minh: $state.")
+                val summary = if (autoVerify && changedCode && state != "PASS")
+                    "Thay đổi chưa được xác minh. Gõ **tiếp tục** để kiểm tra lại." else reply.text
+                return reply.copy(text = summary + "\n\nTiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử. $end\nKết quả xác minh: $state.")
             }
             if (!canRead()) { say("Quyền đọc tệp đã tắt, AI dừng.", "Dự án"); return null }
             val label = ProjectAgent.label(action, root, home)
@@ -319,7 +347,7 @@ internal class ProjectRunner(
                         val abs = inside(path)
                         when {
                             writes >= ProjectAgent.MAX_WRITES -> "Hết lượt thay đổi."
-                            isNew && (newProject || done.any { !it.startsWith("Kế hoạch:") }) -> "NEW chỉ dùng đầu nhiệm vụ, sau PLAN."
+                            isNew && (newProject || (!requireNewFolder && done.any { !it.startsWith("Kế hoạch:") })) -> "NEW chỉ dùng đầu nhiệm vụ, sau PLAN."
                             abs == null || abs == root -> outside
                             !confirm(ProjectAgent.relative(root, abs) + "/", CodeEdit.diff("", "Tạo thư mục mới"), true) -> {
                                 stop = true; say("Bạn đã bỏ qua việc tạo thư mục.", "Dự án"); ""
@@ -328,13 +356,17 @@ internal class ProjectRunner(
                                 val created = gw { files.mkdir(root, ProjectAgent.relative(root, abs)) }
                                 writes++; wrote = true; changedSinceTest = true
                                 say("Đã tạo thư mục $created", "Dự án")
-                                if (isNew) { root = created; project = LocalFiles.label(root, home); newProject = true; seen.clear() }
+                                if (isNew) {
+                                    root = created; project = LocalFiles.label(root, home); newProject = true
+                                    seen.clear(); profile = null
+                                }
                                 "Đã tạo thư mục. Thư mục làm việc: $project."
                             }
                         }
                     }
                     is ProjectAction.Test -> {
-                        if (tests >= ProjectAgent.MAX_TESTS) "Hết lượt kiểm thử."
+                        if (autoVerify && root == home) "Hãy chọn thư mục dự án riêng để kiểm thử."
+                        else if (tests >= ProjectAgent.MAX_TESTS) "Hết lượt kiểm thử."
                         else {
                             val command = ProjectAgent.testCommand(action.profile)!!
                             val result = runTest(command, root)
@@ -343,6 +375,9 @@ internal class ProjectRunner(
                                 tests++
                                 val status = ProjectAgent.testStatus(result, action.profile)
                                 lastTest = status; changedSinceTest = false
+                                profile = action.profile
+                                repairHint = result.output.takeLast(650)
+                                reminderSent = false
                                 say("Kiểm thử ${action.profile}: $status (mã thoát: ${result.exit ?: "—"})", "Dự án")
                                 "$status (mã thoát: ${result.exit ?: "—"})\n" + (result.error ?: result.output).takeLast(850)
                             }
@@ -406,7 +441,20 @@ internal class ProjectRunner(
                 "Lỗi: " + e.message
             }
             if (stop) return null
-            if (wrote) changedSinceTest = true
+            if (wrote) {
+                changedSinceTest = true
+                val path = when (action) {
+                    is ProjectAction.Create -> action.path
+                    is ProjectAction.Edit -> action.path
+                    else -> null
+                }
+                if (path != null) {
+                    val name = path.substringAfterLast('/')
+                    val entry = FsEntry(name, path, false, 0)
+                    profile = ProjectScan.of(listOf(entry)).testCommand ?: profile
+                    if (!name.endsWith(".md", ignoreCase = true)) changedCode = true
+                }
+            }
             val explain = action is ProjectAction.Edit || action is ProjectAction.Create || action is ProjectAction.Invalid || view.startsWith("Lỗi") || view == outside
             if (!wrote) say(label + if (explain) ": " + view.take(200) else "", reply.source + " • Dự án")
             done += label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else if (action is ProjectAction.Test) " → " + view.lineSequence().firstOrNull().orEmpty() else "")

@@ -14,8 +14,16 @@ internal data class FsFile(val path: String, val size: Long, val sha: String, va
 /** [setup]: the gateway must be started or updated in Termux (ai-on --update --allow-run) before files can be opened. */
 internal class FsException(message: String, val setup: Boolean = false) : Exception(message)
 
+internal interface ProjectFiles {
+    fun list(path: String?): FsListing
+    fun mkdir(root: String, relative: String): String
+    fun read(path: String): FsFile
+    fun search(path: String, query: String): FsSearch
+    fun write(path: String, text: String, sha: String): Pair<String, String>
+}
+
 /** Project files in Termux through the gateway (/fs/list, /fs/read, /fs/write): read, and write with a backup of the old version. */
-internal class LocalFiles(private val pairing: String) {
+internal class LocalFiles(private val pairing: String) : ProjectFiles {
     companion object {
         private const val BASE = "http://127.0.0.1:18787"
         private const val MAX_RESPONSE = 4_000_000
@@ -92,14 +100,14 @@ internal class LocalFiles(private val pairing: String) {
         finally { c.disconnect() }
     }
 
-    fun list(path: String?): FsListing = parseListing(call("/fs/list", JSONObject().put("path", path ?: "~")))
-    fun mkdir(root: String, relative: String): String =
+    override fun list(path: String?): FsListing = parseListing(call("/fs/list", JSONObject().put("path", path ?: "~")))
+    override fun mkdir(root: String, relative: String): String =
         call("/fs/mkdir", JSONObject().put("root", root).put("path", relative)).getString("path")
-    fun read(path: String): FsFile = parseFile(call("/fs/read", JSONObject().put("path", path)))
+    override fun read(path: String): FsFile = parseFile(call("/fs/read", JSONObject().put("path", path)))
     /** File names and lines under [path] containing [query] (case and Vietnamese marks ignored). */
-    fun search(path: String, query: String): FsSearch = parseSearch(call("/fs/search", JSONObject().put("path", path).put("query", query), 30_000))
+    override fun search(path: String, query: String): FsSearch = parseSearch(call("/fs/search", JSONObject().put("path", path).put("query", query), 30_000))
     /** [sha] is the hash the file had when read ("" for a new file); returns the backup path ("" when new). */
-    fun write(path: String, text: String, sha: String): Pair<String, String> {
+    override fun write(path: String, text: String, sha: String): Pair<String, String> {
         val o = call("/fs/write", JSONObject().put("path", path).put("text", text).put("sha", sha), 60_000)
         return o.optString("sha") to o.optString("backup")
     }

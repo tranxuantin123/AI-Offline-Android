@@ -339,3 +339,12 @@
 - Rủi ro: Qwen 1.7B có thể không theo đúng giao thức (PLAN/NEW/CREATE) hoặc viết mã lỗi; cần cổng `ai-on --allow-run` đang chạy. Câu trả lời chat thường 3 phút là do mô hình trên máy chậm — chưa xử lý.
 - CI build A05.22 ĐẠT (commit ba29d70, lần chạy 8). APK 27.981.609 byte, SHA-256 74558c49…d07d (khớp digest), chứng chỉ a420f913…, v1.3-a05.22, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Chờ Tín cập nhật trong app rồi thử "làm một game".
 - 18:17 (giờ máy Tín): máy đã lên v1.3-a05.21 · commit 8ccad1f bằng cập nhật trong app (LIVE-VERIFIED A05.19 → A05.21, giữ 12 cuộc trò chuyện). A05.22 (ba29d70, lần build 8) đã tải + kiểm tra chữ ký trên máy, chấm xanh, chờ bấm Cài đặt.
+
+### 17/12/2026 — A05.23 · AI tự hành không cần VPS (TESTED, chưa LIVE)
+
+- Bản thử của GPT trên nhánh riêng xuất phát từ a36c765. [Hướng dẫn và các bước nghiệm thu](A05-23-TU-HANH.md).
+- Tùy chọn Chat → + → AI tự hành mặc định tắt. Chỉ cấp quyền Internet khi đồng ý, ép chế độ mô hình cục bộ. Tắt tự hành khi đổi sang GPT, web thủ công hay Terminal tự do.
+- Tra cứu Wikipedia và chín trang tài liệu lập trình cố định. Luồng dự án chỉ nhận tên API đã đối chiếu. Không đưa văn bản web vào yêu cầu chạy công cụ. Chờ kết nối tối đa hai phút, khôi phục được tra cứu chat đang chờ khi mở lại. Lượt chủ động có dịch vụ nền trước và nút Dừng, tối đa mười phút. Không phát lại thao tác ghi.
+- Tự nhận yêu cầu tạo dự án, yêu cầu thư mục mới trước khi ghi, phát hiện kiểm thử bị bỏ sót, yêu cầu sửa và xác minh lại. Có thể duyệt cùng lệnh kiểm thử trong cùng thư mục cho lượt này. Các thay đổi GitHub vẫn chờ người dùng duyệt. Giới hạn 24 bước, 10 thay đổi và 3 lần kiểm thử.
+- Đã kiểm tra trên máy phát triển với JDK 17, Gradle 8.7, Android SDK 34. Đóng gói debug và uiTest lite thành công. 134/134 uiTest JVM đạt, không bỏ qua bài nào khi bật LIVE_GATEWAY, LIVE_WEB, LIVE_DOCS. Có kết nối thực đến Wikipedia, GitHub công khai và các trang tài liệu. 34/34 bài Python của cổng đạt.
+- Robolectric API 34 kiểm tra đồng ý, hủy, quyền, chuyển chế độ và nút Dừng cũ. Cổng chạy trong thư mục thử riêng với phản hồi mô hình theo kịch bản, chạy unittest thật trên mã sai, nhận mã thoát 1, sửa rồi chạy lại đạt 0. Chưa đo chất lượng Qwen hay chạy nền khi khóa màn hình trên RedMagic. Chưa ký bằng khóa A05 trên máy phát triển.

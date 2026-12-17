@@ -77,7 +77,7 @@ internal fun PermissionsScreen(settings: PermissionSettings, onChange: (Permissi
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.title, style = MaterialTheme.typography.bodyLarge, color = c.text)
-                            if (p == AiPermission.INTERNET) Text("Tra cứu Wikipedia: nút + → Tìm trên web", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            if (p == AiPermission.INTERNET) Text("Chat → + → AI tự hành hoặc Tìm trên web", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (p == AiPermission.READ_FILES) Text("Kho mã → Trên máy: xem tệp trong Termux", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (p == AiPermission.WRITE_CODE) Text("Lưu tệp sau khi xem khác biệt, có sao lưu", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (p == AiPermission.RUN_TERMUX) Text("Terminal: cần ai-on --allow-run trong Termux", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)

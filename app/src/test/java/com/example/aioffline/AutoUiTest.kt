@@ -1,0 +1,78 @@
+package com.example.aioffline
+
+import android.app.Application
+import android.content.Intent
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w392dp-h850dp-xhdpi")
+class AutoUiTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun consentGrantsInternetOnlyAndTurnsOffPaidModeAndFreeShell() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = UiPrefs(app)
+        prefs.mode = AssistantMode.AUTO_GPT
+        prefs.agentOn = true
+        prefs.webOn = true
+        assertFalse(prefs.autoOn)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithContentDescription("Công cụ").performClick()
+            compose.onNodeWithText("AI tự hành").performClick()
+            compose.onNodeWithText("Hủy").performClick()
+            compose.waitForIdle()
+            assertTrue(PermissionStore(app).load().granted.isEmpty())
+            assertFalse(prefs.autoOn)
+            compose.onNodeWithContentDescription("Công cụ").performClick()
+            compose.onNodeWithText("AI tự hành").performClick()
+            compose.onNodeWithText("Cho phép và bật").performClick()
+            compose.waitForIdle()
+            assertEquals(setOf(AiPermission.INTERNET), PermissionStore(app).load().granted)
+            assertEquals(AssistantMode.OFFLINE, prefs.mode)
+            assertTrue(prefs.autoOn && !prefs.agentOn && !prefs.webOn)
+            compose.onNodeWithText("AI tự hành · Qwen + tra cứu").performClick()
+            compose.waitForIdle()
+            assertFalse(prefs.autoOn)
+        }
+    }
+
+    @Test fun delayedStopNotificationCannotStopNextTask() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val controller = Robolectric.buildService(AutoTaskService::class.java).create()
+        val service = controller.get()
+        var stops = 0
+        val old = AutoTaskService.start(app) { fail("First task already finished") }
+        assertNotNull(old)
+        AutoTaskService.finish(app, old)
+        val current = AutoTaskService.start(app) { stops++ }
+        try {
+            assertNotNull(current)
+            service.onStartCommand(Intent().putExtra("turn", current), 0, 1)
+            assertNotNull(shadowOf(service).lastForegroundNotification)
+            service.onStartCommand(Intent("stop").putExtra("turn", old), 0, 2)
+            assertEquals(0, stops)
+            service.onStartCommand(Intent("stop").putExtra("turn", current), 0, 3)
+            assertEquals(1, stops)
+        } finally {
+            AutoTaskService.finish(app, current)
+            controller.destroy()
+        }
+    }
+}
