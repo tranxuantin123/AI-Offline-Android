@@ -52,6 +52,15 @@ class ChatIntentTest {
     }
 
     @Test
+    fun vagueEditAsksWhatToChange() {
+        for (t in listOf("sữa", "sửa", "sửa mã", "sua ma di", "sửa dự án này", "fix code")) assertTrue(t, ChatIntent.vagueEdit(t))
+        for (t in listOf("sửa lỗi", "fix bug", "sửa lỗi nút Gửi trong main.py", "đọc dự án", "tiếp tục", "", "thêm nút xóa")) {
+            assertTrue(t, !ChatIntent.vagueEdit(t))
+        }
+        assertTrue(ChatIntent.EXPLORE_TASK.length <= 300)
+    }
+
+    @Test
     fun guideNamesFolderAndSwitch() {
         for (k in ChatIntentKind.values()) {
             val g = ChatIntent.guide(k, "~/app")

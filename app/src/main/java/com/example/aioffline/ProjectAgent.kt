@@ -246,7 +246,7 @@ internal class ProjectRunner(
     private suspend fun <T> gw(block: () -> T): T = kotlinx.coroutines.withContext(io) { block() }
 
     /** The model's final answer, or null when the run stopped early (the reason was already said). */
-    suspend fun run(task: String, startPath: String, resume: ProjectCheckpoint? = null): AssistantReply? {
+    suspend fun run(task: String, startPath: String, resume: ProjectCheckpoint? = null, explore: Boolean = false): AssistantReply? {
         if (!canRead()) { say("Quyền đọc tệp đã tắt.", "Dự án"); return null }
         val setupHint = "\n\nTrong Termux chạy:\n```bash\nai-on --update --allow-run\n```"
         val start = try { gw { files.list(startPath) } } catch (e: FsException) {
@@ -257,7 +257,16 @@ internal class ProjectRunner(
         }
         var root = start.path; val home = start.home
         var project = LocalFiles.label(root, home)
-        val listing = ProjectAgent.listingView(start, root)
+        // Read the folder first (no model): what kind of code it is, main files, tests.
+        val scan = ProjectScan.of(start.entries)
+        val known = scan.summary(project)
+        if (resume == null) {
+            if (explore && !scan.hasCode) {
+                say("$known\nMở đúng thư mục dự án trong **Kho mã → Bộ nhớ máy** rồi gõ lại.", "Dự án"); return null
+            }
+            say("Đã đọc thư mục: $known", "Dự án")
+        }
+        val listing = "Nhận diện: $known\n" + ProjectAgent.listingView(start, root)
         var prompt = if (resume == null) ProjectAgent.firstPrompt(task, project, listing) else ProjectAgent.resumePrompt(resume, project, listing)
         val done = mutableListOf<String>()
         val seen = mutableMapOf<String, String>()   // file -> hash when the AI last read or wrote it

@@ -201,3 +201,15 @@
 - Tín tự vá `~/a03_gateway.py` chạy CPU (`--device none -ngl 0`, giống bản cổng mới) rồi chạy `A05_MODEL=…qwen3-1.7b-q4_k_m.gguf A05_THREADS=6 ai-on --allow-run`: cổng sẵn sàng, 3 lượt chat cục bộ, chữ đầu 0,4–2,8 giây, xong 3,1–4,7 giây → LIVE-VERIFIED cổng + Qwen 1.7B chạy CPU.
 - Tín gõ `ai-on --update --allow-run` ngay trong phiên đang chạy cổng → lệnh không chạy (chỉ là chữ nhập vào cổng). Cần Ctrl+C trước. Lưu ý: không đặt `A05_MODEL` thì ai-on chọn tệp .gguf lớn nhất trong Download (có thể là Qwen3.5-122B) → luôn giữ `A05_MODEL=…qwen3-1.7b…`.
 - 10:47: Tín Ctrl+C rồi chạy `A05_MODEL=…qwen3-1.7b… A05_THREADS=6 ai-on --update --allow-run` → cổng READY lại. Tín kiểm tra `grep -c "A XT AI" ~/a03_gateway.py` = 1 → LIVE-VERIFIED: điện thoại đã chạy cổng mới (lời dặn A05.13). Chờ Tín thử "sữa mã" trên app A05.13.
+
+### LIVE 10:51 17/12 (ảnh app của Tín) — A05.13
+- Gõ "sữa mã" → app tự hướng dẫn + nút "Bật AI đọc & sửa dự án"/"Mở Kho mã"; bấm nút → "Đã bật AI đọc & sửa" → LIVE-VERIFIED.
+- Gõ "sữa" kèm đính kèm "Thư mục: ~/A03_BF16" khi đang bật AI đọc & sửa → Qwen hiểu là "sửa" (nhờ lời dặn cổng mới) nhưng hỏi lại "Anh muốn sửa gì?"; tin nhắn đi đường chat thường vì có đính kèm (lỗi A05.13: đính kèm được ưu tiên hơn chế độ dự án).
+- Tín: "Sao ko đc như bạn tự đọc tự hiểu nó là mã gì" → muốn AI tự đọc dự án, không hỏi lại.
+
+### A05.14 — AI tự đọc dự án, tự nhận ra mã gì (17/12/2026, Claude) — TESTED
+- Đang bật "AI đọc & sửa": đính kèm thư mục/tệp từ Bộ nhớ máy giờ đi vào AI dự án (tệp đang mở được ghi vào nhiệm vụ). Đính kèm GitHub/Terminal vẫn đi chat thường.
+- `ProjectScan.kt` mới: app tự quét thư mục (không cần mô hình) → loại dự án (Python, Node.js, Android/Gradle, Kotlin, Web…), số tệp mã, tệp chính (README, requirements/package.json, main/app/index…), có kiểm thử không và lệnh TEST nên dùng. Mỗi lượt dự án mới: app báo "Đã đọc thư mục: …" trong chat và đưa dòng "Nhận diện: …" vào đầu lời nhắc cho AI.
+- Lệnh mơ hồ ("sữa", "sửa mã", "sửa dự án này", "fix code"): không hỏi lại nữa, AI tự tìm hiểu: READ README/tệp chính → TEST nếu có → sửa lỗi rõ ràng, nếu không chắc thì chỉ báo dự án làm gì + lỗi + đề xuất. Thư mục không có mã (vd ~/A03_BF16 chỉ chứa .gguf) → báo ngay, không gọi mô hình.
+- Kiểm thử: app 87/87 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; ProjectScanTest 3, ChatIntentTest 7. APK v1.3-a05.14, 8.651.720 byte, SHA-256 c688c9f4d8499c4574f65b0343107037e3a4de012a3bc45611e0d5456f186e53, chứng chỉ a420f913…3b1a (cài đè được). Không đổi cổng. Chưa LIVE.
+- Giới hạn: Qwen 1.7B ngoại tuyến nhỏ, lời nhắc ≤2000 ký tự, trả lời ≤256 token → hiểu dự án ở mức cơ bản; dự án lớn/khó nên chọn chế độ GPT.

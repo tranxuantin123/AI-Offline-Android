@@ -74,6 +74,24 @@ internal object ChatIntent {
         }
     }
 
+    /**
+     * "sữa", "sửa mã", "sửa dự án này": asks for an edit without saying what to change
+     * (no file, feature or error named), so the project AI explores the project by itself first.
+     */
+    fun vagueEdit(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || '\n' in t || t.length > 60) return false
+        val w = tokens(t)
+        if (w.isEmpty() || w.size > MAX_WORDS || w.none { it in EDIT }) return false
+        val generic = EDIT + FILLER + (CODE + BUILDS - setOf("loi", "bug"))
+        return w.all { it in generic }
+    }
+
+    /** The task given to the project AI for a vague "sửa mã": find out what the code is, then fix what is clearly wrong. */
+    const val EXPLORE_TASK = "Tự tìm hiểu dự án rồi sửa: READ README và tệp chính để biết mã làm gì; " +
+        "nếu có kiểm thử thì TEST; tìm lỗi rõ ràng và sửa ít dòng; nếu không chắc thì không sửa, " +
+        "chỉ báo dự án làm gì, lỗi/điểm cần sửa và đề xuất."
+
     /** "sữa mã" / "sua ma" / "xửa lỗi" -> "sửa mã" / "sửa mã" / "sửa lỗi"; anything else is kept as typed. */
     fun fixTypos(text: String): String {
         val s = Normalizer.normalize(text, Normalizer.Form.NFC)

@@ -227,7 +227,7 @@ private fun AppRoot(
     }
 
     /** The AI reads (LIST/READ/FIND, no confirmation) and edits (EDIT/CREATE, diff + backup) files in one project folder. */
-    suspend fun runProject(question: String, selectedMode: AssistantMode) {
+    suspend fun runProject(question: String, selectedMode: AssistantMode, explore: Boolean = false) {
         val previous = projectCheckpoint
         val wantsResume = ProjectAgent.wantsResume(question)
         val resume = previous.takeIf { wantsResume }
@@ -259,7 +259,7 @@ private fun AppRoot(
             },
             onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
-        val final = runner.run(task, start, resume) ?: return
+        val final = runner.run(task, start, resume, explore && resume == null) ?: return
         val streamed = liveText.value.isNotBlank()
         liveText.value = ""
         messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án", animate = !streamed)
@@ -310,7 +310,10 @@ private fun AppRoot(
         val attached = attachment?.takeIf { permissions.allows(it.needs) }
         attachment = null
         messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
-        val toolsOn = (projectOn && permissions.allows(AiPermission.READ_FILES)) || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
+        val projectReady = projectOn && permissions.allows(AiPermission.READ_FILES)
+        // A folder/file from Bộ nhớ máy is the project itself: with "AI đọc & sửa" on, the project AI takes it.
+        val useProject = projectReady && (attached == null || attached.needs == AiPermission.READ_FILES)
+        val toolsOn = projectReady || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
         val intent = if (attached == null && !toolsOn) ChatIntent.detect(question) else null
         if (intent != null) {
             // A bare "sửa mã"/"sữa mã" etc.: guide the user and offer the project switch instead of asking the model.
@@ -323,8 +326,12 @@ private fun AppRoot(
         responding = true
         scope.launch {
             val selectedMode = mode
-            if (attached == null && projectOn && permissions.allows(AiPermission.READ_FILES)) {
-                runProject(question, selectedMode)
+            if (useProject) {
+                val openFile = attached?.label?.takeIf { it.startsWith("Tệp: ") && !ProjectAgent.wantsResume(question) }?.removePrefix("Tệp: ")
+                // "sữa", "sửa mã"…: nothing concrete asked, so the AI explores the project itself (like a programmer would).
+                val explore = ChatIntent.vagueEdit(question)
+                val task = (if (explore) ChatIntent.EXPLORE_TASK else ChatIntent.fixTypos(question)) + (openFile?.let { "\n(Tệp đang mở: $it)" } ?: "")
+                runProject(task, selectedMode, explore)
                 responding = false
                 liveText.value = ""
                 persist()
