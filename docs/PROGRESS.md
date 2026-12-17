@@ -286,3 +286,9 @@
 - Job `a05-native` (android.yml, của GPT) vẫn lỗi ở dòng 288 (chưa rõ bước; trùng việc với job `apk`). Việc cho GPT: xem lại hoặc bỏ job trùng.
 - Chờ Tín: cài bản này bằng tay 1 lần, mở Cài đặt → Cập nhật ứng dụng (phải báo "Đang dùng bản mới nhất", commit 407a879).
 
+### 17/12 16:21 (giờ máy Tín): A05.18 bản CI cài trên điện thoại — LIVE-VERIFIED
+- Tín tải APK từ link bản phát hành, cài đè thành công: giữ nguyên dữ liệu (12 cuộc trò chuyện), Giới thiệu = com.example.aioffline.a05ui • v1.3-a05.18.
+- Cài đặt → Cập nhật ứng dụng: chấm xanh "Đang dùng bản mới nhất", Đang dùng commit 407a879, Trên GitHub commit 407a879 · lần build 4 · 26,6 MB → app đọc được bản phát hành công khai từ điện thoại.
+- Kết nối: Cổng AI (Termux) đã ghép nối, Mô hình Termux sẵn sàng, Termux Bridge HTTP 200 (xanh); GPT chưa cấu hình.
+- Chưa LIVE: nút Tải bản mới + Cài đặt (cần một bản build mới hơn; lần đẩy mã tới sẽ tạo).
+
