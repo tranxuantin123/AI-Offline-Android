@@ -299,4 +299,6 @@
 - Tệp: GitHubClient.kt (request/ghi, sendEdit, branches, defaultBranch, ref), ui/CodeRepoScreen.kt (chọn nhánh, sửa, SendDialog, BranchDialog), ui/LocalFilesView.kt (EditorView/ProposalView/AiEditDialog dùng chung), MainActivity.kt (askEditAi dùng chung, theo dõi nhánh), UiState.kt (updateBranch), AppUpdate.kt (MAIN_BRANCH), ui/UpdateSettings.kt, build.gradle.kts (GIT_BRANCH, a05.19), GitHubWriteTest (6, máy chủ GitHub giả trên 127.0.0.1).
 - Kiểm thử: 108/108 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt; ảnh 4b hiển thị "Nhánh theo dõi".
 - Cần Tín: token GitHub Fine-grained chỉ cho kho AI-Offline-Android, Contents = Read and write, dán ở Kho mã → GitHub.
+- 17/12 10:20 UTC: CI build A05.19 ĐẠT (commit 92bfca1, lần chạy 5). APK 27.932.457 byte, SHA-256 3bfdfd5e…f92d (khớp digest), chứng chỉ a420f913…, v1.3-a05.19, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED.
+- Tín đang tạo token Fine-grained: chỉ kho AI-Offline-Android, Contents = Read and write, Metadata = Read-only (ảnh chụp đúng).
 
