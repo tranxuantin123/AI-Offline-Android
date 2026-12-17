@@ -338,3 +338,4 @@
 - Kiểm thử: 113/113 JVM PASS (2 bỏ qua có chủ đích; gồm kiểm thử thật NEW/CREATE/TEST qua cổng trên máy Claude); APK native build đạt, v1.3-a05.22.
 - Rủi ro: Qwen 1.7B có thể không theo đúng giao thức (PLAN/NEW/CREATE) hoặc viết mã lỗi; cần cổng `ai-on --allow-run` đang chạy. Câu trả lời chat thường 3 phút là do mô hình trên máy chậm — chưa xử lý.
 - CI build A05.22 ĐẠT (commit ba29d70, lần chạy 8). APK 27.981.609 byte, SHA-256 74558c49…d07d (khớp digest), chứng chỉ a420f913…, v1.3-a05.22, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Chờ Tín cập nhật trong app rồi thử "làm một game".
+- 18:17 (giờ máy Tín): máy đã lên v1.3-a05.21 · commit 8ccad1f bằng cập nhật trong app (LIVE-VERIFIED A05.19 → A05.21, giữ 12 cuộc trò chuyện). A05.22 (ba29d70, lần build 8) đã tải + kiểm tra chữ ký trên máy, chấm xanh, chờ bấm Cài đặt.
