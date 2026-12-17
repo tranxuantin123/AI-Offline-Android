@@ -301,4 +301,5 @@
 - Cần Tín: token GitHub Fine-grained chỉ cho kho AI-Offline-Android, Contents = Read and write, dán ở Kho mã → GitHub.
 - 17/12 10:20 UTC: CI build A05.19 ĐẠT (commit 92bfca1, lần chạy 5). APK 27.932.457 byte, SHA-256 3bfdfd5e…f92d (khớp digest), chứng chỉ a420f913…, v1.3-a05.19, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED.
 - Tín đang tạo token Fine-grained: chỉ kho AI-Offline-Android, Contents = Read and write, Metadata = Read-only (ảnh chụp đúng).
+- 17:21 (giờ máy Tín): token mới đã lưu trong app (Kho mã → GitHub: chấm xanh, "Đã kết nối • 7 kho", trước đó 8 kho → kho riêng tư không còn trong phạm vi token mới, đúng như chỉ chọn AI-Offline-Android + kho công khai chỉ đọc). Chưa thử ghi.
 
