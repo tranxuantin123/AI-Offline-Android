@@ -96,6 +96,8 @@ class ScreenshotTest {
             compose.onNodeWithText("Cho phép Terminal").performClick()
             compose.onNode(hasSetTextAction()).performTextInput("ls -la ~/storage")
             shot("9-terminal-$suffix")
+            compose.onNodeWithText("Chat").performClick()
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Bộ nhớ").performClick()
             shot("11-bo-nho-$suffix")
             compose.onNodeWithText("Chat").performClick()

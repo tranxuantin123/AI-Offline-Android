@@ -230,3 +230,14 @@
 - LIVE 11:53 17/12: bấm Trực tiếp, chat "1+1 bằng mấy" → "1+1 bằng 2.", nguồn "AI trong ứng dụng" → LIVE-VERIFIED: Qwen3 1.7B chạy trực tiếp trong app A05.15 (JNI, CPU) trên RedMagic. Còn chờ: thử khi tắt Termux, câu tiếng Việt dài/nhiều lượt, ô lập trình Coder 7B, RAM/nhiệt.
 - LIVE 11:54 17/12: nhập Qwen2.5-Coder-7B vào ô lập trình thành công: "Qwen lập trình: 4.36 GiB"; "Qwen trò chuyện: 1.19 GiB • đã nạp"; chế độ Trực tiếp. Cổng Termux, mô hình Termux, Termux Bridge (HTTP 200) vẫn xanh. Chờ: câu hỏi lập trình (chuyển sang 7B), thời gian trả lời.
 - LIVE 11:56 17/12: "viết hàm python kiểm tra số nguyên tố" → hàm `kiem_tra_so_nguyen_to` đúng (n<=1 False, thử chia tới √n) + giải thích tiếng Việt, khối mã có nút Sao chép, nguồn "AI trong ứng dụng" (câu lập trình → ô Coder 7B). Từ ảnh Cài đặt 11:54:56 đến ảnh trả lời 11:56:08 ≈ 70 giây gồm cả lúc gõ → LIVE-VERIFIED Coder 7B trong app. Hạn chế thấy rõ: chưa hiện từng chữ khi chờ.
+
+### A05.16 — Hiện từng chữ + Dừng, thời gian xử lý, Bộ nhớ vào menu, nhớ cài đặt, giọng nói (17/12/2026, Claude) — TESTED
+- Yêu cầu Tín: "Làm mục một (hiện từng chữ Qwen trong app) và thêm hiện thời gian xử lý, thanh menu bỏ phần Bộ nhớ ra, các thay đổi như tìm kiếm trên web thoát ra vô lại vẫn giữ nguyên, phần chat cũng vậy, vẫn chưa có xử lý ảnh và giọng nói".
+- Qwen trong app hiện từng chữ: JNI gọi `QwenListener.onText(byte[])` sau mỗi token (Kotlin bỏ ký tự UTF-8 chưa đủ byte: `Utf8.complete`); `QwenNative.cancel()` (biến atomic, kiểm tra cả khi đọc lệnh) → trả phần đã viết.
+- Nút Gửi thành nút **Dừng** khi AI đang trả lời (mọi nguồn: Qwen trong app, cổng Termux, Dự án, Terminal): giữ phần đã viết, nhãn "Đã dừng • x giây"; lời trả lời muộn của lượt cũ bị bỏ qua (số lượt); Dự án/Terminal gọi /run-stop.
+- Thời gian xử lý: lúc chờ hiện "Đang xử lý · 12 giây"; dưới câu trả lời thêm "• 12 giây" (lưu cùng nhãn nguồn).
+- Thanh dưới còn Chat, Terminal, Kho mã, Cài đặt; "Bộ nhớ" chuyển vào menu ≡ (thanh bên).
+- Nhớ sau khi thoát app: chế độ (Offline/GPT/Tự động), Tìm trên web, AI dùng Terminal, AI đọc & sửa, cuộc chat đang mở (`UiPrefs`).
+- Giọng nói: nút mic ở ô nhập (màn hình nói của Android, tiếng Việt, ưu tiên ngoại tuyến; chữ vào ô nhập để xem trước khi gửi); nút loa dưới câu trả lời đọc to bằng Text-to-speech tiếng Việt (bỏ khối mã, liên kết; chia đoạn), bấm lại để dừng; báo nếu máy chưa có giọng Tiếng Việt.
+- Ảnh: chưa làm — chờ Tín chọn cách (đọc chữ trong ảnh ngoại tuyến / mô hình nhìn ảnh Qwen-VL trong app / gửi GPT).
+- Kiểm thử: app 96/96 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; VoiceAndTimingTest 4 (UTF-8 cắt giữa ký tự ở mọi vị trí, nhãn thời gian, văn bản đọc, chia đoạn). Ảnh render Robolectric: menu có Bộ nhớ, ô nhập có mic, câu trả lời có loa, thanh dưới 4 mục. APK v1.3-a05.16 native arm64, 13.475.546 byte, SHA-256 8cc500df020b5aa162f4471a12d247732eff42f95e9d22be1914cb0b8f963d3d, chứng chỉ a420f913…3b1a (cài đè được); .so có 5 hàm JNI. Chưa LIVE.

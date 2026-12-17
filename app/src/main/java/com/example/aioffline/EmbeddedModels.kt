@@ -19,8 +19,29 @@ internal object QwenNative {
     }
     external fun load(path: String): Long
     external fun architecture(handle: Long): String
-    external fun generate(handle: Long, prompt: ByteArray, threads: Int, tokens: Int): ByteArray
+    external fun generate(handle: Long, prompt: ByteArray, threads: Int, tokens: Int, listener: QwenListener?): ByteArray
     external fun unload(handle: Long)
+    /** Stops the running generate() at the next token (or during prompt reading); it returns what was written. */
+    external fun cancel()
+}
+
+/** Called by native code after each token with all UTF-8 bytes so far; return false to stop. */
+internal fun interface QwenListener { fun onText(bytes: ByteArray): Boolean }
+
+internal object Utf8 {
+    /** Decodes [bytes] without a trailing, still incomplete character (a token can end mid-character). */
+    fun complete(bytes: ByteArray): String {
+        var i = bytes.size - 1
+        var tail = 0
+        while (i >= 0 && tail < 3 && (bytes[i].toInt() and 0xC0) == 0x80) { i--; tail++ }
+        var end = bytes.size
+        if (i >= 0) {
+            val lead = bytes[i].toInt() and 0xFF
+            val need = when { lead >= 0xF0 -> 4; lead >= 0xE0 -> 3; lead >= 0xC0 -> 2; else -> 1 }
+            if (tail + 1 < need) end = i
+        }
+        return String(bytes, 0, end, Charsets.UTF_8)
+    }
 }
 
 /** Application-scoped so an Activity recreation does not leak or double-load native models.
@@ -30,6 +51,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         private const val MAX_BYTES = 8L * 1024 * 1024 * 1024
         private const val MIN_BYTES = 1024L * 1024
         private const val HEADROOM = 1024L * 1024 * 1024
+        const val STOPPED = "Đã dừng."
         @Volatile private var instance: EmbeddedModels? = null
         fun get(context: Context): EmbeddedModels = instance ?: synchronized(this) {
             instance ?: EmbeddedModels(context.applicationContext).also { instance = it }
@@ -42,6 +64,13 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     private var handle = 0L
     private var architecture = ""
     @Volatile private var loaded: ModelSlot? = null
+    @Volatile private var stopped = false
+
+    /** "Dừng": the answer being written ends at the next token; a model being loaded is not used. */
+    fun stop() {
+        stopped = true
+        if (QwenNative.available) runCatching { QwenNative.cancel() }
+    }
 
     private fun file(slot: ModelSlot) = File(folder, if (slot == ModelSlot.CHAT) "chat.gguf" else "coder.gguf")
     var enabled: Boolean
@@ -114,6 +143,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     override fun infer(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit): ModelResult {
         if (!QwenNative.available) return ModelResult(error = "APK chưa có bộ máy Qwen trực tiếp; chọn lại Termux trong Cài đặt.")
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
+        stopped = false
         try {
             val slot = status().slot(coding) ?: return ModelResult(error = "Chưa nhập tệp GGUF trong Cài đặt.")
             if (loaded != slot || handle == 0L) {
@@ -137,13 +167,19 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
             val tokens = if (coding) 768 else 512
             val qwen3 = architecture == "qwen3"
-            val bytes = try {
-                QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens)
-            } catch (_: IllegalArgumentException) {
-                QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens)
+            if (stopped) return ModelResult(error = STOPPED)
+            // Show the answer as it is written; stop when "Dừng" was pressed.
+            val listener = QwenListener { bytes ->
+                Utf8.complete(bytes).trim().takeIf { it.isNotEmpty() }?.let { onPartial(it.take(8000)) }
+                !stopped
             }
-            val reply = bytes.toString(Charsets.UTF_8).trim().take(8000)
-            if (reply.isBlank()) return ModelResult(error = "Qwen không tạo câu trả lời. Hãy thử lại.")
+            val bytes = try {
+                QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
+            } catch (_: IllegalArgumentException) {
+                QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
+            }
+            val reply = Utf8.complete(bytes).trim().take(8000)
+            if (reply.isBlank()) return ModelResult(error = if (stopped) STOPPED else "Qwen không tạo câu trả lời. Hãy thử lại.")
             onPartial(reply)
             return ModelResult(reply)
         } catch (_: Exception) {

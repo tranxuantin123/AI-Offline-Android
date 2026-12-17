@@ -19,13 +19,12 @@ internal enum class Tab(val label: String, val icon: ImageVector) {
     CHAT("Chat", AppIcons.Chat),
     TERMINAL("Terminal", AppIcons.Terminal),
     CODE("Kho mã", AppIcons.Code),
-    MEMORY("Bộ nhớ", AppIcons.Memory),
     SETTINGS("Cài đặt", AppIcons.Settings)
 }
 
 /** Bottom navigation between the app's main screens (monochrome; the selected tab gets a filled pill). */
 @Composable
-internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+internal fun BottomBar(selected: Tab?, onSelect: (Tab) -> Unit) {
     val c = LocalChatColors.current
     Column(Modifier.fillMaxWidth().background(c.background).navigationBarsPadding()) {
         HorizontalDivider(color = c.border)

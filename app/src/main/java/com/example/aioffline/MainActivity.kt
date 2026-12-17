@@ -12,7 +12,10 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Job
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -91,7 +94,7 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(dark) {
                 AppRoot(
-                    engine, pairingStore, store, permissionStore, githubBox, EmbeddedModels.get(applicationContext), themeMode,
+                    engine, pairingStore, store, permissionStore, githubBox, EmbeddedModels.get(applicationContext), prefs, themeMode,
                     onThemeChange = { themeMode = it; prefs.themeMode = it },
                     appInfo = "$packageName • v$version"
                 )
@@ -108,6 +111,7 @@ private fun AppRoot(
     permissionStore: PermissionStore,
     githubBox: SecretBox,
     embedded: EmbeddedModels,
+    prefs: UiPrefs,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     appInfo: String
@@ -119,13 +123,14 @@ private fun AppRoot(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     val conversations = remember { mutableStateListOf<Conversation>() }
-    var currentId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The open conversation, mode and chat tools come back after the app is closed (UiPrefs).
+    var currentId by rememberSaveable { mutableStateOf(prefs.lastChat) }
     var projectCheckpoint by remember { mutableStateOf<ProjectCheckpoint?>(null) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var nextMessageId by remember { mutableLongStateOf(1L) }
     var responding by remember { mutableStateOf(false) }
     val liveText = remember { MutableStateFlow("") }
-    var mode by remember { mutableStateOf(AssistantMode.OFFLINE) }
+    var mode by remember { mutableStateOf(prefs.mode) }
     var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
     var pairing by remember { mutableStateOf("") }
     var connection by remember { mutableStateOf(ConnectionState(embedded = embedded.status())) }
@@ -138,13 +143,13 @@ private fun AppRoot(
     var teaching by remember { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
     var permissions by remember { mutableStateOf(permissionStore.load()) }
-    var webOn by rememberSaveable { mutableStateOf(false) }
+    var webOn by rememberSaveable { mutableStateOf(prefs.webOn) }
     var askInternet by remember { mutableStateOf(false) }
-    var agentOn by rememberSaveable { mutableStateOf(false) }
+    var agentOn by rememberSaveable { mutableStateOf(prefs.agentOn) }
     var askTerminal by remember { mutableStateOf(false) }
     var askWrite by remember { mutableStateOf(false) }
     // "AI tự đọc & sửa dự án": the AI works in the folder open in Kho mã → Trên máy.
-    var projectOn by rememberSaveable { mutableStateOf(false) }
+    var projectOn by rememberSaveable { mutableStateOf(prefs.projectOn) }
     var askProject by remember { mutableStateOf(false) }
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
@@ -155,6 +160,18 @@ private fun AppRoot(
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
     var attachment by remember { mutableStateOf<ChatAttachment?>(null) }
+    LaunchedEffect(mode, webOn, agentOn, projectOn, currentId) {
+        prefs.mode = mode; prefs.webOn = webOn; prefs.agentOn = agentOn; prefs.projectOn = projectOn; prefs.lastChat = currentId
+    }
+    // Each answer has a turn number: "Dừng" moves to the next turn, so a late partial text from the old one is ignored.
+    val turn = remember { AtomicInteger(0) }
+    val running = remember { arrayOfNulls<Job>(1) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    fun partial(): (String) -> Unit { val t = turn.get(); return { s -> if (turn.get() == t) liveText.value = s } }
+    fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
+    val appContext = LocalContext.current.applicationContext
+    val speaker = remember { Speaker(appContext) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
     fun selectMode(m: AssistantMode) {
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
@@ -162,6 +179,7 @@ private fun AppRoot(
     }
 
     fun show(conversation: Conversation?) {
+        speaker.stop()
         messages.clear()
         conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
         currentId = conversation?.id
@@ -251,7 +269,7 @@ private fun AppRoot(
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, { liveText.value = it }, prompt) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), prompt) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
@@ -269,7 +287,7 @@ private fun AppRoot(
         val final = runner.run(task, start, resume, explore && resume == null) ?: return
         val streamed = liveText.value.isNotBlank()
         liveText.value = ""
-        messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án", animate = !streamed)
+        messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án" + took(), animate = !streamed)
         persist()
     }
 
@@ -285,11 +303,11 @@ private fun AppRoot(
         while (true) {
             liveText.value = ""
             val reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, history, selectedMode, partial(), prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
             }
             val streamed = liveText.value.isNotBlank()
-            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + " • Terminal", animate = !streamed)
+            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + " • Terminal" + took(), animate = !streamed)
             liveText.value = ""
             persist()
             val command = TerminalAgent.commandIn(reply.text)
@@ -331,7 +349,9 @@ private fun AppRoot(
         persist()
         liveText.value = ""
         responding = true
-        scope.launch {
+        startedAt = System.currentTimeMillis()
+        turn.incrementAndGet()
+        running[0] = scope.launch {
             val selectedMode = mode
             if (useProject) {
                 val openFile = attached?.label?.takeIf { it.startsWith("Tệp: ") && !ProjectAgent.wantsResume(question) }?.removePrefix("Tệp: ")
@@ -363,7 +383,7 @@ private fun AppRoot(
             val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
             val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
             var reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, models(client, coding = QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, { liveText.value = it }, prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, partial(), prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
             if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
@@ -375,13 +395,28 @@ private fun AppRoot(
                 reply = reply.copy(source = reply.source + " • " + attached.label.take(40))
             }
             val streamed = liveText.value.isNotBlank()
-            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard, animate = !streamed)
+            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard + took(), animate = !streamed)
             responding = false
             updateEmbedded()
             liveText.value = ""
             persist()
             refreshStatus()
         }
+    }
+
+    /** "Dừng": keep what was written so far, free the AI (in-app model stops at the next token). */
+    fun stopReply() {
+        if (!responding) return
+        turn.incrementAndGet()
+        embedded.stop()
+        running[0]?.cancel(); running[0] = null
+        if (agentOn || projectOn) scope.launch(Dispatchers.IO) { GatewayClient(pairing).stopRun() }
+        val text = liveText.value
+        messages += ChatMessage(nextMessageId++, text.ifBlank { "Đã dừng." }, false, "Đã dừng" + took())
+        responding = false
+        liveText.value = ""
+        updateEmbedded()
+        persist()
     }
 
     // Re-check whenever the user comes back to the app (e.g. after running ai-on in Termux).
@@ -422,6 +457,11 @@ private fun AppRoot(
                     if (currentId == c.id && !responding) show(null)
                     val snapshot = conversations.toList()
                     scope.launch(writer) { store.save(snapshot) }
+                },
+                memorySelected = screen == Screen.MEMORY,
+                onMemory = {
+                    screen = Screen.MEMORY
+                    scope.launch { drawerState.close() }
                 }
             )
         }
@@ -467,6 +507,11 @@ private fun AppRoot(
                 attachment = attachment?.label,
                 onClearAttachment = { attachment = null },
                 onOpenCode = { repoState.onDevice = true; screen = Screen.CODE },
+                startedAt = startedAt,
+                onStop = ::stopReply,
+                speakingId = speaker.speakingId,
+                onSpeak = { m -> speaker.toggle(m.id, m.text) },
+                notice = speaker.error,
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
@@ -624,12 +669,12 @@ private fun AppRoot(
         if (!keyboardOpen) BottomBar(
             selected = when (screen) {
                 Screen.CHAT -> Tab.CHAT; Screen.TERMINAL -> Tab.TERMINAL; Screen.CODE -> Tab.CODE
-                Screen.MEMORY -> Tab.MEMORY; Screen.SETTINGS, Screen.PERMISSIONS -> Tab.SETTINGS
+                Screen.MEMORY -> null; Screen.SETTINGS, Screen.PERMISSIONS -> Tab.SETTINGS
             },
             onSelect = { tab ->
                 screen = when (tab) {
                     Tab.CHAT -> Screen.CHAT; Tab.TERMINAL -> Screen.TERMINAL; Tab.CODE -> Screen.CODE
-                    Tab.MEMORY -> Screen.MEMORY; Tab.SETTINGS -> Screen.SETTINGS
+                    Tab.SETTINGS -> Screen.SETTINGS
                 }
             }
         )

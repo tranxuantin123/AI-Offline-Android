@@ -67,7 +67,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.15" else "-a05.14"
+            versionNameSuffix = if (a05Native) "-a05.16" else "-a05.16-lite"
             matchingFallbacks += listOf("debug")
         }
     }

@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.15 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.16 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -57,6 +57,9 @@
 
 ## A05.15 (mới): PR #6 GPT — Qwen chạy trực tiếp trong app
 - llama.cpp (ghim d2462f8) qua JNI, CPU arm64; nhập GGUF trong Cài đặt → "Qwen trong ứng dụng"; ô trò chuyện + ô lập trình. Build cần NDK 28.2.13676358, CMake 3.22.1, `scripts/a06/prepare-llama.sh`, cờ `-Pa05Native=true` (không cờ → bản A05.14 không native). Claude sửa: hết giờ trả phần đã viết; lời dặn "sữa mã". TESTED 92/92, ký khóa cũ. LIVE-VERIFIED 17/12: nhập Qwen3 1.7B + chat "AI trong ứng dụng" trên RedMagic.
+
+## A05.16 (mới): từng chữ + Dừng, thời gian, giọng nói
+- Qwen trong app hiện từng chữ (JNI listener) + nút Dừng cho mọi nguồn; "Đang xử lý · x giây" và "• x giây" dưới câu trả lời; Bộ nhớ vào menu ≡; nhớ chế độ/web/Terminal/dự án/cuộc chat sau khi thoát; mic nhập giọng nói + loa đọc to. Ảnh: chờ Tín chọn cách. TESTED 96/96, ký khóa cũ. Chưa LIVE.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

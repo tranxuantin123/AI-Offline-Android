@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "llama.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -25,7 +26,10 @@ void fail(JNIEnv *env, const char *message, const char *kind = "java/lang/Illega
         if (cls) env->ThrowNew(cls, message);
     }
 }
+// Set by QwenNative.cancel() (the "Dừng" button); read by the abort callback, which may run on ggml worker threads.
+std::atomic<bool> g_cancel{false};
 bool expired(void *data) { return Clock::now() >= *static_cast<Deadline *>(data); }
+bool stop_now(void *data) { return g_cancel.load() || expired(data); }
 bool load_progress(float, void *data) { return !expired(data); }
 llama_model *model_of(jlong handle) {
     return reinterpret_cast<llama_model *>(static_cast<intptr_t>(handle));
@@ -76,10 +80,22 @@ Java_com_example_aioffline_QwenNative_unload(JNIEnv *, jobject, jlong handle) {
     if (handle) llama_model_free(model_of(handle));
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_aioffline_QwenNative_cancel(JNIEnv *, jobject) { g_cancel.store(true); }
+
+/** listener (may be null): QwenListener.onText(byte[] textSoFar) -> false to stop. Called on this thread only. */
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handle,
-                                               jbyteArray input, jint threads, jint limit) {
+                                               jbyteArray input, jint threads, jint limit, jobject listener) {
     try {
+        g_cancel.store(false);
+        jmethodID on_text = nullptr;
+        if (listener) {
+            jclass cls = env->GetObjectClass(listener);
+            on_text = cls ? env->GetMethodID(cls, "onText", "([B)Z") : nullptr;
+            if (cls) env->DeleteLocalRef(cls);
+            if (!on_text) { env->ExceptionClear(); fail(env, "Bad listener"); return nullptr; }
+        }
         if (!handle || !input) { fail(env, "Missing model or prompt"); return nullptr; }
         auto *model = model_of(handle);
         auto *vocab = llama_model_get_vocab(model);
@@ -103,7 +119,7 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         cp.n_threads = cp.n_threads_batch = std::clamp<int>(threads, 1, 6);
         cp.offload_kqv = false;
         cp.op_offload = false;
-        cp.abort_callback = expired;
+        cp.abort_callback = stop_now;
         cp.abort_callback_data = &deadline;
         Context ctx(llama_init_from_model(model, cp), llama_free);
         if (!ctx) { fail(env, "Could not allocate context"); return nullptr; }
@@ -111,12 +127,15 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         if (!sampler) { fail(env, "Could not allocate sampler"); return nullptr; }
         for (int offset = 0; offset < count; offset += BATCH) {
             int length = std::min(BATCH, count - offset);
+            if (g_cancel.load()) return env->NewByteArray(0);   // stopped before the answer started
             if (expired(&deadline) || llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, length)) != 0) {
+                if (g_cancel.load()) return env->NewByteArray(0);
                 fail(env, "Prompt processing failed"); return nullptr;
             }
         }
         std::string output;
         for (int i = 0; i < max_new; ++i) {
+            if (g_cancel.load()) break;   // "Dừng": keep what was written
             // Out of time while writing: keep what was generated (a slow 7B model still gives a usable answer).
             if (expired(&deadline)) { if (output.empty()) { fail(env, "Inference timeout"); return nullptr; } break; }
             llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
@@ -131,8 +150,17 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
                 fail(env, "Output limit"); return nullptr;
             }
             output.append(piece.data(), len);
+            if (on_text) {
+                jbyteArray so_far = env->NewByteArray(output.size());
+                if (!so_far) return nullptr;   // OutOfMemoryError is pending
+                env->SetByteArrayRegion(so_far, 0, output.size(), reinterpret_cast<const jbyte *>(output.data()));
+                const jboolean go_on = env->CallBooleanMethod(listener, on_text, so_far);
+                env->DeleteLocalRef(so_far);
+                if (env->ExceptionCheck()) return nullptr;
+                if (!go_on) break;
+            }
             if (i + 1 < max_new && llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
-                if (expired(&deadline)) break;   // aborted by the deadline: return the partial answer
+                if (g_cancel.load() || expired(&deadline)) break;   // stopped or out of time: return the partial answer
                 fail(env, "Decode failed"); return nullptr;
             }
         }

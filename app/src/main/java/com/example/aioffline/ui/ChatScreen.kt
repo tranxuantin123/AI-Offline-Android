@@ -40,6 +40,14 @@ import com.example.aioffline.description
 import com.example.aioffline.label
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import android.content.ActivityNotFoundException
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.example.aioffline.Voice
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,12 +100,23 @@ internal fun ChatScreen(
     projectAsks: Boolean = true,
     onToggleProject: () -> Unit = {},
     onOpenCode: () -> Unit = {},
+    startedAt: Long = 0L,
+    onStop: () -> Unit = {},
+    speakingId: Long? = null,
+    onSpeak: (ChatMessage) -> Unit = {},
+    notice: String? = null,
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
     val c = LocalChatColors.current
     val preview by liveText.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    // Voice input: Android's speech screen (Vietnamese); the words go into the message box to check before sending.
+    val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
+        if (heard.isNotEmpty()) input = (if (input.isBlank()) heard else input.trimEnd() + " " + heard).take(2000)
+    }
     var modeMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size, responding) { if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0) }
@@ -156,9 +175,10 @@ internal fun ChatScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)
             ) {
-                if (responding) item(key = "live") { LiveReply(preview) }
+                if (responding) item(key = "live") { LiveReply(preview, startedAt) }
                 items(items = messages.asReversed(), key = { m: ChatMessage -> m.id }) { m: ChatMessage ->
-                    if (m.fromUser) UserBubble(m.text) else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode)
+                    if (m.fromUser) UserBubble(m.text)
+                    else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode, speakingId == m.id) { onSpeak(m) }
                 }
             }
         }
@@ -271,16 +291,28 @@ internal fun ChatScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                if (!responding) Box(
+                    Modifier.padding(start = 2.dp).size(38.dp).clip(CircleShape).clickable {
+                        try { listen.launch(Voice.listenIntent()) }
+                        catch (_: ActivityNotFoundException) { Toast.makeText(context, "Máy chưa có dịch vụ nhập bằng giọng nói (Google).", Toast.LENGTH_LONG).show() }
+                    },
+                    contentAlignment = Alignment.Center
+                ) { Icon(AppIcons.Mic, "Nói để nhập", tint = c.text, modifier = Modifier.size(22.dp)) }
                 val canSend = input.isNotBlank() && !responding
                 Box(
                     Modifier.padding(start = 6.dp).size(38.dp).clip(CircleShape)
-                        .background(if (canSend) c.accent else c.disabled)
-                        .clickable(enabled = canSend) { onSend(input.trim()); input = "" },
+                        .background(if (canSend || responding) c.accent else c.disabled)
+                        .clickable(enabled = canSend || responding) { if (responding) onStop() else { onSend(input.trim()); input = "" } },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(AppIcons.Send, "Gửi", tint = c.onAccent, modifier = Modifier.size(20.dp))
+                    if (responding) Icon(AppIcons.Stop, "Dừng", tint = c.onAccent, modifier = Modifier.size(18.dp))
+                    else Icon(AppIcons.Send, "Gửi", tint = c.onAccent, modifier = Modifier.size(20.dp))
                 }
             }
+            if (!notice.isNullOrBlank()) Text(
+                notice, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
             Text(
                 "AI có thể sai. Offline mặc định; GPT chỉ dùng khi bạn chọn.",
                 style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center,
@@ -327,7 +359,9 @@ private fun AssistantMessage(
     onAnimationDone: (Long) -> Unit,
     projectOn: Boolean = false,
     onToggleProject: () -> Unit = {},
-    onOpenCode: () -> Unit = {}
+    onOpenCode: () -> Unit = {},
+    speaking: Boolean = false,
+    onSpeak: () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     val clipboard = LocalClipboardManager.current
@@ -347,6 +381,9 @@ private fun AssistantMessage(
                 IconButton(onClick = { clipboard.setText(AnnotatedString(Markdown.toPlainText(m.text))); copied = true }, modifier = Modifier.size(36.dp)) {
                     Icon(if (copied) AppIcons.Check else AppIcons.Copy, "Sao chép", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                 }
+                IconButton(onClick = onSpeak, modifier = Modifier.size(36.dp)) {
+                    Icon(if (speaking) AppIcons.Stop else AppIcons.Speaker, if (speaking) "Dừng đọc" else "Đọc to", tint = if (speaking) c.text else c.textSecondary, modifier = Modifier.size(18.dp))
+                }
                 if (m.source.isNotBlank()) Text(m.source, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
         }
@@ -354,15 +391,23 @@ private fun AssistantMessage(
 }
 
 @Composable
-private fun LiveReply(preview: String) {
+private fun LiveReply(preview: String, startedAt: Long = 0L) {
     val c = LocalChatColors.current
-    if (preview.isBlank()) {
-        val pulse by rememberInfiniteTransition(label = "typing").animateFloat(
-            0.3f, 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "alpha"
-        )
-        Box(Modifier.padding(vertical = 6.dp).size(12.dp).alpha(pulse).clip(CircleShape).background(c.text))
-    } else {
-        MarkdownView(preview + " ●", Modifier.fillMaxWidth())
+    // "Đang xử lý · 12 giây", updated every second while the AI works.
+    val seconds by produceState(0L, startedAt) {
+        while (true) { value = if (startedAt > 0) (System.currentTimeMillis() - startedAt) / 1000 else 0; delay(1000) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        if (preview.isBlank()) {
+            val pulse by rememberInfiniteTransition(label = "typing").animateFloat(
+                0.3f, 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "alpha"
+            )
+            Box(Modifier.padding(vertical = 6.dp).size(12.dp).alpha(pulse).clip(CircleShape).background(c.text))
+        } else {
+            MarkdownView(preview + " ●", Modifier.fillMaxWidth())
+        }
+        if (startedAt > 0) Text("Đang xử lý · $seconds giây", style = MaterialTheme.typography.labelSmall, color = c.textSecondary,
+            modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -374,6 +419,8 @@ internal fun DrawerContent(
     onNewChat: () -> Unit,
     onOpen: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
+    memorySelected: Boolean = false,
+    onMemory: () -> Unit = {},
 ) {
     val c = LocalChatColors.current
     var pendingDelete by remember { mutableStateOf<Conversation?>(null) }
@@ -381,6 +428,7 @@ internal fun DrawerContent(
         Column(Modifier.fillMaxHeight().padding(horizontal = 10.dp)) {
             Spacer(Modifier.height(8.dp))
             DrawerRow(AppIcons.NewChat, "Cuộc trò chuyện mới", false, onNewChat)
+            DrawerRow(AppIcons.Memory, "Bộ nhớ", memorySelected, onMemory)
             Text(
                 "Gần đây", style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
                 modifier = Modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp)

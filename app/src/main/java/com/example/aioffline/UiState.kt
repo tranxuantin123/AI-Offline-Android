@@ -51,10 +51,36 @@ internal fun AssistantMode.description(): String = when (this) {
     AssistantMode.GPT -> "Gửi tin nhắn hiện tại tới GPT"
 }
 
+/** "0,8 giây", "12 giây", "1 phút 05 giây": how long the AI took, shown under the answer. */
+internal fun elapsedLabel(ms: Long): String {
+    val s = (ms.coerceAtLeast(0) + 500) / 1000
+    return when {
+        ms < 950 -> "0," + (ms.coerceAtLeast(100) / 100) + " giây"
+        s < 60 -> "$s giây"
+        else -> "${s / 60} phút " + (s % 60).toString().padStart(2, '0') + " giây"
+    }
+}
+
+/** Choices that stay after the app is closed: theme, AI mode, chat tools and the open conversation. */
 internal class UiPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE)
     var themeMode: ThemeMode
         get() = runCatching { ThemeMode.valueOf(prefs.getString("theme", null) ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM)
         set(value) { prefs.edit().putString("theme", value.name).apply() }
+    var mode: AssistantMode
+        get() = runCatching { AssistantMode.valueOf(prefs.getString("mode", null) ?: "OFFLINE") }.getOrDefault(AssistantMode.OFFLINE)
+        set(value) { prefs.edit().putString("mode", value.name).apply() }
+    var webOn: Boolean
+        get() = prefs.getBoolean("web_on", false)
+        set(value) { prefs.edit().putBoolean("web_on", value).apply() }
+    var agentOn: Boolean
+        get() = prefs.getBoolean("agent_on", false)
+        set(value) { prefs.edit().putBoolean("agent_on", value).apply() }
+    var projectOn: Boolean
+        get() = prefs.getBoolean("project_on", false)
+        set(value) { prefs.edit().putBoolean("project_on", value).apply() }
+    var lastChat: String?
+        get() = prefs.getString("last_chat", null)
+        set(value) { prefs.edit().putString("last_chat", value).apply() }
 }
 
