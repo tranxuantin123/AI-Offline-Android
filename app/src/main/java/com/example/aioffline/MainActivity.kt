@@ -151,6 +151,7 @@ private fun AppRoot(
     val autoAvailable = BuildConfig.BUILD_TYPE == "uiTest"
     var autoOn by remember { mutableStateOf(autoAvailable && prefs.autoOn && permissions.allows(AiPermission.INTERNET) && mode == AssistantMode.OFFLINE) }
     var askAuto by remember { mutableStateOf(false) }
+    var showTasks by remember { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var lookupStarted by remember { mutableLongStateOf(0L) }
     var webOn by rememberSaveable { mutableStateOf(prefs.webOn && !autoOn) }
@@ -194,6 +195,8 @@ private fun AppRoot(
     fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
     val appContext = LocalContext.current.applicationContext
     val speaker = remember { Speaker(appContext) }
+    val notebook = remember { ProjectNotebook(appContext) }
+    val night = remember { NightQueue(appContext) }
     fun autoEnabled() = autoOn && permissions.allows(AiPermission.INTERNET) && mode == AssistantMode.OFFLINE
     fun networkWindow(since: Long = 0L) = NetworkWindow(
         connected = { AutoTaskService.connected(appContext) },
@@ -364,7 +367,7 @@ private fun AppRoot(
     suspend fun confirmEdit(path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean): Boolean {
         val grants = !permissions.allows(AiPermission.WRITE_CODE)
         if (permissions.paused) return false
-        val confirmOverwrite = autoOn && !isNew && permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE)
+        val confirmOverwrite = !isNew && (autoOn || permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE))
         if (!grants && !confirmOverwrite && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) return true
         val answer = CompletableDeferred<Boolean>()
         pendingEdit = PendingEdit(path, diff, isNew, grants, answer)
@@ -424,6 +427,7 @@ private fun AppRoot(
             },
             autoVerify = automatic,
             requireNewFolder = automatic && startAt != null,
+            observe = { path, entries -> if (automatic) notebook.observe(ProjectNotebook.local(path), entries) else "" },
             onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
         val final = try { runner.run(task, start, resume, explore && resume == null) } finally { acceptAllEdits = false } ?: return
@@ -476,7 +480,7 @@ private fun AppRoot(
     }
 
     /** The AI reads a GitHub branch and edits in the app; nothing reaches GitHub until the user sends the reviewed changes. */
-    suspend fun runGitHubProject(question: String, selectedMode: AssistantMode, explore: Boolean) {
+    suspend fun runGitHubProject(question: String, selectedMode: AssistantMode, explore: Boolean, expectedCommit: String? = null) {
         val repo = repoState.repo ?: return
         val branch = repoState.ref ?: return
         if (pendingChanges != null) {
@@ -484,8 +488,8 @@ private fun AppRoot(
             return
         }
         val network = if (autoEnabled()) networkWindow() else null
-        val hint = reference(question, network)
-        val workspace = GitHubWorkspace(GitHubClient(githubToken), repo, branch)
+        val hint = if (expectedCommit == null) reference(question, network) else ""
+        val workspace = GitHubWorkspace(GitHubClient(githubToken), repo, branch, pinFiles = expectedCommit != null)
         val client = GatewayClient(pairing)
         pendingChanges = null
         val runner = GitHubProjectRunner(
@@ -499,7 +503,9 @@ private fun AppRoot(
             },
             say = { text, source -> liveText.value = ""; messages += ChatMessage(nextMessageId++, text, false, source); persist() },
             network = network,
-            canRead = { permissions.allows(AiPermission.GITHUB) }
+            expectedCommit = expectedCommit,
+            observe = { entries -> if (network != null) notebook.observe(ProjectNotebook.remote(repo, branch), entries) else "" },
+            canRead = { permissions.allows(AiPermission.GITHUB) && (expectedCommit == null || autoEnabled()) }
         )
         val final = runner.run(question, explore) ?: return
         val streamed = liveText.value.isNotBlank()
@@ -515,19 +521,25 @@ private fun AppRoot(
 
     fun sendChanges(target: String, message: String) {
         val pc = pendingChanges ?: return
+        if (!permissions.allows(AiPermission.GITHUB) || !GitHubClient.isAiBranch(target)) return
         val changes = pc.workspace.changes()
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { GitHubClient(githubToken).commitChanges(pc.workspace.repo, pc.workspace.branch, target, changes, message) }
+                runCatching { GitHubClient(githubToken).commitChanges(pc.workspace.repo, pc.workspace.branch, target, changes, message, pc.workspace.pinnedCommit) }
             }
             result.onSuccess { commit ->
                 pendingChanges = null
                 val follow = AppUpdate.shouldFollow(pc.workspace.repo, changes.map { it.path })
                 if (follow) followBranch(target)
+                val watch = if (follow && autoEnabled()) {
+                    val error = night.add(NightTask(NightKind.CI, System.currentTimeMillis() + 120_000,
+                        repo = pc.workspace.repo, branch = target, sha = commit, charging = false, unmetered = false))
+                    if (error == null) "Đã hẹn kiểm tra đúng phiên bản trong Nhiệm vụ → Hẹn giờ.\n" else "$error\n"
+                } else ""
                 if (target !in repoState.branches) repoState.branches = repoState.branches + target
                 messages += ChatMessage(nextMessageId++,
                     "Đã gửi commit `${commit.take(7)}` (${changes.size} tệp) lên nhánh `$target`.\n" +
-                        (if (follow) "GitHub đang build APK (khoảng 7 phút). Xong, vào **Cài đặt → Cập nhật ứng dụng** (app đã chuyển sang theo dõi nhánh này).\n"
+                        watch + (if (follow) "Đang chờ GitHub dựng APK. Khi thành công, vào **Cài đặt → Cập nhật ứng dụng**.\n"
                         else "Lần gửi này không tạo bản APK mới (chỉ đổi tài liệu hoặc kho khác), app vẫn cập nhật theo nhánh cũ.\n") +
                         "Muốn AI sửa tiếp trên nhánh này: Kho mã → GitHub → Nhánh → chọn `$target`.", false, "GitHub")
             }.onFailure { e ->
@@ -593,6 +605,29 @@ private fun AppRoot(
                     refreshStatus()
                 }
             }
+        }
+    }
+
+    fun inspectBuild(repair: Boolean) {
+        val repo = repoState.repo ?: return
+        val branch = repoState.ref ?: return
+        if (!autoEnabled() || !onGitHub() || responding) return
+        val title = if (repair) "Kiểm tra và đề xuất sửa" else "Kiểm tra bản dựng"
+        messages += ChatMessage(nextMessageId++, "$title · $repo @ $branch", true)
+        persist()
+        runTurn {
+            fun allowed() = autoEnabled() && onGitHub() && repoState.repo == repo && repoState.ref == branch
+            val report = try {
+                withContext(Dispatchers.IO) { GitHubClient(githubToken).buildReport(repo, branch, allowed = ::allowed) }
+            } catch (e: GhException) {
+                messages += ChatMessage(nextMessageId++, e.message ?: "Chưa đọc được GitHub Actions.", false, "GitHub")
+                return@runTurn
+            }
+            if (!allowed()) return@runTurn
+            val link = if (report.url.isBlank()) "" else "\n[Xem trên GitHub](${report.url})"
+            messages += ChatMessage(nextMessageId++, report.summary + link, false, "GitHub")
+            val task = report.repair()
+            if (repair && task != null) runGitHubProject(task, AssistantMode.OFFLINE, false, report.sha)
         }
     }
 
@@ -683,9 +718,12 @@ private fun AppRoot(
                 val base = when {
                     reply.source != "Cục bộ" -> reply
                     lookup is Lookup.Reference -> AssistantReply(results.first().extract.take(600), lookup.manual.title)
+                    research != null -> AssistantReply(results.joinToString("\n\n") { "${it.title} — ${it.extract.take(350)}" }, "Trích nguồn")
                     else -> AssistantReply(WebLookup.fallbackAnswer(results), "Wikipedia")
                 }
-                reply = AssistantReply(base.text + WebLookup.sources(results), base.source + " • Web")
+                val limited = if (results.size == 1 && (lookup is Lookup.Pages || (lookup is Lookup.Topic && lookup.compare)))
+                    "\n\nChỉ đọc được một nguồn, chưa thể đối chiếu." else ""
+                reply = AssistantReply(base.text + limited + WebLookup.sources(results), base.source + " • Web")
             } else if (lookup != null && reply.source != "Bộ nhớ") {
                 reply = reply.copy(source = reply.source + " • chưa xác minh qua mạng")
             } else if (useWeb && results.isEmpty() && reply.source != "Bộ nhớ") {
@@ -781,6 +819,7 @@ private fun AppRoot(
                 autoAvailable = autoAvailable,
                 autoOn = autoEnabled(),
                 onToggleAuto = { if (autoOn) autoOn = false else askAuto = true },
+                onTasks = { showTasks = true },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
                     if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { autoOn = false; agentOn = false; projectOn = false } } else askInternet = true
@@ -916,6 +955,7 @@ private fun AppRoot(
                 onRefresh = { refreshStatus() },
                 onClearHistory = {
                     conversations.clear()
+                    notebook.clear()
                     if (!responding) show(null)
                     scope.launch(writer) { store.save(emptyList()) }
                 },
@@ -1000,14 +1040,31 @@ private fun AppRoot(
         }
     }
 
+    if (showTasks && autoAvailable) com.example.aioffline.ui.TaskCenter(
+        projectCheckpoint, notebook, night, embedded, autoEnabled(), permissions.allows(AiPermission.READ_FILES),
+        repoState.repo.takeIf { onGitHub() }, repoState.ref.takeIf { onGitHub() },
+        onEnable = { showTasks = false; askAuto = true },
+        onResume = {
+            showTasks = false
+            if (autoEnabled() && !responding && projectCheckpoint != null && permissions.allows(AiPermission.READ_FILES)) {
+                attachment = null
+                repoState.onDevice = true
+                localState.path = projectCheckpoint?.root
+                projectOn = true
+                send("Tiếp tục dự án")
+            }
+        },
+        onBuild = { repair -> showTasks = false; inspectBuild(repair) },
+        onDismiss = { showTasks = false }
+    )
     consentMode?.let { pending ->
         ConsentDialog(onConfirm = { autoOn = false; mode = pending; consentMode = null }, onDismiss = { consentMode = null })
     }
     if (askAuto) MonoDialog(
         "Bật AI tự hành?",
         if (permissions.paused) "Quyền đang tạm dừng. Mở Quyền của AI để tiếp tục."
-        else "Dùng Qwen trên máy, tắt GPT và Terminal tự do. Cho phép Internet để gửi chủ đề ngắn tới Wikipedia và mở tài liệu lập trình có sẵn. " +
-            "Không gửi tệp hay nhật ký để tra cứu. Tạo, sửa và kiểm thử dự án trên máy cần cổng Termux.\n\n" +
+        else "Dùng Qwen trên máy, tắt GPT và Terminal tự do. Tra chủ đề ngắn trên Wikipedia, thêm Wikidata khi chọn đối chiếu. Chỉ đọc liên kết tài liệu được hỗ trợ. " +
+            "Lưu cấu trúc dự án trên máy. Theo dõi bản dựng khi bạn gửi mã A05. Sửa và kiểm thử tệp trên máy cần Termux.\n\n" +
             "Mỗi lượt tối đa 10 phút, kể cả khi tắt màn hình. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
         if (permissions.paused) "Đóng" else "Cho phép và bật",
         onConfirm = {

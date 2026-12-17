@@ -56,6 +56,7 @@ class AutoProjectTest {
         assertTrue(result!!.text.endsWith("xác minh: PASS."))
         assertEquals("PASS", saved!!.verification)
         assertEquals("/home/u/demo", saved!!.root)
+        assertTrue(saved!!.done.containsAll(listOf(Milestone.SCAN, Milestone.FOLDER, Milestone.SOURCE, Milestone.TEST_FILE, Milestone.CHECK)))
     }
 
     @Test fun noRepeatedFailedTestWithoutAChangeAndNoFakePass() = runBlocking {
@@ -82,6 +83,26 @@ class AutoProjectTest {
         assertTrue(folder.files.isEmpty() && tests.isEmpty())
         assertNull(saved)
         assertTrue(result!!.text.contains("Không ghi tệp"))
+    }
+
+    @Test fun restoreAlwaysReReadsTreeAndDoesNotReplayEarlierWritesOrTests() = runBlocking {
+        val old = ProjectCheckpoint("/home/u", "Viết Python", listOf("Đã sửa main.py","TEST python"),"PASS",
+            Milestone.plan("Viết Python",false), setOf(Milestone.CHECK, Milestone.SOURCE))
+        var current: ProjectCheckpoint? = null
+        val runner = ProjectRunner(folder,
+            ask = { prompt ->
+                assertTrue("Không dùng NEW" in prompt)
+                assertTrue("Đã sửa main.py" in prompt)
+                AssistantReply("Đọc xong.", "Qwen")
+            },
+            confirm = { _, _, _ -> error("unexpected write") },
+            say = { _, _ -> },
+            runTest = { _, _ -> error("unexpected command") },
+            onCheckpoint = { current = it }, autoVerify = true)
+        runner.run(old.task, old.root, old)
+        assertTrue(Milestone.CHECK !in current!!.done)
+        assertTrue(Milestone.SOURCE in current!!.done)
+        assertTrue(folder.files.isEmpty())
     }
 
     @Test fun manualModeDoesNotScheduleExtraTests() = runBlocking {

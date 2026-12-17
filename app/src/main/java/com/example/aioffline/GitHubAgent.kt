@@ -4,11 +4,12 @@ package com.example.aioffline
  * A05.20 "AI tự đọc & sửa kho GitHub": the repository as the AI sees it.
  * One tree listing (every path, no extra calls), files fetched when READ, edits kept here until the user sends them.
  */
-internal class GitHubWorkspace(private val client: GitHubClient, val repo: String, val branch: String) {
+internal class GitHubWorkspace(private val client: GitHubClient, val repo: String, val branch: String, private val pinFiles: Boolean = false) {
     data class Staged(val original: String?, val text: String, val readSha: String?)
 
     var tree: GhTree? = null
         private set
+    val pinnedCommit: String? get() = if (pinFiles) checkNotNull(tree).commit else null
     private val cache = mutableMapOf<String, Pair<String, String>>()   // path -> (text, blob sha)
     /** Files the AI changed, in the order it changed them. */
     val staged = linkedMapOf<String, Staged>()
@@ -34,7 +35,7 @@ internal class GitHubWorkspace(private val client: GitHubClient, val repo: Strin
     fun text(path: String): Pair<String, String?> {
         staged[path]?.let { return it.text to it.readSha }
         cache[path]?.let { return it.first to it.second }
-        val f = client.file(repo, path, branch)
+        val f = client.file(repo, path, pinnedCommit ?: branch)
         val text = f.text ?: throw GhException(if (f.binary) "Tệp nhị phân, không đọc được." else "Tệp lớn hơn 1 MB, GitHub không gửi nội dung.")
         cache[path] = text to f.sha
         return text to f.sha
@@ -70,7 +71,9 @@ internal class GitHubProjectRunner(
     private val ask: suspend (prompt: String) -> AssistantReply,
     private val say: (text: String, source: String) -> Unit,
     private val canRead: () -> Boolean = { true },
-    private val network: NetworkWindow? = null
+    private val network: NetworkWindow? = null,
+    private val expectedCommit: String? = null,
+    private val observe: (List<FsEntry>) -> String = { "" }
 ) {
     /** Only the runner's GET operations may retry. The commit path is deliberately separate. */
     private suspend fun <T> io(block: () -> T): T {
@@ -88,6 +91,10 @@ internal class GitHubProjectRunner(
     suspend fun run(task: String, explore: Boolean = false): AssistantReply? {
         if (!canRead()) { say("Quyền GitHub đã tắt.", "GitHub"); return null }
         try { io { workspace.load() } } catch (e: GhException) { say(e.message.orEmpty(), "GitHub"); return null }
+        if (expectedCommit != null && expectedCommit != workspace.tree?.commit) {
+            say("Nhánh đã đổi sau lần kiểm tra. Hãy kiểm tra lại bản dựng.", "GitHub")
+            return null
+        }
         val project = "${workspace.repo} (nhánh ${workspace.branch})"
         val top = workspace.entries("")
         val scan = ProjectScan.of(top)
@@ -95,7 +102,7 @@ internal class GitHubProjectRunner(
         if (explore && !scan.hasCode) { say("$known\nMở đúng kho có mã trong Kho mã → GitHub rồi gõ lại.", "GitHub"); return null }
         val cut = if (workspace.tree?.truncated == true) " (kho rất lớn: danh sách tệp bị cắt)" else ""
         say("Đã đọc kho: $known$cut", "GitHub")
-        var prompt = ProjectAgent.githubFirstPrompt(task, project, "Nhận diện: $known\n" + ProjectAgent.listingView(FsListing("/", "/", top, false), "/"))
+        var prompt = ProjectAgent.githubFirstPrompt(task, project, "Nhận diện: $known\n" + observe(top) + ProjectAgent.listingView(FsListing("/", "/", top, false), "/"))
         val done = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         var writes = 0

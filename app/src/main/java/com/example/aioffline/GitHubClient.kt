@@ -120,6 +120,17 @@ internal class GitHubClient(private val token: String, private val base: String 
         }
     }
 
+    fun buildReport(repo: String, branch: String, expected: String? = null, allowed: () -> Boolean = { true }): BuildReport {
+        if (!allowed() || !isValidRepo(repo) || repo.split('/').any { it == "." || it == ".." } ||
+            branch.isBlank() || branch.split('/').any { it == "." || it == ".." }) throw GhException("Kiểm tra quyền và nhánh GitHub.")
+        val sha = branchSha(repo, branch) ?: throw GhException("Không tìm thấy nhánh đã chọn.")
+        if (expected != null && sha != expected) throw GhException("Nhánh đã đổi. Hãy chọn lại bản dựng.")
+        return BuildInspector.inspect(repo, branch, sha) { path ->
+            if (!allowed()) throw GhException("Đã tắt quyền tra cứu.")
+            get(path)
+        }
+    }
+
     private fun get(path: String): String = request("GET", path, null)
 
     /** One API call; [write] errors explain the token permission needed to send code. */
@@ -192,12 +203,14 @@ internal class GitHubClient(private val token: String, private val base: String 
      * Stops without writing when a file changed on [base] since the AI read it, or a new file already exists.
      * Returns the commit sha.
      */
-    fun commitChanges(repo: String, base: String, target: String, changes: List<GhChange>, message: String): String {
+    fun commitChanges(repo: String, base: String, target: String, changes: List<GhChange>, message: String, expectedCommit: String? = null): String {
         if (!isAiBranch(target)) throw GhException("Chỉ gửi được lên nhánh ai/… (chữ thường, số, - . _).")
         if (changes.isEmpty()) throw GhException("Không có thay đổi để gửi.")
         changes.firstOrNull { isProtectedPath(it.path) }?.let { throw GhException("Không sửa thư mục .github/ từ ứng dụng (${it.path}).") }
         if (branchSha(repo, target) != null) throw GhException("Nhánh $target đã có. Đặt tên nhánh khác.")
         val now = tree(repo, base)
+        if (expectedCommit != null && expectedCommit != now.commit)
+            throw GhException("Nhánh đã đổi sau khi đọc lỗi. Hãy kiểm tra bản dựng mới trước khi gửi.")
         for (ch in changes) {
             val e = now.entries[ch.path]
             if (ch.readSha == null && e != null) throw GhException("Tệp ${ch.path} đã có trên $base, không tạo mới được.")

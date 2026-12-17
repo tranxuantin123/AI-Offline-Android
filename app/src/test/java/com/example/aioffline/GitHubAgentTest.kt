@@ -53,6 +53,24 @@ class GitHubAgentTest {
         return ws to runBlocking { runner.run("Đổi a thành 2 và thêm hàm b") }
     }
 
+    @Test fun branchMovementAfterReviewStopsBeforeAnyWrites() {
+        try {
+            client().commitChanges("o/r","claude/ui","ai/chat-thu",listOf(GhChange("new.py","x",null)), "test", "old")
+            fail()
+        } catch (e: GhException) { assertTrue(e.message!!.contains("Nhánh đã đổi")) }
+        assertTrue(http.calls.all { it.startsWith("GET ") })
+    }
+
+    @Test fun changedHeadStopsRepairBeforeSendingCodeToQwen() = runBlocking {
+        val ws = GitHubWorkspace(client(), "o/r", "claude/ui", pinFiles = true)
+        val said = mutableListOf<String>()
+        val runner = GitHubProjectRunner(ws, ask = { error("must not run") }, say = { t, _ -> said += t }, expectedCommit = "previous")
+        assertNull(runner.run("Sửa lỗi"))
+        assertTrue(said.single().contains("Nhánh đã đổi"))
+        assertTrue(ws.changes().isEmpty())
+        assertTrue(http.calls.all { it.startsWith("GET ") })
+    }
+
     @Test fun reconnectBeforeReadKeepsStagedDiffAndNeverPublishes() = runBlocking {
         val ws = GitHubWorkspace(client(), "o/r", "claude/ui")
         var online = true
