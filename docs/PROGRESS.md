@@ -476,3 +476,4 @@
 - Kiểm thử: 179/179 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.38, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.
 - Game ran-san-moi đang lưu trên máy Tín vẫn là bản cũ: sau khi cập nhật, bấm Chơi thử → Đóng → nhắn "thêm nút di chuyển".
 - Tín hỏi thêm cách huấn luyện như mục 2 (GPU miễn phí). Claude trả lời: Kaggle (ổn định nhất), Colab miễn phí, Lightning AI/Modal (tín dụng tháng). GPU miễn phí 15–16 GB chỉ vừa Qwen3.5 4B/2B (LoRA bf16); 9B cần ~22 GB; Unsloth không khuyên 4-bit cho Qwen3.5. Chưa có quyết định, không làm gì tốn phí.
+- GIT-VERIFIED A05.38: CI run 21 (commit 33eb37a) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 d33ce4860180b40d940cc6e7ea8ade7a703adf447dc104032965339fa7504061 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.38, có libaxt_qwen.so. Chưa LIVE.
