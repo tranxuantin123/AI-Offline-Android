@@ -53,6 +53,23 @@ class GitHubAgentTest {
         return ws to runBlocking { runner.run("Đổi a thành 2 và thêm hàm b") }
     }
 
+    @Test fun reconnectBeforeReadKeepsStagedDiffAndNeverPublishes() = runBlocking {
+        val ws = GitHubWorkspace(client(), "o/r", "claude/ui")
+        var online = true
+        var waits = 0
+        val network = NetworkWindow({ online }, { true }, {}, { waits++; online = true })
+        val steps = ArrayDeque(listOf("CREATE app/B.kt\n```kotlin\nval b = 2\n```", "READ app/A.kt", "Xong"))
+        GitHubProjectRunner(ws, ask = {
+            val step = steps.removeFirst()
+            if (step.startsWith("READ")) online = false
+            AssistantReply(step, "Qwen")
+        }, say = { _, _ -> }, network = network).run("Tạo tệp")
+        assertEquals(1, waits)
+        assertEquals("app/B.kt", ws.changes().single().path)
+        assertTrue(http.calls.any { it.contains("contents/app/A.kt") })
+        assertTrue(http.calls.all { it.startsWith("GET ") })
+    }
+
     @Test fun readsEditsCreatesAndKeepsChangesInTheApp() {
         val said = mutableListOf<String>(); val prompts = mutableListOf<String>()
         val (ws, final) = runAgent(listOf(

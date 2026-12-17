@@ -69,9 +69,21 @@ internal class GitHubProjectRunner(
     private val workspace: GitHubWorkspace,
     private val ask: suspend (prompt: String) -> AssistantReply,
     private val say: (text: String, source: String) -> Unit,
-    private val canRead: () -> Boolean = { true }
+    private val canRead: () -> Boolean = { true },
+    private val network: NetworkWindow? = null
 ) {
-    private suspend fun <T> io(block: () -> T): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
+    /** Only the runner's GET operations may retry. The commit path is deliberately separate. */
+    private suspend fun <T> io(block: () -> T): T {
+        suspend fun read(): T {
+            if (network != null && !network.ready()) throw GhException("Chưa có mạng hoặc đã tắt tra cứu.")
+            if (!canRead()) throw GhException("Quyền GitHub đã tắt.")
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
+        }
+        return try { read() } catch (error: GhException) {
+            if (network == null || !error.disconnected) throw error
+            read()
+        }
+    }
 
     suspend fun run(task: String, explore: Boolean = false): AssistantReply? {
         if (!canRead()) { say("Quyền GitHub đã tắt.", "GitHub"); return null }

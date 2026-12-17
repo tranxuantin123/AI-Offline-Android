@@ -14,8 +14,15 @@ internal data class Conversation(
     val title: String,
     val updatedAt: Long,
     val messages: List<StoredMessage>,
-    val project: ProjectCheckpoint? = null
+    val project: ProjectCheckpoint? = null,
+    // Only a pending public chat lookup, never a project or an executable action.
+    val lookupStarted: Long = 0L
 ) {
+    fun recoverLookup(now: Long): String? {
+        if (lookupStarted <= 0L || now - lookupStarted !in 0L..120_000L) return null
+        val question = messages.lastOrNull()?.takeIf { it.fromUser }?.text ?: return null
+        return question.takeIf { AutoPlan.plan(it, project = false) != null }
+    }
     /** Recent user/assistant turns for model context (memory-only system notices excluded). */
     fun contextTurns(limit: Int = 12): List<Turn> = messages
         .map { Turn(if (it.fromUser) "user" else "assistant", it.text) }
@@ -41,6 +48,7 @@ internal class ConversationStore(private val file: File) {
                     put("id", c.id)
                     put("title", c.title)
                     put("updatedAt", c.updatedAt)
+                    if (c.lookupStarted > 0L) put("lookupStarted", c.lookupStarted)
                     c.project?.let { p ->
                         put("project", JSONObject().apply {
                             put("root", p.root.take(1024))
@@ -84,7 +92,7 @@ internal class ConversationStore(private val file: File) {
                             p.optString("verification").take(100))
                     }
                 }
-                out += Conversation(id, o.optString("title").ifBlank { "Cuộc trò chuyện" }, o.optLong("updatedAt"), messages, checkpoint)
+                out += Conversation(id, o.optString("title").ifBlank { "Cuộc trò chuyện" }, o.optLong("updatedAt"), messages, checkpoint, o.optLong("lookupStarted"))
             }
             return out.sortedByDescending { it.updatedAt }
         }

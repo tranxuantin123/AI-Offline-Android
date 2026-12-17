@@ -92,6 +92,9 @@ internal fun ChatScreen(
     onStatus: () -> Unit,
     webOn: Boolean,
     onToggleWeb: () -> Unit,
+    autoAvailable: Boolean = false,
+    autoOn: Boolean = false,
+    onToggleAuto: () -> Unit = {},
     attachment: String? = null,
     onClearAttachment: () -> Unit = {},
     agentOn: Boolean = false,
@@ -204,6 +207,18 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
+            if (autoOn) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onToggleAuto).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (attachment == null) "AI tự hành · Qwen + tra cứu" else "AI tự hành · tệp không gửi lên web",
+                    style = MaterialTheme.typography.labelMedium, color = c.text)
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
             if (agentOn && attachment == null) Row(
                 Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
                     .clickable(enabled = !responding, onClick = onToggleAgent).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -251,6 +266,17 @@ internal fun ChatScreen(
                         contentAlignment = Alignment.Center
                     ) { Icon(AppIcons.Plus, "Công cụ", tint = c.text, modifier = Modifier.size(22.dp)) }
                     DropdownMenu(expanded = tools, onDismissRequest = { tools = false }, modifier = Modifier.background(c.drawer)) {
+                        if (autoAvailable) DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("AI tự hành", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("Qwen tự tra tài liệu và kiểm thử dự án", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            trailingIcon = { if (autoOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            onClick = { tools = false; onToggleAuto() }
+                        )
                         DropdownMenuItem(
                             leadingIcon = { Icon(AppIcons.Image, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             text = {
@@ -299,7 +325,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -332,7 +358,7 @@ internal fun ChatScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
             Text(
-                "AI có thể sai. Offline mặc định; GPT chỉ dùng khi bạn chọn.",
+                if (autoOn) "Chạm AI tự hành để tắt. Nút ■ dừng nhiệm vụ." else "AI có thể sai. Offline mặc định; GPT chỉ dùng khi bạn chọn.",
                 style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
@@ -512,7 +538,8 @@ internal fun MonoDialog(
     destructive: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    dismiss: String? = "Hủy"
+    dismiss: String? = "Hủy",
+    alternative: Pair<String, () -> Unit>? = null
 ) {
     val c = LocalChatColors.current
     AlertDialog(
@@ -521,6 +548,9 @@ internal fun MonoDialog(
         title = { Text(title, style = MaterialTheme.typography.titleMedium, color = c.text) },
         text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) },
         confirmButton = {
+            alternative?.let { (label, action) ->
+                TextButton(onClick = action) { Text(label, color = c.text) }
+            }
             TextButton(onClick = onConfirm) {
                 Text(confirm, color = if (destructive) com.example.aioffline.StatusLight.RED.color() else c.text)
             }

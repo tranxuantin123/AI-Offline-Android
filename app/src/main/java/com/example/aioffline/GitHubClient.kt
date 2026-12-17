@@ -9,7 +9,7 @@ import java.net.URLEncoder
 internal data class GhRepo(val fullName: String, val private: Boolean, val defaultBranch: String)
 internal data class GhEntry(val name: String, val path: String, val isDir: Boolean, val size: Long)
 internal data class GhFile(val path: String, val size: Long, val text: String?, val tooLarge: Boolean = false, val binary: Boolean = false, val sha: String = "")
-internal class GhException(message: String) : Exception(message)
+internal class GhException(message: String, val disconnected: Boolean = false) : Exception(message)
 internal data class GhTreeEntry(val path: String, val mode: String, val isDir: Boolean, val sha: String, val size: Long)
 /** Every path of a branch at one commit (A05.20: the AI reads the repository from it). */
 internal data class GhTree(val commit: String, val tree: String, val entries: Map<String, GhTreeEntry>, val truncated: Boolean)
@@ -149,7 +149,7 @@ internal class GitHubClient(private val token: String, private val base: String 
             }
             return c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
         } catch (e: GhException) { throw e }
-        catch (e: Exception) { throw GhException("Không kết nối được GitHub.") }
+        catch (e: Exception) { throw GhException("Không kết nối được GitHub.", disconnected = e is java.io.IOException) }
         finally { c.disconnect() }
     }
 

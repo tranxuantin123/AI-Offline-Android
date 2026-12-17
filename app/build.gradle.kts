@@ -92,7 +92,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.22" else "-a05.22-lite"
+            versionNameSuffix = if (a05Native) "-a05.23" else "-a05.23-lite"
             // Only this build carries the installer permission and FileProvider (src/uiTest/AndroidManifest.xml).
             buildConfigField("String", "UPDATE_TAG", "\"$updateTag\"")
             if (a05Keystore != null) signingConfig = signingConfigs.getByName("a05")
@@ -123,6 +123,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("org.jsoup:jsoup:1.21.2")
     // Text in photos, offline (model bundled in the APK; Latin script incl. Vietnamese).
     implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")

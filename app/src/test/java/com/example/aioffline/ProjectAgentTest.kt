@@ -117,6 +117,33 @@ class ProjectAgentTest {
         Unit
     }
 
+    /** The model omits TEST twice. The runner must notice, run real tests in the new directory and verify the fix. */
+    @Test fun liveAutomaticCheckRepairsAndRetests() = runBlocking {
+        val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
+        val files = LocalFiles(token!!)
+        val client = GatewayClient(token)
+        val home = files.list(null).path
+        val name = "axt-verify-" + java.util.UUID.randomUUID()
+        val replies = ArrayDeque(listOf(
+            "PLAN demo", "NEW $name", "CREATE main.py\n```python\ndef total(a,b): return a-b\n```",
+            "CREATE test_main.py\n```python\nimport unittest\nfrom main import total\nclass Test(unittest.TestCase):\n    def test_total(self): self.assertEqual(5, total(2,3))\n```",
+            "Xong.", "Xong.", "READ main.py", "EDIT main.py 1-1\n```python\ndef total(a,b): return a+b\n```", "Đã sửa.", "Đã kiểm thử."
+        ))
+        val outcomes = mutableListOf<Int?>()
+        val final = ProjectRunner(files,
+            ask = { AssistantReply(replies.removeFirst(), "Qwen") },
+            confirm = { _, _, _ -> true }, say = { _, _ -> },
+            runTest = { command, root ->
+                assertEquals("$home/$name", root)
+                assertEquals("python -B -m unittest discover -v", command)
+                client.run(command, root, 120).also { outcomes += it.exit }
+            }, autoVerify = true, requireNewFolder = true
+        ).run("Tạo dự án hàm cộng", home)
+        assertEquals(listOf(1, 0), outcomes)
+        assertTrue(final!!.text.endsWith("xác minh: PASS."))
+        assertTrue(replies.isEmpty())
+    }
+
     @Test fun liveNewProjectAndTestUsesNewRoot() = runBlocking {
         val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
         val files = LocalFiles(token!!)

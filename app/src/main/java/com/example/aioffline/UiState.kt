@@ -70,6 +70,9 @@ internal class UiPrefs(context: Context) {
     var mode: AssistantMode
         get() = runCatching { AssistantMode.valueOf(prefs.getString("mode", null) ?: "OFFLINE") }.getOrDefault(AssistantMode.OFFLINE)
         set(value) { prefs.edit().putString("mode", value.name).apply() }
+    var autoOn: Boolean
+        get() = prefs.getBoolean("auto_on", false)
+        set(value) { prefs.edit().putBoolean("auto_on", value).apply() }
     var webOn: Boolean
         get() = prefs.getBoolean("web_on", false)
         set(value) { prefs.edit().putBoolean("web_on", value).apply() }

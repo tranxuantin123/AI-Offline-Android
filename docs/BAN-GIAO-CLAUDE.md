@@ -1,6 +1,12 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.22 (nhánh `claude/ui-chatgpt-20261216`)
+## A05.23 — nhánh thử nghiệm GPT ngày 17/12/2026
+
+- TESTED trên môi trường phát triển, chưa LIVE trên điện thoại. Từ A05.22 tại `a36c765`, nhánh `dev/gpt/a05-23-local-autonomy-20261217`. Xem [cách dùng và nghiệm thu](A05-23-TU-HANH.md).
+- Chat → + → AI tự hành. Qwen cục bộ, tra cứu có nguồn, tự chờ mạng, kiểm thử và sửa trong dự án Termux. Chỉ dùng API công khai để tra cứu. Chế độ GitHub giữ bước duyệt trước khi gửi.
+- Đã đóng gói debug và uiTest lite. 134/134 bài uiTest trên JVM và 34/34 bài của cổng đạt. Quy trình sửa và kiểm thử dùng phản hồi mô hình theo kịch bản và chạy Python thật. Cần kiểm tra CI ARM64, hợp nhất sau khi duyệt, xác minh bản ký A05 và thử trên RedMagic. Không cài đè bằng APK thử.
+
+## Mốc trước khi làm A05.23 — A05.22 (nhánh `claude/ui-chatgpt-20261216`)
 - A05.22 (GIT-VERIFIED: CI ba29d70 lần chạy 8, APK ký đúng, v1.3-a05.22; chưa LIVE): "làm một game"/"tạo app…"/"tự tạo dự án đi" trong Chat → AI tự tạo dự án trong Termux `~` (PLAN → NEW → CREATE main.py/test_main.py/README → TEST python), không cần vào Kho mã; nút "Ghi tất cả" trong hộp thoại ghi tệp; xong tự mở dự án ở Kho mã → Bộ nhớ máy. Mã: ChatIntent.newProjectTask/newProjectRequest, MainActivity.startNewProject.
 - A05.21 (GIT-VERIFIED; LIVE 18:17: cập nhật trong app A05.19 → A05.21 đạt): chỉ chuyển "Nhánh theo dõi" sang nhánh ai vừa gửi khi đó là kho của app và có tệp ngoài docs/ + *.md (giống paths-ignore CI); nhánh chưa có bản build → chấm vàng + nút Về nhánh chính. Máy Tín đang theo dõi `ai/sua-1712-1727` (chỉ README, không build) → cần bấm Về nhánh chính.
 - A05.20 (GIT-VERIFIED: CI dbf365d lần chạy 6, APK ký đúng, v1.3-a05.20; chưa LIVE): Chat + "AI đọc & sửa dự án" khi Kho mã đang mở kho GitHub → AI đọc nhánh, sửa giữ trong app, cuối lượt hiện "Thay đổi chờ gửi" + Gửi lên GitHub / Bỏ → 1 commit trên nhánh `ai/chat-…` MỚI (kiểm tra blob sha, giữ mode tệp, cấm .github/). Mã: GitHubAgent.kt, GitHubClient.commitChanges.

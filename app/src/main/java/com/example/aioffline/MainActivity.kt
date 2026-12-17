@@ -148,9 +148,14 @@ private fun AppRoot(
     var teaching by remember { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
     var permissions by remember { mutableStateOf(permissionStore.load()) }
-    var webOn by rememberSaveable { mutableStateOf(prefs.webOn) }
+    val autoAvailable = BuildConfig.BUILD_TYPE == "uiTest"
+    var autoOn by remember { mutableStateOf(autoAvailable && prefs.autoOn && permissions.allows(AiPermission.INTERNET) && mode == AssistantMode.OFFLINE) }
+    var askAuto by remember { mutableStateOf(false) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var lookupStarted by remember { mutableLongStateOf(0L) }
+    var webOn by rememberSaveable { mutableStateOf(prefs.webOn && !autoOn) }
     var askInternet by remember { mutableStateOf(false) }
-    var agentOn by rememberSaveable { mutableStateOf(prefs.agentOn) }
+    var agentOn by rememberSaveable { mutableStateOf(prefs.agentOn && !autoOn) }
     var askTerminal by remember { mutableStateOf(false) }
     var askWrite by remember { mutableStateOf(false) }
     // "AI tự đọc & sửa dự án": the AI works in the folder open in Kho mã → Trên máy.
@@ -163,6 +168,8 @@ private fun AppRoot(
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
+    var approveRepeat by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var testInProgress by remember { mutableStateOf(false) }
     val repoState = remember { RepoBrowserState() }
     val localState = remember { LocalBrowserState() }
     // A05.20: the AI's GitHub edits waiting for one review in the chat ("Gửi lên GitHub" / "Bỏ").
@@ -175,7 +182,8 @@ private fun AppRoot(
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
     var attachment by remember { mutableStateOf<ChatAttachment?>(null) }
-    LaunchedEffect(mode, webOn, agentOn, projectOn, currentId) {
+    LaunchedEffect(mode, webOn, agentOn, projectOn, currentId, autoOn) {
+        prefs.autoOn = autoOn
         prefs.mode = mode; prefs.webOn = webOn; prefs.agentOn = agentOn; prefs.projectOn = projectOn; prefs.lastChat = currentId
     }
     // Each answer has a turn number: "Dừng" moves to the next turn, so a late partial text from the old one is ignored.
@@ -186,7 +194,33 @@ private fun AppRoot(
     fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
     val appContext = LocalContext.current.applicationContext
     val speaker = remember { Speaker(appContext) }
-    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    fun autoEnabled() = autoOn && permissions.allows(AiPermission.INTERNET) && mode == AssistantMode.OFFLINE
+    fun networkWindow(since: Long = 0L) = NetworkWindow(
+        connected = { AutoTaskService.connected(appContext) },
+        allowed = { autoEnabled() },
+        status = partial(),
+        remainingMs = if (since == 0L) 120_000L else 120_000L - (System.currentTimeMillis() - since)
+    )
+    suspend fun reference(forTask: String, network: NetworkWindow?): String {
+        if (network == null) return ""
+        val request = AutoPlan.plan(forTask, project = true) ?: return ""
+        val research = network.lookup(request)
+        liveText.value = ""
+        val note = if (research.results.isEmpty()) "Chưa lấy được tài liệu. Tiếp tục bằng Qwen trên máy."
+            else research.hint.ifBlank { "Đã mở tài liệu, chưa đối chiếu được API." } + WebLookup.sources(research.results)
+        messages += ChatMessage(nextMessageId++, note, false, "AI tự hành")
+        return research.hint
+    }
+    fun withReference(prompt: String, hint: String): String =
+        if (hint.isEmpty()) prompt else ("Tham khảo: $hint\n" + prompt).take(2000)
+    val activeService = remember { arrayOfNulls<String>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (responding) embedded.stop()
+            AutoTaskService.finish(appContext, activeService[0])
+            speaker.shutdown()
+        }
+    }
     // A05.18: update from the APK GitHub Actions built for this branch (Settings → Cập nhật ứng dụng).
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     val updateCancel = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -264,6 +298,8 @@ private fun AppRoot(
         }
     }
     fun selectMode(m: AssistantMode) {
+        if (responding) return
+        if (m != AssistantMode.OFFLINE && !permissions.mustConfirm(ConfirmAction.PAID_API)) autoOn = false
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
         else if (m != mode) consentMode = m
@@ -275,6 +311,7 @@ private fun AppRoot(
         conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
         currentId = conversation?.id
         projectCheckpoint = conversation?.project
+        lookupStarted = 0L
     }
 
     fun persist() {
@@ -286,7 +323,8 @@ private fun AppRoot(
             title = existing?.title ?: ConversationStore.titleFrom(messages.first { it.fromUser }.text),
             updatedAt = System.currentTimeMillis(),
             messages = messages.map { StoredMessage(it.text, it.fromUser, it.source) },
-            project = projectCheckpoint
+            project = projectCheckpoint,
+            lookupStarted = lookupStarted
         )
         conversations.removeAll { it.id == id }
         conversations.add(0, updated)
@@ -313,28 +351,25 @@ private fun AppRoot(
         }
     }
 
-    LaunchedEffect(Unit) {
-        val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
-        githubToken = withContext(Dispatchers.IO) { githubBox.load() }
-        conversations.clear(); conversations.addAll(loaded)
-        pairing = code
-        currentId?.let { id -> loaded.firstOrNull { it.id == id }?.let { show(it) } }
-        refreshStatus(code)
-    }
-
-    suspend fun confirmRun(command: String): Boolean {
+    suspend fun confirmRun(command: String, repeatGrant: (() -> Unit)? = null): Boolean {
         val answer = CompletableDeferred<Boolean>()
+        approveRepeat = repeatGrant
         pendingRun = command to answer
-        return try { answer.await() } finally { pendingRun = null }
+        return try { answer.await() } finally {
+            if (pendingRun?.second === answer) { pendingRun = null; approveRepeat = null }
+        }
     }
 
     /** Shows the diff of a write the AI wants; true when the user accepts (which also grants "Ghi và sửa mã" if missing). */
     suspend fun confirmEdit(path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean): Boolean {
         val grants = !permissions.allows(AiPermission.WRITE_CODE)
-        if (!grants && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) return true
+        if (permissions.paused) return false
+        val confirmOverwrite = autoOn && !isNew && permissions.mustConfirm(ConfirmAction.DELETE_OVERWRITE)
+        if (!grants && !confirmOverwrite && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) return true
         val answer = CompletableDeferred<Boolean>()
         pendingEdit = PendingEdit(path, diff, isNew, grants, answer)
-        val ok = try { answer.await() } finally { pendingEdit = null }
+        val ok = try { answer.await() } finally { if (pendingEdit?.answer === answer) pendingEdit = null }
+        if (permissions.paused || (!grants && !permissions.allows(AiPermission.WRITE_CODE))) return false
         if (ok && grants) {
             permissions = permissions.copy(granted = permissions.granted + AiPermission.WRITE_CODE)
             permissionStore.save(permissions)
@@ -355,13 +390,22 @@ private fun AppRoot(
         }
         val task = resume?.task ?: question
         val start = startAt ?: resume?.root ?: localState.path ?: previous?.root ?: "~"
+        val automatic = autoEnabled()
+        val hint = reference(task, if (automatic) networkWindow() else null)
         val client = GatewayClient(pairing)
+        var approvedTest: Pair<String, String>? = null
+        suspend fun allowTest(command: String, root: String): Boolean {
+            val target = command to root
+            if (automatic && approvedTest == target) return true
+            val grant: (() -> Unit)? = if (automatic) ({ approvedTest = target }) else null
+            return confirmRun("$command\n# Thư mục: $root\n# Kiểm thử chạy mã của dự án, chỉ đồng ý nếu tin cậy.", grant)
+        }
         val runner = ProjectRunner(
             LocalFiles(pairing),
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), prompt) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint)) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
@@ -370,10 +414,16 @@ private fun AppRoot(
             canRead = { permissions.allows(AiPermission.READ_FILES) },
             runTest = { command, root ->
                 if (!permissions.allows(AiPermission.RUN_TERMUX)) RunResult(error = "Bật quyền Chạy lệnh Termux để kiểm thử.")
-                else if (!confirmRun("$command\n# Thư mục: $root\n# Kiểm thử chạy mã của dự án, chỉ đồng ý nếu tin cậy.")) null
+                else if (!allowTest(command, root)) null
                 else if (!permissions.allows(AiPermission.RUN_TERMUX)) RunResult(error = "Quyền chạy lệnh đã tắt.")
-                else withContext(Dispatchers.IO) { client.run(command, root, 120) }
+                else {
+                    testInProgress = true
+                    try { withContext(Dispatchers.IO) { client.run(command, root, 120) } }
+                    finally { testInProgress = false }
+                }
             },
+            autoVerify = automatic,
+            requireNewFolder = automatic && startAt != null,
             onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
         val final = try { runner.run(task, start, resume, explore && resume == null) } finally { acceptAllEdits = false } ?: return
@@ -429,6 +479,12 @@ private fun AppRoot(
     suspend fun runGitHubProject(question: String, selectedMode: AssistantMode, explore: Boolean) {
         val repo = repoState.repo ?: return
         val branch = repoState.ref ?: return
+        if (pendingChanges != null) {
+            messages += ChatMessage(nextMessageId++, "Hãy duyệt hoặc bỏ thay đổi GitHub đang chờ trước khi giao việc mới.", false, "GitHub")
+            return
+        }
+        val network = if (autoEnabled()) networkWindow() else null
+        val hint = reference(question, network)
         val workspace = GitHubWorkspace(GitHubClient(githubToken), repo, branch)
         val client = GatewayClient(pairing)
         pendingChanges = null
@@ -437,11 +493,12 @@ private fun AppRoot(
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), prompt) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint)) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
             say = { text, source -> liveText.value = ""; messages += ChatMessage(nextMessageId++, text, false, source); persist() },
+            network = network,
             canRead = { permissions.allows(AiPermission.GITHUB) }
         )
         val final = runner.run(question, explore) ?: return
@@ -483,6 +540,62 @@ private fun AppRoot(
     fun projectLabel(): String = if (onGitHub()) "${repoState.repo} (${repoState.ref})" else
         (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~"
 
+    /** "Dừng": keep what was written so far, free the AI (in-app model stops at the next token). */
+    fun stopReply(reason: String = "Đã dừng.") {
+        if (!responding) return
+        turn.incrementAndGet()
+        embedded.stop()
+        running[0]?.cancel(); running[0] = null
+        AutoTaskService.finish(appContext, activeService[0])
+        activeService[0] = null
+        if (agentOn || testInProgress) scope.launch(Dispatchers.IO) { GatewayClient(pairing).stopRun() }
+        lookupStarted = 0L
+        val text = liveText.value
+        messages += ChatMessage(nextMessageId++, text.ifBlank { reason }, false, reason + took())
+        responding = false
+        liveText.value = ""
+        updateEmbedded()
+        persist()
+    }
+
+    fun runTurn(block: suspend () -> Unit) {
+        liveText.value = ""
+        responding = true
+        startedAt = System.currentTimeMillis()
+        val number = turn.incrementAndGet()
+        val automatic = autoEnabled()
+        val service = if (automatic) AutoTaskService.start(appContext) { if (number == turn.get()) stopReply() } else null
+        activeService[0] = service
+        if (automatic && service == null) {
+            messages += ChatMessage(nextMessageId++, "Không bật được chạy nền. Giữ ứng dụng mở trong lượt này.", false, "AI tự hành")
+        }
+        val deadline = if (automatic) scope.launch {
+            kotlinx.coroutines.delay(AutoTaskService.LIMIT_MS)
+            if (turn.get() == number) stopReply("Đã dừng sau 10 phút.")
+        } else null
+        running[0] = scope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                messages += ChatMessage(nextMessageId++, "Nhiệm vụ bị gián đoạn. Kiểm tra kết quả đã lưu trước khi thử lại.", false, "Đã dừng")
+            } finally {
+                deadline?.cancel()
+                AutoTaskService.finish(appContext, service)
+                if (turn.get() == number) {
+                    activeService[0] = null
+                    lookupStarted = 0L
+                    responding = false
+                    updateEmbedded()
+                    liveText.value = ""
+                    persist()
+                    refreshStatus()
+                }
+            }
+        }
+    }
+
     /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
     fun startNewProject(request: String) {
         if (!permissions.allows(AiPermission.READ_FILES) || permissions.paused) {
@@ -493,35 +606,33 @@ private fun AppRoot(
         }
         projectOn = true; agentOn = false; webOn = false
         persist()
-        liveText.value = ""
-        responding = true
-        startedAt = System.currentTimeMillis()
-        turn.incrementAndGet()
-        running[0] = scope.launch {
+        runTurn {
             messages += ChatMessage(nextMessageId++, "Mình tự tạo dự án: *${request.take(80)}* trong Termux (`~`). " +
                 "Mỗi tệp sẽ hiện để anh xem, bấm **Ghi tất cả** nếu muốn AI làm liền một mạch.", false, "Dự án")
-            runProject(ChatIntent.newProjectTask(request), mode, startAt = "~")
-            responding = false
-            updateEmbedded()
-            liveText.value = ""
-            persist()
-            refreshStatus()
+            val task = if (autoEnabled()) AutoPlan.projectTask(request) else ChatIntent.newProjectTask(request)
+            runProject(task, mode, startAt = "~")
         }
     }
 
-    fun send(question: String) {
+    fun send(question: String, restore: Boolean = false) {
+        if (responding) return
         lastQuestion = question
-        val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
-        val attached = attachment?.takeIf { it.needs == null || permissions.allows(it.needs) }
+        val history = messages.dropLast(if (restore) 1 else 0).map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
+        val hasAttachment = attachment != null
+        val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
-        messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        if (!restore) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
         val github = onGitHub()
-        val projectReady = projectOn && projectAllowed()
+        val projectReady = !restore && projectOn && projectAllowed()
         // A folder/file from Bộ nhớ máy (or from the open GitHub repository) is the project itself: with "AI đọc & sửa" on, the project AI takes it.
         val useProject = projectReady && (attached == null || attached.needs == (if (github) AiPermission.GITHUB else AiPermission.READ_FILES))
         val toolsOn = projectReady || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
-        val detected = if (attached == null) ChatIntent.detect(question) else null
-        if (detected == ChatIntentKind.NEW_PROJECT) {
+        val detected = if (!restore && !hasAttachment) ChatIntent.detect(question) else null
+        val createProject = if (autoEnabled()) {
+            AutoPlan.newProject(question) || (detected == ChatIntentKind.NEW_PROJECT &&
+                ChatIntent.genericNew(question) && '?' !in question && !ChatIntent.fold(question).contains("khong"))
+        } else detected == ChatIntentKind.NEW_PROJECT
+        if (!restore && !hasAttachment && createProject) {
             // "làm một game", "tự tạo dự án đi": the AI creates the project itself in Termux, no Kho mã steps.
             val earlier = messages.dropLast(1).filter { it.fromUser }.map { it.text }
             startNewProject(ChatIntent.newProjectRequest(question, earlier))
@@ -534,49 +645,49 @@ private fun AppRoot(
             persist()
             return
         }
+        val lookup = if (autoEnabled() && !useProject && !agentOn) AutoPlan.plan(question, project = false, attached = hasAttachment) else null
+        if (lookup != null && !restore) lookupStarted = System.currentTimeMillis()
         persist()
-        liveText.value = ""
-        responding = true
-        startedAt = System.currentTimeMillis()
-        turn.incrementAndGet()
-        running[0] = scope.launch {
-            val selectedMode = mode
+        runTurn {
+            val selectedMode = if (autoEnabled()) AssistantMode.OFFLINE else mode
             if (useProject) {
                 val openFile = attached?.label?.takeIf { it.startsWith("Tệp: ") && !ProjectAgent.wantsResume(question) }?.removePrefix("Tệp: ")
                 // "sữa", "sửa mã"…: nothing concrete asked, so the AI explores the project itself (like a programmer would).
                 val explore = ChatIntent.vagueEdit(question)
                 val task = (if (explore) ChatIntent.EXPLORE_TASK else ChatIntent.fixTypos(question)) + (openFile?.let { "\n(Tệp đang mở: $it)" } ?: "")
                 if (github) runGitHubProject(task, selectedMode, explore) else runProject(task, selectedMode, explore)
-                responding = false
-                updateEmbedded()
-                liveText.value = ""
-                persist()
-                refreshStatus()
-                return@launch
+                return@runTurn
             }
-            if (attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
+            if (!restore && !autoEnabled() && attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
                 runAgent(question, history, selectedMode)
-                responding = false
-                updateEmbedded()
-                liveText.value = ""
-                persist()
-                refreshStatus()
-                return@launch
+                return@runTurn
             }
             val client = GatewayClient(pairing)
             val fixed = if (attached == null) ChatIntent.fixTypos(question) else question
             val heard = if (fixed != question) " • hiểu là “${fixed.take(40)}”" else ""
             val filePrompt = attached?.prompt?.let { p -> withContext(Dispatchers.Default) { p(question) } }
-            val useWeb = filePrompt == null && webOn && permissions.allows(AiPermission.INTERNET)
-            val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
-            val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
+            val useWeb = !autoEnabled() && !hasAttachment && webOn && permissions.allows(AiPermission.INTERNET)
+            val research = lookup?.let { networkWindow(lookupStarted).lookup(it) }
+            if (lookup != null) {
+                lookupStarted = 0L
+                liveText.value = ""
+                persist()
+            }
+            val results = research?.results ?: if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
+            val prompt = filePrompt ?: research?.prompt(fixed) ?: if (useWeb && results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
             var reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, models(client, coding = QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, partial(), prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = lookup is Lookup.Reference || QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, partial(), prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
             if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
-                val base = if (reply.source == "Cục bộ") AssistantReply(WebLookup.fallbackAnswer(results), "Wikipedia") else reply
+                val base = when {
+                    reply.source != "Cục bộ" -> reply
+                    lookup is Lookup.Reference -> AssistantReply(results.first().extract.take(600), lookup.manual.title)
+                    else -> AssistantReply(WebLookup.fallbackAnswer(results), "Wikipedia")
+                }
                 reply = AssistantReply(base.text + WebLookup.sources(results), base.source + " • Web")
+            } else if (lookup != null && reply.source != "Bộ nhớ") {
+                reply = reply.copy(source = reply.source + " • chưa xác minh qua mạng")
             } else if (useWeb && results.isEmpty() && reply.source != "Bộ nhớ") {
                 reply = reply.copy(source = reply.source + " • không tìm thấy trên web")
             } else if (attached != null && reply.source != "Bộ nhớ") {
@@ -584,27 +695,25 @@ private fun AppRoot(
             }
             val streamed = liveText.value.isNotBlank()
             messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard + took(), animate = !streamed)
-            responding = false
-            updateEmbedded()
-            liveText.value = ""
-            persist()
-            refreshStatus()
         }
     }
 
-    /** "Dừng": keep what was written so far, free the AI (in-app model stops at the next token). */
-    fun stopReply() {
-        if (!responding) return
-        turn.incrementAndGet()
-        embedded.stop()
-        running[0]?.cancel(); running[0] = null
-        if (agentOn || projectOn) scope.launch(Dispatchers.IO) { GatewayClient(pairing).stopRun() }
-        val text = liveText.value
-        messages += ChatMessage(nextMessageId++, text.ifBlank { "Đã dừng." }, false, "Đã dừng" + took())
-        responding = false
-        liveText.value = ""
-        updateEmbedded()
-        persist()
+    LaunchedEffect(Unit) {
+        val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
+        githubToken = withContext(Dispatchers.IO) { githubBox.load() }
+        conversations.clear(); conversations.addAll(loaded)
+        pairing = code
+        val previous = loaded.firstOrNull { it.id == currentId }
+        if (previous != null && messages.isEmpty() && !responding) {
+            show(previous)
+            if (autoEnabled() && !projectOn && !agentOn && attachment == null) {
+                previous.recoverLookup(System.currentTimeMillis())?.let {
+                    lookupStarted = previous.lookupStarted
+                    send(it, restore = true)
+                }
+            }
+        }
+        refreshStatus(code)
     }
 
     // Re-check whenever the user comes back to the app (e.g. after running ai-on in Termux).
@@ -669,16 +778,19 @@ private fun AppRoot(
                 onNewChat = { if (!responding) show(null) },
                 onModeSelect = ::selectMode,
                 onStatus = { screen = Screen.SETTINGS },
+                autoAvailable = autoAvailable,
+                autoOn = autoEnabled(),
+                onToggleAuto = { if (autoOn) autoOn = false else askAuto = true },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
-                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { agentOn = false; projectOn = false } } else askInternet = true
+                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { autoOn = false; agentOn = false; projectOn = false } } else askInternet = true
                 },
                 agentOn = agentOn && permissions.allows(AiPermission.RUN_TERMUX),
                 agentAsks = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND),
                 onToggleAgent = {
                     when {
                         agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = false
-                        permissions.allows(AiPermission.RUN_TERMUX) -> { agentOn = true; webOn = false; projectOn = false }
+                        permissions.allows(AiPermission.RUN_TERMUX) -> { autoOn = false; agentOn = true; webOn = false; projectOn = false }
                         else -> askTerminal = true
                     }
                 },
@@ -696,7 +808,7 @@ private fun AppRoot(
                 onClearAttachment = { attachment = null },
                 onOpenCode = { repoState.onDevice = true; screen = Screen.CODE },
                 startedAt = startedAt,
-                onStop = ::stopReply,
+                onStop = { stopReply() },
                 speakingId = speaker.speakingId,
                 onSpeak = { m -> speaker.toggle(m.id, m.text) },
                 notice = imageNotice ?: speaker.error,
@@ -711,7 +823,7 @@ private fun AppRoot(
                     messages += ChatMessage(nextMessageId++, "Đã bỏ các thay đổi, không gửi gì lên GitHub.", false, "GitHub")
                     persist()
                 },
-                onSend = ::send,
+                onSend = { send(it) },
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
                     if (i >= 0) messages[i] = messages[i].copy(animate = false)
@@ -862,7 +974,13 @@ private fun AppRoot(
             )
             Screen.PERMISSIONS -> PermissionsScreen(
                 settings = permissions,
-                onChange = { permissions = it; permissionStore.save(it) },
+                onChange = {
+                    val revoked = permissions.granted.any { p -> !it.allows(p) }
+                    permissions = it
+                    permissionStore.save(it)
+                    if (responding && (it.paused || revoked)) stopReply()
+                    if (!it.allows(AiPermission.INTERNET)) { autoOn = false; webOn = false }
+                },
                 onBack = { screen = Screen.SETTINGS }
             )
         }
@@ -883,8 +1001,29 @@ private fun AppRoot(
     }
 
     consentMode?.let { pending ->
-        ConsentDialog(onConfirm = { mode = pending; consentMode = null }, onDismiss = { consentMode = null })
+        ConsentDialog(onConfirm = { autoOn = false; mode = pending; consentMode = null }, onDismiss = { consentMode = null })
     }
+    if (askAuto) MonoDialog(
+        "Bật AI tự hành?",
+        if (permissions.paused) "Quyền đang tạm dừng. Mở Quyền của AI để tiếp tục."
+        else "Dùng Qwen trên máy, tắt GPT và Terminal tự do. Cho phép Internet để gửi chủ đề ngắn tới Wikipedia và mở tài liệu lập trình có sẵn. " +
+            "Không gửi tệp hay nhật ký để tra cứu. Tạo, sửa và kiểm thử dự án trên máy cần cổng Termux.\n\n" +
+            "Mỗi lượt tối đa 10 phút, kể cả khi tắt màn hình. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
+        if (permissions.paused) "Đóng" else "Cho phép và bật",
+        onConfirm = {
+            askAuto = false
+            if (!permissions.paused && !responding) {
+                permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET)
+                permissionStore.save(permissions)
+                mode = AssistantMode.OFFLINE
+                agentOn = false; webOn = false; autoOn = true
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onDismiss = { askAuto = false }
+    )
     if (askInternet) MonoDialog(
         "Cho phép truy cập Internet?",
         if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
@@ -894,7 +1033,7 @@ private fun AppRoot(
             askInternet = false
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET)
-                permissionStore.save(permissions); webOn = true
+                permissionStore.save(permissions); autoOn = false; agentOn = false; projectOn = false; webOn = true
             }
         },
         onDismiss = { askInternet = false }
@@ -908,7 +1047,7 @@ private fun AppRoot(
             askTerminal = false
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.RUN_TERMUX)
-                permissionStore.save(permissions); agentOn = true; webOn = false; projectOn = false
+                permissionStore.save(permissions); autoOn = false; agentOn = true; webOn = false; projectOn = false
             }
         },
         onDismiss = { askTerminal = false }
@@ -965,11 +1104,13 @@ private fun AppRoot(
             append("$ ").append(command.take(600))
             if (TerminalAgent.isDestructive(command)) append("\n\nLệnh này có thể XÓA hoặc GHI ĐÈ tệp.")
             if (TerminalAgent.installs(command)) append("\n\nLệnh này cài hoặc gỡ phần mềm.")
-            append("\n\nTắt hỏi: Cài đặt → Quyền của AI → bỏ chọn \"AI tự chạy lệnh Terminal\".")
+            if (approveRepeat != null) append("\n\n“Cả lượt” cho phép chạy lại đúng lệnh này trong cùng thư mục sau khi sửa mã, tối đa 3 lần tính cả lần này.")
+            else append("\n\nTắt hỏi: Cài đặt → Quyền của AI → bỏ chọn \"AI tự chạy lệnh Terminal\".")
         }
         MonoDialog(
             "AI muốn chạy lệnh", notes, "Chạy", destructive = TerminalAgent.isDestructive(command),
-            onConfirm = { answer.complete(true) }, onDismiss = { answer.complete(false) }, dismiss = "Bỏ qua"
+            onConfirm = { answer.complete(true) }, onDismiss = { answer.complete(false) }, dismiss = "Bỏ qua",
+            alternative = approveRepeat?.let { grant -> "Cả lượt" to { grant(); answer.complete(true); Unit } }
         )
     }
     if (teaching) {

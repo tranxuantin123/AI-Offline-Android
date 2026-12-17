@@ -1,0 +1,101 @@
+package com.example.aioffline
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.PowerManager
+import java.util.UUID
+
+/** Only registered by A05. The user's active turn owns the service, never the reverse.
+ * A dead process cannot silently replay a command, and stale notification actions cannot stop a later turn.
+ * Lifecycle and callbacks live on the main thread. */
+internal class AutoTaskService : Service() {
+    companion object {
+        private const val CHANNEL = "a05_active_task"
+        private const val ID = 523
+        const val LIMIT_MS = 10 * 60_000L
+        private var active: String? = null
+        private var stopTurn: (() -> Unit)? = null
+
+        fun start(context: Context, stop: () -> Unit): String? {
+            val id = UUID.randomUUID().toString()
+            active = id
+            stopTurn = stop
+            return try {
+                context.startForegroundService(Intent(context, AutoTaskService::class.java).putExtra("turn", id))
+                id
+            } catch (_: RuntimeException) {
+                active = null
+                stopTurn = null
+                null
+            }
+        }
+
+        fun finish(context: Context, id: String?) {
+            if (id == null || id != active) return
+            active = null
+            stopTurn = null
+            context.stopService(Intent(context, AutoTaskService::class.java))
+        }
+
+        fun connected(context: Context) = runCatching {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }.getOrDefault(false)
+    }
+
+    private var lock: PowerManager.WakeLock? = null
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val id = intent?.getStringExtra("turn")
+        if (active == null || id != active) {
+            if (active == null) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent?.action == "stop") {
+            stopTurn?.invoke()
+            return START_NOT_STICKY
+        }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, AutoTaskService::class.java)
+            .setAction("stop").setData(android.net.Uri.parse("axt:turn/$id")).putExtra("turn", id), PendingIntent.FLAG_IMMUTABLE)
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(CHANNEL, "AI tự hành", NotificationManager.IMPORTANCE_LOW)
+        )
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("A XT AI đang làm việc")
+            .setContentText("Chạm để xem tiến độ hoặc duyệt bước tiếp theo.")
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(Notification.Action.Builder(null, "Dừng", stop).build()).build()
+        try {
+            startForeground(ID, notification)
+            release()
+            lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Axt:Turn")
+                ?.apply { acquire(LIMIT_MS) }
+        } catch (_: RuntimeException) {
+            stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun release() {
+        lock?.let { if (it.isHeld) it.release() }
+        lock = null
+    }
+
+    override fun onDestroy() {
+        release()
+        super.onDestroy()
+    }
+}
