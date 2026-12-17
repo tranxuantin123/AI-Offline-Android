@@ -278,3 +278,11 @@
 - `a05-apk.yml`: `cache-read-only: false` (nhánh claude cũng ghi cache thư viện); tự thử lại tối đa 3 lần chỉ khi log có "status code 429".
 - Kiểm chứng trên máy Claude với Gradle home trống: phân giải đủ thư viện; `--info` cho thấy chỉ gọi bản sao Google (319 lượt) + dl.google.com (99), không gọi Maven Central.
 
+### 17/12 09:14: CI build APK ký khóa A05 ĐẠT (GIT-VERIFIED)
+- Commit 407a879, job `apk` thành công (09:07→09:14, lần chạy 4). Bản sao Maven của Google giải quyết lỗi 429.
+- Bản phát hành thử nghiệm "APK tự build: claude/ui-chatgpt-20261216" (tag `apk-claude-ui-chatgpt-20261216`), tệp `A-XT-AI-claude-ui-chatgpt-20261216.apk` 27.916.073 byte, SHA-256 7693f6c2…6e64 (khớp digest GitHub).
+- Claude tải về kiểm tra: chứng chỉ a420f913…3b1a (= khóa A05, cài đè được), package com.example.aioffline.a05ui, v1.3-a05.18, có libaxt_qwen.so, BuildConfig GIT_COMMIT=407a879…, UPDATE_TAG=apk-claude-ui-chatgpt-20261216. Ghi chú bản phát hành có dòng ẩn axt:commit…;time…;run=4 đúng định dạng app đọc.
+- Link tải công khai: https://github.com/tranxuantin123/AI-Offline-Android/releases/download/apk-claude-ui-chatgpt-20261216/A-XT-AI-claude-ui-chatgpt-20261216.apk
+- Job `a05-native` (android.yml, của GPT) vẫn lỗi ở dòng 288 (chưa rõ bước; trùng việc với job `apk`). Việc cho GPT: xem lại hoặc bỏ job trùng.
+- Chờ Tín: cài bản này bằng tay 1 lần, mở Cài đặt → Cập nhật ứng dụng (phải báo "Đang dùng bản mới nhất", commit 407a879).
+
