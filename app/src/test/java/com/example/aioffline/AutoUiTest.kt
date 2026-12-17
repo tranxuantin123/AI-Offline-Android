@@ -79,6 +79,7 @@ class AutoUiTest {
     }
 
     // A05.34 (Tín: "Các công cụ nên auto bật"): first start asks once, then every start has all tools on.
+    // A05.37: one app start per test (two starts in one test failed once on CI inside Compose).
     @Test fun toolsTurnOnByThemselvesAfterOneConsent() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -90,8 +91,18 @@ class AutoUiTest {
             compose.onNodeWithText("Bật tất cả").performClick()
             compose.waitForIdle()
             assertTrue(prefs.autoOn && prefs.webOn && prefs.agentOn && prefs.projectOn && prefs.toolsAuto)
+            compose.onNodeWithText("AI tự chọn: Tự hành · Dự án · Terminal · Web").assertExists()
         }
-        prefs.webOn = false   // e.g. lost on an update; the next start turns it back on without asking
+    }
+
+    @Test fun laterStartsTurnToolsBackOnWithoutAsking() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        PermissionStore(app).save(PermissionSettings(granted = setOf(AiPermission.INTERNET, AiPermission.RUN_TERMUX, AiPermission.READ_FILES)))
+        val prefs = UiPrefs(app)
+        prefs.autoOn = true; prefs.agentOn = true; prefs.projectOn = true
+        prefs.webOn = false   // e.g. lost on an update; the start turns it back on without asking
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitForIdle()
             compose.onNodeWithText("Luôn bật tất cả công cụ?").assertDoesNotExist()
@@ -109,9 +120,6 @@ class AutoUiTest {
             compose.waitForIdle()
             assertFalse(prefs.toolsAuto)
             assertTrue(PermissionStore(app).load().granted.isEmpty())
-        }
-        ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitForIdle()
             compose.onNodeWithText("Luôn bật tất cả công cụ?").assertDoesNotExist()
         }
     }
