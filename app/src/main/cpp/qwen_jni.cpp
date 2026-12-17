@@ -64,7 +64,7 @@ Java_com_example_aioffline_QwenNative_load(JNIEnv *env, jobject, jstring path) {
         Model model(llama_model_load_from_file(name.c_str(), params), llama_model_free);
         if (!model || llama_model_has_encoder(model.get())) return 0;
         const auto arch = arch_of(model.get());
-        if (arch != "qwen2" && arch != "qwen3") return 0;
+        if (arch != "qwen2" && arch != "qwen3" && arch != "qwen35") return 0;   // keep in step with QwenArch
         return static_cast<jlong>(reinterpret_cast<intptr_t>(model.release()));
     } catch (...) { fail(env, "Qwen load failed"); return 0; }
 }
@@ -113,7 +113,8 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         std::vector<llama_token> tokens(-wanted);
         const int count = llama_tokenize(vocab, prompt.data(), n, tokens.data(), tokens.size(), false, true);
         if (count <= 0) { fail(env, "Tokenization failed"); return nullptr; }
-        Deadline deadline = Clock::now() + std::chrono::seconds(180);
+        // A05.31: bigger models (Qwen3.5 9B) write slower; allow time for the requested length, 3-10 minutes.
+        Deadline deadline = Clock::now() + std::chrono::seconds(std::clamp(60 + max_new / 4, 180, 600));
         auto cp = llama_context_default_params();
         cp.n_ctx = CTX;
         cp.n_batch = cp.n_ubatch = BATCH;

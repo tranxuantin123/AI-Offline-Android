@@ -355,7 +355,7 @@ internal class ProjectRunner(
             if (repeats >= ProjectAgent.MAX_REPEATS) {
                 checkpoint()
                 return reply.copy(text = "AI lặp lại cùng một bước ($label) ${ProjectAgent.MAX_REPEATS} lần nên mình dừng để không tốn thời gian.\n" +
-                    "Mô hình hiện tại quá nhỏ cho việc này: nhập mô hình **Lập trình** (Qwen2.5-Coder) ở Cài đặt, hoặc giao việc cụ thể hơn.\n\n" +
+                    "Mô hình hiện tại quá nhỏ cho việc này: nhập mô hình **Lập trình** (Qwen3.5 9B) ở Cài đặt, hoặc giao việc cụ thể hơn.\n\n" +
                     "Tiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử.\nKết quả xác minh: ${verification()}.")
             }
             var stop = false

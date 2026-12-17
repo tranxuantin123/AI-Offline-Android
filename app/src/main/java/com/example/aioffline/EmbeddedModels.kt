@@ -161,11 +161,11 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 release()
                 val modelFile = file(slot)
                 handle = QwenNative.load(modelFile.absolutePath)
-                if (handle == 0L) return ModelResult(error = "Không nạp được Qwen. Kiểm tra GGUF đơn và dung lượng RAM.")
+                if (handle == 0L) return ModelResult(error = "Không nạp được mô hình. Cần GGUF đơn Qwen2.5, Qwen3 hoặc Qwen3.5 và đủ RAM trống.")
                 architecture = QwenNative.architecture(handle)
-                if (architecture !in setOf("qwen2", "qwen3")) {
+                if (!QwenArch.supported(architecture)) {
                     release()
-                    return ModelResult(error = "Bản này chỉ hỗ trợ Qwen2.5 và Qwen3 dạng GGUF.")
+                    return ModelResult(error = "Bản này chỉ hỗ trợ Qwen2.5, Qwen3 và Qwen3.5 dạng GGUF.")
                 }
                 loaded = slot
             }
@@ -173,7 +173,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             // only if native reports context overflow (before decoding).
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
             val tokens = maxTokens?.coerceIn(64, 2048) ?: if (coding) 768 else 512
-            val qwen3 = architecture == "qwen3"
+            val qwen3 = QwenArch.skipsThinking(architecture)
             if (stopped || !active()) return ModelResult(error = STOPPED)
             // Show the answer as it is written; stop when "Dừng" was pressed.
             var nextCheck = 0L

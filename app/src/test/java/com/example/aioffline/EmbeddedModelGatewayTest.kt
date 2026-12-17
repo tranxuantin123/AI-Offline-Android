@@ -71,4 +71,13 @@ class EmbeddedModelGatewayTest {
         assertTrue(QwenPrompt.isCoding("Hãy viết code Python"))
         assertFalse(QwenPrompt.isCoding("Xin chào Tín"))
     }
+
+    @Test fun qwen35IsAcceptedAndAnswersWithoutThinking() {
+        assertTrue(QwenArch.supported("qwen35"))
+        assertTrue(QwenArch.supported("qwen2") && QwenArch.supported("qwen3"))
+        assertFalse(QwenArch.supported("gemma3"))
+        assertFalse(QwenArch.supported("qwen35moe"))
+        assertTrue(QwenArch.skipsThinking("qwen35") && QwenArch.skipsThinking("qwen3"))
+        assertFalse(QwenArch.skipsThinking("qwen2"))
+    }
 }

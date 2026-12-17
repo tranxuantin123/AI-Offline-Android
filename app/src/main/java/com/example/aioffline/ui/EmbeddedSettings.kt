@@ -41,7 +41,7 @@ internal fun EmbeddedSettings(
                 PillButton("Trực tiếp", primary = status.enabled, enabled = canChange && status.available && status.configured) { onEnable(true) }
                 PillButton("Termux", primary = !status.enabled, enabled = canChange) { onEnable(false) }
             }
-            Text("Nhập Qwen2.5 hoặc Qwen3 GGUF đơn (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM.",
+            Text("Nhập Qwen2.5, Qwen3 hoặc Qwen3.5 GGUF đơn (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM.",
                 color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
             Text("Qwen trò chuyện: ${label(status.chatBytes)}" + if (status.loaded == ModelSlot.CHAT) " • đã nạp" else "",
                 color = c.text)

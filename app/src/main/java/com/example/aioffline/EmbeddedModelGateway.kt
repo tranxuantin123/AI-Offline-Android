@@ -38,8 +38,16 @@ internal class EmbeddedModelGateway(
         if (useEmbedded) embedded.infer(coding, turns, onPartial) else remote.chatStreaming(turns, onPartial)
 }
 
-/** Qwen2.5-Coder and Qwen3 use ChatML. Escape control-token spellings in untrusted chat text.
- * Qwen3's empty thinking block selects the non-thinking format for shorter local responses. */
+/** GGUF architectures the in-app runtime accepts. All use ChatML; Qwen3 and Qwen3.5 (A05.31)
+ * get an empty thinking block so they answer directly instead of reasoning at length. */
+internal object QwenArch {
+    val SUPPORTED = setOf("qwen2", "qwen3", "qwen35")
+    fun supported(arch: String) = arch in SUPPORTED
+    fun skipsThinking(arch: String) = arch == "qwen3" || arch == "qwen35"
+}
+
+/** Qwen2.5-Coder, Qwen3 and Qwen3.5 use ChatML. Escape control-token spellings in untrusted chat text.
+ * The empty thinking block selects the non-thinking format for shorter local responses. */
 internal object QwenPrompt {
     private val codingWords = Regex("(?iu)\\b(lập trình|mã nguồn|viết (mã|code|hàm)|sửa (mã|code|bug)|fix bug|debug|refactor|tạo (app|dự án)|python|kotlin|javascript|typescript)\\b")
     fun isCoding(question: String): Boolean = codingWords.containsMatchIn(question)

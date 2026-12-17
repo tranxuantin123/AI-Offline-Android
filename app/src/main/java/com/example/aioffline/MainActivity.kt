@@ -667,14 +667,14 @@ private fun AppRoot(
         val reply = writeGame(prompt)
         if (reply == null) {
             messages += ChatMessage(nextMessageId++, "Xưởng game cần Qwen chạy trong ứng dụng (không cần Termux): **Cài đặt → Qwen trong ứng dụng** → nhập tệp GGUF → chọn **Trực tiếp**. " +
-                "Nên nhập thêm Qwen2.5-Coder ở ô **Lập trình** để code tốt hơn.", false, "Xưởng game")
+                "Nên nhập Qwen3.5 9B (hoặc Qwen2.5-Coder 7B) ở ô **Lập trình** để code tốt hơn.", false, "Xưởng game")
             return
         }
         var html = GameStudio.extract(reply.text)
         if (html == null) {
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "AI chưa viết ra mã game (${reply.source}).\n\n${reply.text.take(300)}\n\n" +
-                "Thử lại, yêu cầu game đơn giản hơn, hoặc nhập mô hình **Lập trình** (Qwen2.5-Coder) ở Cài đặt.", false, "Xưởng game")
+                "Thử lại, yêu cầu game đơn giản hơn, hoặc nhập mô hình **Lập trình** (Qwen3.5 9B) ở Cài đặt.", false, "Xưởng game")
             return
         }
         var errors: List<String> = emptyList()
