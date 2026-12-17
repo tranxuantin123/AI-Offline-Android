@@ -441,4 +441,5 @@
 - A05.35: "chạy thử / chơi thử / chạy game đi / play…" (câu ngắn) → mở game đang sửa; không có thì mở khối HTML chơi được trong 8 tin gần nhất; nếu tin gần nhất là pygame → giải thích ngắn và Xưởng game làm lại thành game web ("game <tiêu đề set_caption>"). Không thấy gì chơi được → đi tiếp như cũ (dự án chạy kiểm thử).
 - Tệp: GameStudio.kt (wantsPlay, htmlIn, pygameRequest), MainActivity.kt (xử lý trước wantsNewGame), build.gradle.kts (a05.35), CodeHighlightTest (+1).
 - Kiểm thử: 172/172 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.35.
+- GIT-VERIFIED A05.35: CI run 17 (commit 8110319) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 ec8123ac53dbd13ec90b95efb3da020e89025b3e937077531f2ccb9b920046d3 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.35, có libaxt_qwen.so. Chưa LIVE.
 

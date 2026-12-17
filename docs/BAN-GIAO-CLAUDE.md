@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.35 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.35 (TESTED 172/172, chưa LIVE): "chạy thử/chơi thử" mở game đang sửa hoặc khối HTML gần nhất; mã pygame gần nhất → Xưởng game làm lại bản web. A05.34 đã LIVE-VERIFIED 23:17: mã có màu, công cụ tự bật (nhãn AI tự chọn 4 công cụ).
+- A05.35 (TESTED 172/172, GIT-VERIFIED CI run 17 8110319 sha ec8123ac…, chưa LIVE): "chạy thử/chơi thử" mở game đang sửa hoặc khối HTML gần nhất; mã pygame gần nhất → Xưởng game làm lại bản web. A05.34 đã LIVE-VERIFIED 23:17: mã có màu, công cụ tự bật (nhãn AI tự chọn 4 công cụ).
 - A05.34 (TESTED 171/171, GIT-VERIFIED CI run 16 e785203 sha ab8f557a…, chưa LIVE): công cụ tự bật khi mở app (hỏi một lần nếu thiếu quyền; Hủy/Tắt thì nhớ); mã trong chat có màu (không tím); khối HTML có nút Chơi thử; mọi yêu cầu "làm/tạo game …" (không Python…) vào Xưởng game.
 - A05.33 (TESTED 166/166, GIT-VERIFIED CI run 15 a2b9e1b sha a3c5061c…, chưa LIVE): các công cụ bật cùng lúc được (Tín yêu cầu). Menu + → "Bật tất cả công cụ"; ToolRouter chọn Terminal / dự án / tự hành / web theo từng tin nhắn; nhãn "AI tự chọn: … ✕". Tự hành vẫn chỉ Offline; lệnh và ghi tệp vẫn hỏi theo Quyền của AI. Python mã thoát 5 (không có test) = "CHƯA CÓ KIỂM THỬ", không còn FAIL.
 - A05.32 (TESTED 161/161, GIT-VERIFIED CI run 14 4cbce99 sha 2f50f55c…, chưa LIVE): nút **Xóa** cho từng ô mô hình (có xác nhận); một ô trống thì mô hình còn lại dùng cho mọi việc; xóa hết thì về Termux. Tín muốn dùng một Qwen: khuyên Qwen3.5-9B ở ô Lập trình, xóa ô Trò chuyện.
