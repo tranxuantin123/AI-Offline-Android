@@ -304,4 +304,6 @@
 - 17:21 (giờ máy Tín): token mới đã lưu trong app (Kho mã → GitHub: chấm xanh, "Đã kết nối • 7 kho", trước đó 8 kho → kho riêng tư không còn trong phạm vi token mới, đúng như chỉ chọn AI-Offline-Android + kho công khai chỉ đọc). Chưa thử ghi.
 - 17:22 (giờ máy Tín): cập nhật trong app A05.18 → A05.19 THÀNH CÔNG (LIVE-VERIFIED): Cập nhật ứng dụng báo "Đang dùng bản mới nhất", v1.3-a05.19 · commit 92bfca1, Nhánh theo dõi claude/ui-chatgpt-20261216, giữ nguyên 12 cuộc trò chuyện. Luồng GitHub build → app tải + kiểm tra chữ ký → Android cài đè chạy trọn vẹn.
 - Tiếp: thử gửi sửa đổi nhỏ (README.md, không kích hoạt build vì *.md bị bỏ qua) lên nhánh ai/… để kiểm tra quyền ghi token.
+- 17:27 (giờ máy Tín): GỬI MÃ TỪ APP LÊN GITHUB THÀNH CÔNG (LIVE-VERIFIED). App tạo nhánh `ai/sua-1712-1727` từ claude/ui-chatgpt-20261216 (8fb11ff), commit 874ad7e "Sửa README.md" (tác giả tranxuantin123), chỉ đổi đúng 1 dòng cuối README (thêm "Thử gửi từ app A XT AI."), giữ nguyên tiếng Việt và xuống dòng cuối tệp. Không chạy build (README.md thuộc paths-ignore) — đúng dự kiến. Lần bấm đầu chưa gửi vì Tín chưa bấm Gửi trong hộp thoại (bàn phím che); lần 2 đạt.
+- Nhánh thử `ai/sua-1712-1727` để lại trên GitHub (vô hại, không gộp). Xóa khi Tín đồng ý.
 
