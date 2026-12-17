@@ -92,7 +92,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.37" else "-a05.37-lite"
+            versionNameSuffix = if (a05Native) "-a05.38" else "-a05.38-lite"
             // Only this build carries the installer permission and FileProvider (src/uiTest/AndroidManifest.xml).
             buildConfigField("String", "UPDATE_TAG", "\"$updateTag\"")
             if (a05Keystore != null) signingConfig = signingConfigs.getByName("a05")

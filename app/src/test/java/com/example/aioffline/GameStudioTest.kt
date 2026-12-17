@@ -32,6 +32,22 @@ class GameStudioTest {
         assertTrue(GameStudio.problems(game + "x".repeat(GameStudio.MAX_HTML)).any { "quá dài" in it })
     }
 
+    // A05.38, phone 23:57: the snake game had arrow keys only ("thiếu nút di chuyển").
+    @Test fun arrowKeysWithoutButtonsAreAProblemOnThePhone() {
+        val keysOnly = game.replace("let s=0;", "document.onkeydown=e=>{if(e.key==='ArrowUp')d=0};")
+        assertTrue(GameStudio.NO_BUTTONS in GameStudio.problems(keysOnly))
+        assertTrue(GameStudio.problems(keysOnly.replace("<canvas", "<button id=u>▲</button><canvas")).isEmpty())
+        assertTrue(GameStudio.NO_BUTTONS in GameStudio.problems(game.replace("let s=0;", "if(e.keyCode==37)d=3;")))
+        assertTrue("<button>" in GameStudio.createPrompt("làm game rắn săn mồi"))
+    }
+
+    @Test fun askingForTheCodeShowsTheGameFile() {
+        for (t in listOf("gũi lại code mowia", "gửi lại code mới", "xem code", "cho tôi xem mã nguồn game", "hiện mã game vừa sửa", "Gửi code đi"))
+            assertTrue(t, GameStudio.wantsCode(t))
+        for (t in listOf("sửa code cho rắn chạy chậm", "code game rắn săn mồi", "xem code python của dự án AI", "gửi code lên git", "thêm nút di chuyển"))
+            assertFalse(t, GameStudio.wantsCode(t))
+    }
+
     @Test fun promptsFitTheOnDeviceContext() {
         val create = GameStudio.createPrompt("làm một game")
         assertTrue("```html" in create && "Chơi lại" in create)

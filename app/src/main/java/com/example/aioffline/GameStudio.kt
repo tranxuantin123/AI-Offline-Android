@@ -77,8 +77,9 @@ internal object GameStudio {
         return "$base-$i"
     }
 
-    private const val RULES = "Bắt buộc: một tệp HTML có <canvas>, JavaScript thuần trong <script>; điều khiển bằng chạm trên điện thoại " +
-        "(touchstart/click) và bàn phím; canvas vừa màn hình điện thoại; có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; " +
+    private const val RULES = "Bắt buộc: một tệp HTML có <canvas>, JavaScript thuần trong <script>; điện thoại không có bàn phím: " +
+        "game có di chuyển (rắn, xe, nhân vật…) PHẢI có nút ◀ ▲ ▼ ▶ bằng thẻ <button> to dưới canvas (touchstart và click), game khác chạm màn hình; " +
+        "vẫn nhận bàn phím; canvas vừa màn hình điện thoại; có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; " +
         "chữ tiếng Việt; KHÔNG dùng thư viện, ảnh hay liên kết ngoài; mã gọn dưới 150 dòng."
     private const val ANSWER = "Chỉ trả lời đúng MỘT khối ```html chứa TOÀN BỘ tệp, không giải thích."
 
@@ -117,6 +118,20 @@ internal object GameStudio {
         else if (closes < opens || !Regex("(?i)</html\\s*>").containsMatchIn(html)) add("Mã bị cắt giữa chừng (thiếu </script> hoặc </html>), hãy viết gọn hơn.")
         if (Regex("(?i)(src|href)\\s*=\\s*[\"']?\\s*(https?:)?//").containsMatchIn(html) || Regex("(?i)import\\s.*from\\s*[\"']https?:").containsMatchIn(html))
             add("Dùng thư viện hoặc tệp từ mạng (bị chặn), hãy viết mã thuần trong tệp.")
+        // A05.38: arrow keys only = unplayable on the phone (Tín: "thiếu nút di chuyển").
+        if (arrows.containsMatchIn(html) && !Regex("(?i)<button").containsMatchIn(html))
+            add(NO_BUTTONS)
+    }
+
+    const val NO_BUTTONS = "Chỉ điều khiển bằng phím mũi tên: điện thoại không có bàn phím, cần thêm nút di chuyển ◀ ▲ ▼ ▶ (thẻ <button>) dưới canvas."
+    private val arrows = Regex("Arrow(Up|Down|Left|Right)|keyCode\\s*===?\\s*(37|38|39|40)\\b")
+
+    private val showCode = Regex("""^(hay |cho (toi|minh|em|anh) )?(gui|xem|hien|dua|in|mo|cho xem|show)( lai| ra| cho (toi|minh|em|anh))*( toan bo| het)? (code|ma|ma nguon|source)( game)?( mo[wi]\w{0,2}| nay| do| vua (sua|lam|tao))?( (di|nhe|nha|voi|luon|xem))*$""")
+
+    /** A05.38: "gửi lại code mới", "xem mã game"… (short): show the game's file instead of starting a project task. */
+    fun wantsCode(text: String): Boolean {
+        val s = ChatIntent.fold(text.trim()).trimEnd('.', '!', ' ').replace(Regex("\\s+"), " ")
+        return s.length <= 50 && showCode.matches(s)
     }
 
     fun lines(html: String) = html.count { it == '\n' } + 1

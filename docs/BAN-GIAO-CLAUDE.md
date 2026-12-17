@@ -6,8 +6,10 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.37 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.37 (TESTED 176/176, GIT-VERIFIED CI run 20 8d759f9 sha 39d282b0…, chưa LIVE): sửa khung Chơi thử trắng (hộp cát chặn nhầm trang game data:); A05.36 LIVE 23:37: "chạy thử" → Xưởng game tạo ran-san-moi bản web, màn hình Chơi thử mở.
+## Bản hiện tại: A05.38 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.38 (TESTED 179/179, chưa GIT-VERIFIED, chưa LIVE): sửa game sau khi chơi thử. Mở lại chat vừa làm game (vd. sau cập nhật app) hoặc bấm Chơi thử → nhãn "Sửa game" bật lại, tin tiếp theo sửa đúng game đó. Game chỉ có phím mũi tên mà thiếu nút ◀ ▲ ▼ ▶ trên màn hình bị coi là lỗi, AI tự sửa. "gửi lại code (mới)" → hiện mã HTML của game, không chạy dự án Termux. A05.37 LIVE 23:57: game ran-san-moi hiện được (Tín chơi và báo "thiếu nút di chuyển").
+- Câu hỏi mở với Tín: làm "Sổ kinh nghiệm" (AI ghi bài học/quy tắc, chạy trên máy, miễn phí) chưa có quyết định. Huấn luyện thật chỉ làm được trên GPU miễn phí (Kaggle/Colab) với Qwen3.5 4B/2B; 9B cần ~22 GB VRAM.
+- A05.37 (TESTED 176/176, GIT-VERIFIED CI run 20 8d759f9 sha 39d282b0…, LIVE 23:57: trang game tải được): sửa khung Chơi thử trắng (hộp cát chặn nhầm trang game data:); A05.36 LIVE 23:37: "chạy thử" → Xưởng game tạo ran-san-moi bản web, màn hình Chơi thử mở.
 - A05.36 (TESTED 174/174, GIT-VERIFIED CI run 18 0aaa823 sha 2b488077…, chưa LIVE): "chạy thử" tìm game trong 16 tin gần nhất (A05.35 chỉ xét tin có mã mới nhất nên lỡ khi có khối bash ai-on chen giữa); dự án: PLAN rồi trả lời chữ → nhắc một lần làm bước thật.
 - A05.35 (TESTED 172/172, GIT-VERIFIED CI run 17 8110319 sha ec8123ac…, chưa LIVE): "chạy thử/chơi thử" mở game đang sửa hoặc khối HTML gần nhất; mã pygame gần nhất → Xưởng game làm lại bản web. A05.34 đã LIVE-VERIFIED 23:17: mã có màu, công cụ tự bật (nhãn AI tự chọn 4 công cụ).
 - A05.34 (TESTED 171/171, GIT-VERIFIED CI run 16 e785203 sha ab8f557a…, chưa LIVE): công cụ tự bật khi mở app (hỏi một lần nếu thiếu quyền; Hủy/Tắt thì nhớ); mã trong chat có màu (không tím); khối HTML có nút Chơi thử; mọi yêu cầu "làm/tạo game …" (không Python…) vào Xưởng game.

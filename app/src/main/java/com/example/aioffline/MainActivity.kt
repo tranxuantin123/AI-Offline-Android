@@ -329,12 +329,17 @@ private fun AppRoot(
         if (m == AssistantMode.OFFLINE && prefs.toolsAuto && autoAvailable && permissions.allows(AiPermission.INTERNET) && !permissions.paused) autoOn = true
     }
 
+    /** The game made or changed in one of the last [n] messages (its "Xưởng game · slug" reply), if it is still in the app. */
+    fun recentGame(n: Int): String? = messages.takeLast(n).lastOrNull { it.source.startsWith(com.example.aioffline.ui.GAME_SOURCE) }
+        ?.source?.removePrefix(com.example.aioffline.ui.GAME_SOURCE)?.substringBefore(' ')?.takeIf { it in games.list() }
+
     fun show(conversation: Conversation?) {
         speaker.stop()
         messages.clear()
         conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
         currentId = conversation?.id
-        activeGame = null
+        // A05.38: back in a chat that just made a game (e.g. after an app update), messages still change that game.
+        activeGame = recentGame(2)
         projectCheckpoint = conversation?.project
         lookupStarted = 0L
     }
@@ -715,9 +720,13 @@ private fun AppRoot(
 
     /** A05.34: "Chơi thử" on any HTML code block in chat; kept as a game in the app so "AI sửa lỗi này" can fix it. */
     fun playHtml(html: String) {
-        val slug = "html-" + Integer.toHexString(html.hashCode())
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { games.save(slug, html) } }
+            // The code of the game being edited (shown by "gửi lại code") plays as that game, not as a copy.
+            val current = activeGame?.takeIf { withContext(Dispatchers.IO) { games.load(it) } == html }
+            val slug = current ?: ("html-" + Integer.toHexString(html.hashCode()))
+            if (current == null) runCatching { withContext(Dispatchers.IO) { games.save(slug, html) } }
+            // A05.38: after playing, "thiếu nút di chuyển"… goes to the studio and changes this game.
+            if (!responding) activeGame = slug
             playing = slug to html
         }
     }
@@ -806,6 +815,16 @@ private fun AppRoot(
                 startGame(pygame)
                 return
             }
+        }
+        val codeSlug = if (!restore && !hasAttachment && GameStudio.wantsCode(question)) activeGame ?: recentGame(8) else null
+        val gameCode = codeSlug?.let { games.load(it) }
+        if (codeSlug != null && gameCode != null) {
+            // A05.38 "gửi lại code mới": the game's file itself, not a Termux project task.
+            activeGame = codeSlug
+            messages += ChatMessage(nextMessageId++, "Mã game **$codeSlug** (${GameStudio.lines(gameCode)} dòng, lưu trong app):\n\n```html\n$gameCode\n```\n" +
+                "Nhắn để sửa game. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện.", false, "Xưởng game")
+            persist()
+            return
         }
         if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null)) {
             // A05.34: any request for a web game is built and checked in the app, then "Chơi thử".
@@ -983,7 +1002,8 @@ private fun AppRoot(
                 onClearGame = { activeGame = null },
                 onPlayGame = { slug ->
                     val html = games.load(slug)
-                    if (html != null) playing = slug to html
+                    // A05.38: after "Chơi thử", the next messages change this game (chip "Sửa game").
+                    if (html != null) { if (!responding) activeGame = slug; playing = slug to html }
                     else { messages += ChatMessage(nextMessageId++, "Game $slug không còn trong app.", false, "Xưởng game"); persist() }
                 },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),

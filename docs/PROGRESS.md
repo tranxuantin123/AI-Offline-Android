@@ -460,3 +460,19 @@
 - CI run 19 (commit 09693fa) THẤT BẠI ở job apk: AutoUiTest.toolsTurnOnByThemselvesAfterOneConsent NullPointerException trong Compose runtime (RecomposeScopeImpl, scope null) khi mở MainActivity lần 2 trong cùng bài kiểm thử; job build/a05-native đạt; bản phát hành vẫn là A05.36. Trên máy Claude bài này đạt (ba lần CI trước cũng đạt) → không ổn định. Sửa: mỗi bài kiểm thử chỉ mở app một lần (tách thành laterStartsTurnToolsBackOnWithoutAsking dùng quyền đã cấp sẵn; decliningTheAutoToolsDialogIsRemembered bỏ lần mở thứ 2). 176/176 JVM PASS, AutoUiTest chạy lại 3 lần đều đạt.
 - GIT-VERIFIED A05.37: CI run 20 (commit 8d759f9) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 39d282b017602f47bf6437bc249bf27b01e5d9784f2dacb2723d772f6ca091fc (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.37, có libaxt_qwen.so. Chưa LIVE.
 
+### 17/12 23:57: LIVE A05.37 — game hiện được, nhưng thiếu nút di chuyển và chat quên game → A05.38
+- LIVE-VERIFIED A05.37 (ảnh 23:57, Offline, 4 công cụ bật): bấm Chơi thử ở tin "Xưởng game · ran-san-moi" → trang game tải được. Bằng chứng: Tín chơi và nhắn "thiếu nút di chuyển".
+- Lỗi 1: game rắn chỉ điều khiển bằng phím mũi tên; điện thoại không có bàn phím nên không chơi được.
+- Lỗi 2: "thiếu nút di chuyển" và "vẫn chưa có" đi vào chat thường. Qwen trả lời giả giọng "Xưởng game: AI sửa lỗi…" nhưng không sửa gì. Nguyên nhân: cập nhật app → mở lại chat → show() xóa activeGame; nút Chơi thử trên tin cũ không bật lại "Sửa game".
+- Lỗi 3: "gũi lại code mowia" (gửi lại code mới) có chữ "code" nên ToolRouter đưa vào dự án Termux ~/ran-san-moi (bản pygame cũ) → "Kế hoạch: Đọc cấu trúc".
+- A05.38:
+  - Mở lại chat có game trong 2 tin cuối → nhãn "Sửa game" bật lại.
+  - Bấm Chơi thử (tin Xưởng game hoặc khối HTML) → bật "Sửa game" cho game đó.
+  - Khối mã của game đang sửa chơi đúng game đó, không tạo bản sao html-….
+  - Luật viết game: game có di chuyển PHẢI có nút ◀ ▲ ▼ ▶ bằng <button> dưới canvas.
+  - Kiểm tra tĩnh: có phím mũi tên mà không có <button> → lỗi NO_BUTTONS, AI tự sửa (≤2 lần).
+  - GameStudio.wantsCode ("gửi lại code mới", "xem mã game", chịu gõ sai "gũi… mowia") → hiện mã HTML của game đang sửa hoặc game trong 8 tin gần nhất.
+- Tệp: GameStudio.kt (RULES, NO_BUTTONS, wantsCode), MainActivity.kt (recentGame, show, playHtml, onPlayGame, nhánh wantsCode), build.gradle.kts (a05.38), GameStudioTest (+2), GameEditUiTest (mới, đúng tình huống ảnh).
+- Kiểm thử: 179/179 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.38, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.
+- Game ran-san-moi đang lưu trên máy Tín vẫn là bản cũ: sau khi cập nhật, bấm Chơi thử → Đóng → nhắn "thêm nút di chuyển".
+- Tín hỏi thêm cách huấn luyện như mục 2 (GPU miễn phí). Claude trả lời: Kaggle (ổn định nhất), Colab miễn phí, Lightning AI/Modal (tín dụng tháng). GPU miễn phí 15–16 GB chỉ vừa Qwen3.5 4B/2B (LoRA bf16); 9B cần ~22 GB; Unsloth không khuyên 4-bit cho Qwen3.5. Chưa có quyết định, không làm gì tốn phí.
