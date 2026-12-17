@@ -6,11 +6,20 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.39 (nhánh `claude/ui-chatgpt-20261216`)
-- ĐANG LÀM (yêu cầu Tín 18/12 ~00:40):
-  1. Khi AI đang chạy vẫn mở được cửa sổ chat khác. Hiện nút chat mới và lịch sử bị khóa khi responding.
-  2. Bố cục tin nhắn chưa tốt.
-  3. Mã viết xong phải gói gọn, bấm "Xem" mới mở ra.
+## Bản hiện tại: A05.40 (nhánh `claude/ui-chatgpt-20261216`)
+- Tín đi ngủ và giao Claude tự quyết ("Đề xuất làm luôn để tôi đi ngủ còn bạn làm").
+- ĐANG LÀM: A05.41 "Xưởng đồ họa" (Tín: "làm studio như Godot để làm đồ họa cho game").
+  - Vẽ sprite pixel bằng tay.
+  - AI tự vẽ sprite theo lời nhắn.
+  - Game dùng được các sprite đó.
+- A05.40 (TESTED 187/187, chưa GIT-VERIFIED, chưa LIVE):
+  - Khi AI đang chạy vẫn mở được chat khác hoặc chat mới. Tin gửi ở đó xếp hàng và chạy lần lượt trong đúng chat của nó. Có chip "Đang chạy" để quay lại.
+  - Mã dài hơn 10 dòng được gói lại; bấm "Xem mã" mới mở toàn màn hình.
+  - "game khác/mới" không lặp game cũ.
+  - Sửa game theo số dòng (EDIT a-b) thay vì viết lại cả tệp.
+  - Hướng dẫn giao diện đẹp hơn. Chạy thử báo nền trắng trơn, canvas nhỏ, nút mặc định.
+  - Chi tiết: PROGRESS.md mục A05.40.
+- Kiểm thử UI Compose trong Robolectric: thư viện dùng UnconfinedTestDispatcher, nên mã app sau withContext(IO) chạy trên luồng IO. Đây có thể là nguyên nhân lỗi NPE "scope is null" chập chờn (CI run 19 và một lần chạy cục bộ). Nếu CI vấp lỗi này: chạy lại; đừng sửa mã app vì lỗi này.
 - A05.39 (TESTED 181/181, GIT-VERIFIED CI run 22 45b75f5 sha 625cfb04…, chưa LIVE). Tín quyết định 00:2x: "AI phải tự biết mà viết", tức app KHÔNG tự gắn nút vào game.
   - AI tự viết 4 nút <button> ◀ ▲ ▼ ▶ theo luật trong lời nhắc.
   - Bước chạy thử đo như người kiểm thử: nút có hiện trong khung màn hình thật không, có gắn sự kiện chạm không. Sai thì gửi lỗi cụ thể để AI tự sửa (≤2 lần).

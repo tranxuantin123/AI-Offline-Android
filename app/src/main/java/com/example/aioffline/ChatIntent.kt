@@ -99,8 +99,11 @@ internal object ChatIntent {
     }
 
     /** What to build: a generic "tự tạo dự án đi" reuses the user's last concrete request ("làm một game") from [earlier] (oldest first). */
+    /** A05.40: "dự án khác", "cái khác": the user wants something else, not the earlier request again. */
+    fun wantsAnother(text: String): Boolean = Regex("""\bkhac\b""").containsMatchIn(fold(text))
+
     fun newProjectRequest(text: String, earlier: List<String>): String =
-        if (!genericNew(text)) text.trim()
+        if (!genericNew(text) || wantsAnother(text)) text.trim()
         else earlier.asReversed().take(6).firstOrNull { detect(it) == ChatIntentKind.NEW_PROJECT && !genericNew(it) }?.trim() ?: text.trim()
 
     /** The project AI's task for a new project (kept under the 300-character task limit of the prompts). */

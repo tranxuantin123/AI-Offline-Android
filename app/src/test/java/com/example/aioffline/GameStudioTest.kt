@@ -45,16 +45,81 @@ class GameStudioTest {
     // A05.39, phone 00:22: the rewrite had buttons nobody could see; the sandbox measures them and tells the AI.
     @Test fun buttonsMustShowOnScreenAndReactToTaps() {
         val snake = game.replace("let s=0;", "document.onkeydown=e=>{if(e.key==='ArrowUp')d=0};")
-        assertTrue(GameStudio.controlProblems("\"w=392;h=700;b=11,11,11,11\"", snake).isEmpty())
-        assertTrue(GameStudio.controlProblems("w=392;h=700;b=00,00,00,01", snake).single().contains("không hiện trên màn hình"))
-        assertTrue(GameStudio.controlProblems("w=392;h=700;b=10,10,10,10", snake).single().contains("không có tác dụng"))
-        assertEquals(listOf(GameStudio.NO_BUTTONS), GameStudio.controlProblems("w=392;h=700;b=", snake))
+        assertTrue(GameStudio.pageProblems("\"w=392;h=700;b=11,11,11,11\"", snake).isEmpty())
+        assertTrue(GameStudio.pageProblems("w=392;h=700;b=00,00,00,01", snake).single().contains("không hiện trên màn hình"))
+        assertTrue(GameStudio.pageProblems("w=392;h=700;b=10,10,10,10", snake).single().contains("không có tác dụng"))
+        assertEquals(listOf(GameStudio.NO_BUTTONS), GameStudio.pageProblems("w=392;h=700;b=", snake))
         // Not measured (page not laid out) or a tap-only game: nothing to say.
-        assertTrue(GameStudio.controlProblems("w=0;h=0;b=", snake).isEmpty())
-        assertTrue(GameStudio.controlProblems("", snake).isEmpty())
-        assertTrue(GameStudio.controlProblems("w=392;h=700;b=", game).isEmpty())
+        assertTrue(GameStudio.pageProblems("w=0;h=0;b=", snake).isEmpty())
+        assertTrue(GameStudio.pageProblems("", snake).isEmpty())
+        assertTrue(GameStudio.pageProblems("w=392;h=700;b=", game).isEmpty())
         val page = com.example.aioffline.ui.GameSandbox.recorded("<!DOCTYPE html><html><head><title>x</title></head><body></body></html>")
         assertTrue(page.startsWith("<!DOCTYPE html><html><head><script>") && "window.__axt" in page)
+    }
+
+    // A05.40 (Tín: "game làm ra còn quá xấu"): the look is measured too and sent back to the AI.
+    @Test fun plainLookingPagesAreReported() {
+        val snake = game.replace("let s=0;", "document.onkeydown=e=>{if(e.key==='ArrowUp')d=0};")
+        val ugly = GameStudio.pageProblems("w=392;h=700;b=11,11;bg=0;cw=51;d=2", snake)
+        assertEquals(3, ugly.size)
+        assertTrue(ugly.all { it.startsWith("Giao diện") })
+        assertTrue(GameStudio.pageProblems("w=392;h=700;b=11,11,11,11;bg=1;cw=92;d=0", snake).isEmpty())
+        // A tap-only game is judged on its look alone.
+        assertEquals(1, GameStudio.pageProblems("w=392;h=700;b=;bg=0;cw=92;d=0", game).size)
+        assertTrue("gradient" in GameStudio.createPrompt("làm game bắn gà"))
+    }
+
+    // A05.40 (Tín: "khi chạy thêm một dự án khác thì vẫn giống rắn săn mồi").
+    @Test fun anotherGameIsNotTheSnakeAgain() {
+        assertTrue(GameStudio.unnamed("làm game khác"))
+        assertTrue(GameStudio.unnamed("tạo một trò chơi mới"))
+        assertFalse(GameStudio.unnamed("làm game bắn gà"))
+        assertEquals("ran-san-moi", GameStudio.plan("làm một game", emptySet()).first)
+        val (slug, what) = GameStudio.plan("làm game khác", setOf("ran-san-moi"))
+        assertEquals("ban-gach", slug)
+        assertTrue(what.startsWith("bắn gạch"))
+        assertEquals("hung-trai-cay", GameStudio.plan("game mới đi", setOf("ran-san-moi", "ban-gach-2", "ban-gach")).first)
+        assertEquals("ban-ga" to "làm game bắn gà", GameStudio.plan("làm game bắn gà", setOf("ran-san-moi")))
+        // While ran-san-moi is being edited: naming another game makes it; a change keeps editing.
+        assertTrue(GameStudio.wantsNewGame("làm game bắn gà", editing = true, current = "ran-san-moi"))
+        assertTrue(GameStudio.wantsNewGame("tạo trò chơi cờ caro", editing = true, current = "ran-san-moi"))
+        assertTrue(GameStudio.wantsNewGame("làm game khác", editing = true, current = "ran-san-moi"))
+        assertFalse(GameStudio.wantsNewGame("làm game chạy nhanh hơn", editing = true, current = "ran-san-moi"))
+        assertFalse(GameStudio.wantsNewGame("làm game có nút di chuyển", editing = true, current = "ran-san-moi"))
+        assertFalse(GameStudio.wantsNewGame("làm game rắn săn mồi", editing = true, current = "ran-san-moi"))
+        assertTrue(ChatIntent.wantsAnother("tạo dự án khác"))
+        assertEquals("tạo dự án khác", ChatIntent.newProjectRequest("tạo dự án khác", listOf("làm game rắn săn mồi")))
+    }
+
+    // A05.40 (Tín: "khi yêu cầu sửa thì AI viết lại toàn bộ có vẻ tốn thời gian").
+    @Test fun changesComeBackAsLineEdits() {
+        val base = (1..6).joinToString("\n") { "dòng $it" }
+        assertEquals("1| dòng 1\n2| dòng 2", GameStudio.numbered("dòng 1\ndòng 2"))
+        val reply = "Sửa như sau:\nEDIT 2-3\n```html\nmới 2\n```\nEDIT 5\n```js\n5| dòng 5\nthêm sau 5\n```"
+        val edits = GameStudio.lineEdits(reply)
+        assertEquals(listOf(GameStudio.LineEdit(2, 3, listOf("mới 2")), GameStudio.LineEdit(5, 5, listOf("dòng 5", "thêm sau 5"))), edits)
+        assertEquals("dòng 1\nmới 2\ndòng 4\ndòng 5\nthêm sau 5\ndòng 6", GameStudio.applyEdits(base, edits))
+        val revised = GameStudio.revise(reply, base)!!
+        assertEquals(2, revised.edits)
+        // Out of the file or overlapping: not applied; a snippet is never taken for the whole game.
+        assertNull(GameStudio.applyEdits(base, listOf(GameStudio.LineEdit(6, 9, emptyList()))))
+        assertNull(GameStudio.applyEdits(base, listOf(GameStudio.LineEdit(2, 4, emptyList()), GameStudio.LineEdit(3, 3, emptyList()))))
+        assertNull(GameStudio.revise("```html\n<script>x()</script>\n```", base))
+        assertEquals(0, GameStudio.revise("```html\n$game\n```", base)!!.edits)
+        val prompt = GameStudio.editPrompt("cho rắn chậm hơn", game)
+        assertTrue("EDIT" in prompt && "1| <!DOCTYPE html>" in prompt && "TOÀN BỘ" !in prompt)
+        assertTrue(GameStudio.editTokens(prompt) <= 1200)
+        assertTrue("EDIT" in GameStudio.fixPrompt("game", game, listOf("dòng 2: lỗi")))
+    }
+
+    @Test fun messagesForABusyAiWaitInLineOnePerChat() {
+        val (one, joined1) = ChatQueue.add(emptyList(), "a", "câu 1", null)
+        assertFalse(joined1)
+        val (two, _) = ChatQueue.add(one, "b", "câu 2", null)
+        val (three, joined3) = ChatQueue.add(two, "a", "câu 3", null)
+        assertTrue(joined3)
+        assertEquals(listOf("a", "b"), three.map { it.chatId })
+        assertEquals("câu 1\ncâu 3", three[0].question)
     }
 
     @Test fun remarksAboutTheGameJustMadeChangeIt() {

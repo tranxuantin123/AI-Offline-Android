@@ -57,4 +57,24 @@ class GameEditUiTest {
             compose.onNodeWithText("Sửa game: ran-san-moi").assertExists()
         }
     }
+
+    // A05.40 (Tín: "phần mã viết xong phải gói vô, ấn xem mới mở ra xem").
+    @Test fun longCodeIsFoldedUntilXemMa() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        UiPrefs(app).toolsAuto = false
+        UiPrefs(app).lastChat = "c"
+        val code = (1..30).joinToString("\n") { "let bien$it = $it;" }
+        ConversationStore(File(app.filesDir, "conversations.json")).save(listOf(
+            Conversation("c", "mã dài", 1, listOf(StoredMessage("viết mã", true), StoredMessage("Đây:\n```js\n$code\n```", false, "AI trong ứng dụng")))))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.waitForIdle()
+            compose.onNodeWithText("js · 30 dòng").assertExists()
+            assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("let bien20 = 20;", substring = true)).fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithText("Xem mã").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("let bien20 = 20;", substring = true).assertExists()
+            compose.onNodeWithText("Đóng").performClick()
+        }
+    }
 }

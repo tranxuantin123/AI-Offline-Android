@@ -171,6 +171,10 @@ private fun AppRoot(
     val createdThisRun = remember { mutableSetOf<String>() }
     /** A05.30 Xưởng game: the game the next messages change, and the game open in "Chơi thử". */
     var activeGame by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A05.40: a chat opened while the AI works in another one (the busy chat keeps `messages` and `currentId`). */
+    var view by remember { mutableStateOf<ChatView?>(null) }
+    /** Messages written in other chats while the AI was busy; answered one by one when it is free. */
+    val waiting = remember { mutableStateListOf<WaitingMessage>() }
     var playing by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
@@ -208,6 +212,8 @@ private fun AppRoot(
     }
     // Each answer has a turn number: "Dừng" moves to the next turn, so a late partial text from the old one is ignored.
     val turn = remember { AtomicInteger(0) }
+    /** A05.40: afterTurn (defined below, after send) is called from the end of every turn. */
+    val afterTurnRef = remember { arrayOfNulls<() -> Unit>(1) }
     val running = remember { arrayOfNulls<Job>(1) }
     var startedAt by remember { mutableLongStateOf(0L) }
     fun partial(): (String) -> Unit { val t = turn.get(); return { s -> if (turn.get() == t) liveText.value = s } }
@@ -344,23 +350,51 @@ private fun AppRoot(
         lookupStarted = 0L
     }
 
-    fun persist() {
-        if (messages.isEmpty()) return
-        val id = currentId ?: UUID.randomUUID().toString().also { currentId = it }
+    fun saveChat(id: String, list: List<ChatMessage>, project: ProjectCheckpoint?, lookup: Long) {
         val existing = conversations.firstOrNull { it.id == id }
         val updated = Conversation(
             id = id,
-            title = existing?.title ?: ConversationStore.titleFrom(messages.first { it.fromUser }.text),
+            title = existing?.title ?: ConversationStore.titleFrom((list.firstOrNull { it.fromUser } ?: list.first()).text),
             updatedAt = System.currentTimeMillis(),
-            messages = messages.map { StoredMessage(it.text, it.fromUser, it.source) },
-            project = projectCheckpoint,
-            lookupStarted = lookupStarted
+            messages = list.map { StoredMessage(it.text, it.fromUser, it.source) },
+            project = project,
+            lookupStarted = lookup
         )
         conversations.removeAll { it.id == id }
         conversations.add(0, updated)
         val snapshot = conversations.toList()
         scope.launch(writer) { store.save(snapshot) }
     }
+
+    fun persist() {
+        if (messages.isEmpty()) return
+        val id = currentId ?: UUID.randomUUID().toString().also { currentId = it }
+        saveChat(id, messages, projectCheckpoint, lookupStarted)
+    }
+
+    /** A05.40 (Tín: "đang chạy ko chạy thêm cửa sổ khác được"): another chat opens while the AI works; the work goes on. */
+    fun openChat(c: Conversation?) {
+        if (!responding) { view = null; show(c); return }
+        if (c != null && c.id == currentId) { view = null; return }
+        val list = mutableStateListOf<ChatMessage>()
+        c?.messages?.forEach { list += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
+        view = ChatView(c?.id, list, c?.project)
+    }
+
+    /** A message written in another chat while the AI is busy: shown there now, answered when the AI is free. */
+    fun waitFor(v: ChatView, question: String) {
+        val att = attachment?.takeIf { it.needs == null || permissions.allows(it.needs) }
+        attachment = null
+        val id = v.id ?: UUID.randomUUID().toString().also { v.id = it }
+        val text = if (att != null) "${att.label}\n$question" else question
+        val (list, joined) = ChatQueue.add(waiting, id, question, att)
+        waiting.clear(); waiting.addAll(list)
+        val last = v.messages.lastIndex
+        if (joined && last >= 0 && v.messages[last].fromUser) v.messages[last] = v.messages[last].copy(text = v.messages[last].text + "\n" + text)
+        else v.messages += ChatMessage(nextMessageId++, text, true)
+        saveChat(id, v.messages, v.project, 0L)
+    }
+
 
     fun refreshStatus(code: String = pairing) {
         if (checking) return
@@ -600,6 +634,7 @@ private fun AppRoot(
         liveText.value = ""
         updateEmbedded()
         persist()
+        afterTurnRef[0]?.invoke()
     }
 
     fun runTurn(block: suspend () -> Unit) {
@@ -635,6 +670,7 @@ private fun AppRoot(
                     liveText.value = ""
                     persist()
                     refreshStatus()
+                    afterTurnRef[0]?.invoke()
                 }
             }
         }
@@ -663,13 +699,13 @@ private fun AppRoot(
         }
     }
 
-    /** One whole-file answer: in-app Qwen (no Termux), or GPT through the gateway only when the user chose a GPT mode. */
-    suspend fun writeGame(prompt: String): AssistantReply? {
+    /** One answer for the studio: in-app Qwen (no Termux), or GPT through the gateway only when the user chose a GPT mode. */
+    suspend fun writeGame(prompt: String, tokens: Int = GameStudio.tokensFor(prompt)): AssistantReply? {
         val number = turn.get()
         return when {
             embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
                 val r = runCatching {
-                    embedded.inferWhile(true, listOf(Turn("user", prompt)), partial(), { turn.get() == number }, GameStudio.tokensFor(prompt))
+                    embedded.inferWhile(true, listOf(Turn("user", prompt)), partial(), { turn.get() == number }, tokens)
                 }.getOrElse { ModelResult(error = "Mã game quá dài cho Qwen trên máy, hãy yêu cầu game nhỏ hơn.") }
                 r.text?.let { AssistantReply(it, "AI trong ứng dụng") } ?: AssistantReply(r.error, "Cục bộ")
             }
@@ -682,39 +718,57 @@ private fun AppRoot(
         }
     }
 
-    /** Write → run in the sandbox → send the real errors back → rewrite (at most twice) → save in the app. */
+    /**
+     * Write → run in the sandbox → send the real errors back → fix (at most twice) → save in the app.
+     * A05.40: changes and fixes come back as line edits (only the lines that change), not the whole file again.
+     */
     suspend fun buildGame(request: String, slug: String, prompt: String, previous: String?) {
-        val reply = writeGame(prompt)
+        val reply = writeGame(prompt, if (previous == null) GameStudio.tokensFor(prompt) else GameStudio.editTokens(prompt))
         if (reply == null) {
             messages += ChatMessage(nextMessageId++, "Xưởng game cần Qwen chạy trong ứng dụng (không cần Termux): **Cài đặt → Qwen trong ứng dụng** → nhập tệp GGUF → chọn **Trực tiếp**. " +
                 "Nên nhập Qwen3.5 9B (hoặc Qwen2.5-Coder 7B) ở ô **Lập trình** để code tốt hơn.", false, "Xưởng game")
             return
         }
-        var html = GameStudio.extract(reply.text)
-        if (html == null) {
+        var revision = GameStudio.revise(reply.text, previous)
+        if (revision == null && previous != null && GameStudio.lineEdits(reply.text).isNotEmpty()) {
+            // The line numbers did not fit the file: once, the whole file (slower, but any model manages it).
+            liveText.value = ""
+            messages += ChatMessage(nextMessageId++, "Chỗ sửa theo số dòng không khớp tệp, AI viết lại cả tệp…", false, "Xưởng game")
+            persist()
+            val again = GameStudio.improvePrompt(request, previous)
+            revision = writeGame(again)?.let { GameStudio.revise(it.text, null) }
+        }
+        if (revision == null) {
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "AI chưa viết ra mã game (${reply.source}).\n\n${reply.text.take(300)}\n\n" +
                 "Thử lại, yêu cầu game đơn giản hơn, hoặc nhập mô hình **Lập trình** (Qwen3.5 9B) ở Cài đặt.", false, "Xưởng game")
             return
         }
+        var html = revision.html
+        var edits = revision.edits
         var errors: List<String> = emptyList()
         for (attempt in 0..GameStudio.MAX_FIXES) {
-            errors = GameStudio.problems(html!!).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, html!!) }
+            errors = GameStudio.problems(html).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, html) }
             // The page not loading at all is the app's sandbox, not the AI's code: don't spend a fix round on it.
             if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES ||
                 errors.all { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }) break
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "Chạy thử thấy lỗi: ${errors.first()}\nAI đang sửa (lần ${attempt + 1}/${GameStudio.MAX_FIXES})…", false, "Xưởng game")
             persist()
-            html = writeGame(GameStudio.fixPrompt(request, html!!, errors))?.let { GameStudio.extract(it.text) } ?: break
+            val fix = GameStudio.fixPrompt(request, html, errors)
+            val fixed = writeGame(fix, GameStudio.editTokens(fix))?.let { GameStudio.revise(it.text, html) } ?: break
+            html = fixed.html
+            edits += fixed.edits
         }
-        val code = html!!
+        val code = html
         withContext(Dispatchers.IO) { games.save(slug, code) }
         activeGame = slug
         liveText.value = ""
-        val check = if (errors.isEmpty()) "Chạy thử: không thấy lỗi." else "Còn lỗi: ${errors.first()}"
-        messages += ChatMessage(nextMessageId++, "${if (previous == null) "Đã tạo" else "Đã sửa"} game **$slug** (${GameStudio.lines(code)} dòng, lưu trong app, không cần Termux).\n" +
-            "$check\nBấm **Chơi thử**. Nhắn tiếp để sửa game, ví dụ: *cho rắn chạy chậm hơn*. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện.",
+        val check = if (errors.isEmpty()) "chạy thử không thấy lỗi" else "còn lỗi: ${errors.first()}"
+        val how = if (previous != null && edits > 0) ", sửa $edits chỗ" else ""
+        // A05.40: short replies (Tín: "bố cục tin nhắn chưa được tốt"); how to go on is said once, with the first version.
+        val next = if (previous == null) "\nNhắn tiếp để sửa, ví dụ: *cho rắn chạy chậm hơn*. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện." else ""
+        messages += ChatMessage(nextMessageId++, "${if (previous == null) "Đã tạo" else "Đã sửa"} game **$slug** · ${GameStudio.lines(code)} dòng$how · $check.$next",
             false, "Xưởng game · $slug" + took())
     }
 
@@ -734,10 +788,11 @@ private fun AppRoot(
     fun startGame(request: String) {
         persist()
         runTurn {
-            val slug = GameStudio.slug(request, withContext(Dispatchers.IO) { games.list() })
-            messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${request.take(80)}* chạy ngay trong app (không cần Termux). " +
+            // A05.40: "làm game khác" names no game: a kind not made yet, not the snake again.
+            val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
+            messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux). " +
                 "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
-            buildGame(request, slug, GameStudio.createPrompt(request), null)
+            buildGame(what, slug, GameStudio.createPrompt(what), null)
         }
     }
 
@@ -750,7 +805,7 @@ private fun AppRoot(
             return
         }
         persist()
-        runTurn { buildGame(change, slug, GameStudio.improvePrompt(change, html), html) }
+        runTurn { buildGame(change, slug, GameStudio.editPrompt(change, html), html) }
     }
 
     /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
@@ -772,14 +827,15 @@ private fun AppRoot(
         }
     }
 
-    fun send(question: String, restore: Boolean = false) {
+    fun send(question: String, restore: Boolean = false, queued: Boolean = false) {
         if (responding) return
         lastQuestion = question
-        val history = messages.dropLast(if (restore) 1 else 0).map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
+        // restore: the unanswered question after a restart; queued (A05.40): a message that waited while the AI was busy.
+        val history = messages.dropLast(if (restore || queued) 1 else 0).map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
         val hasAttachment = attachment != null
         val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
-        if (!restore) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        if (!restore && !queued) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
         val github = onGitHub()
         val projectReady = !restore && projectOn && projectAllowed()
         val terminalReady = agentOn && permissions.allows(AiPermission.RUN_TERMUX)
@@ -826,8 +882,13 @@ private fun AppRoot(
             persist()
             return
         }
-        if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null)) {
+        if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null, current = activeGame)) {
             // A05.34: any request for a web game is built and checked in the app, then "Chơi thử".
+            startGame(question)
+            return
+        }
+        if (!restore && !hasAttachment && createProject && ChatIntent.wantsAnother(question) && recentGame(12) != null) {
+            // A05.40: "tạo dự án khác" right after making games here: another game, not the earlier request again.
             startGame(question)
             return
         }
@@ -909,6 +970,34 @@ private fun AppRoot(
         }
     }
 
+    /**
+     * A05.40: when the AI is free, the next waiting message is answered in its own chat (the user keeps seeing the chat they
+     * are on); with nothing waiting, the chat on screen becomes the working chat again.
+     */
+    fun afterTurn() {
+        while (!responding) {
+            val looking = view
+            val next = waiting.firstOrNull()
+            if (next == null) {
+                if (looking != null) { view = null; show(conversations.firstOrNull { it.id == looking.id }) }
+                return
+            }
+            waiting.removeAt(0)
+            val chat = conversations.firstOrNull { it.id == next.chatId } ?: continue
+            val keep = looking ?: ChatView(currentId, mutableStateListOf<ChatMessage>().apply { messages.forEach { add(it.copy(animate = false)) } }, projectCheckpoint)
+            show(chat)
+            view = if (keep.id == chat.id) null else keep
+            attachment = next.attachment
+            send(next.question, queued = true)
+        }
+    }
+    afterTurnRef[0] = ::afterTurn
+
+    fun submit(question: String) {
+        val v = view
+        if (responding && v != null) waitFor(v, question) else send(question)
+    }
+
     LaunchedEffect(Unit) {
         // A05.34: tools start on by themselves; the first time, one dialog grants what they need.
         if (prefs.toolsAuto && !permissions.paused && !allToolsOn() && !toolsOnIfAllowed()) askAll = true
@@ -951,22 +1040,30 @@ private fun AppRoot(
         drawerContent = {
             DrawerContent(
                 conversations = conversations,
-                currentId = if (screen == Screen.CHAT) currentId else null,
+                currentId = if (screen != Screen.CHAT) null else if (view != null) view?.id else currentId,
+                busyId = if (responding) currentId else null,
+                waitingIds = waiting.map { it.chatId }.toSet(),
                 onNewChat = {
-                    if (!responding) show(null)
+                    openChat(null)
                     screen = Screen.CHAT
                     scope.launch { drawerState.close() }
                 },
                 onOpen = { c ->
-                    if (!responding) show(c)
+                    openChat(c)
                     screen = Screen.CHAT
                     scope.launch { drawerState.close() }
                 },
                 onDelete = { c ->
-                    conversations.removeAll { it.id == c.id }
-                    if (currentId == c.id && !responding) show(null)
-                    val snapshot = conversations.toList()
-                    scope.launch(writer) { store.save(snapshot) }
+                    if (responding && c.id == currentId) {
+                        android.widget.Toast.makeText(appContext, "AI đang làm việc trong cuộc trò chuyện này: dừng trước rồi xóa.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        conversations.removeAll { it.id == c.id }
+                        waiting.removeAll { it.chatId == c.id }
+                        if (view?.id == c.id) view = null
+                        if (currentId == c.id && !responding) show(null)
+                        val snapshot = conversations.toList()
+                        scope.launch(writer) { store.save(snapshot) }
+                    }
                 },
                 memorySelected = screen == Screen.MEMORY,
                 onMemory = {
@@ -985,13 +1082,17 @@ private fun AppRoot(
                 LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL },
                 com.example.aioffline.ui.LocalPlayHtml provides { html: String -> playHtml(html) }
             ) { ChatScreen(
-                messages = messages,
+                messages = view?.messages ?: messages,
                 liveText = liveText,
-                responding = responding,
+                responding = responding && view == null,
+                busy = responding,
+                busyTitle = if (responding && view != null) conversations.firstOrNull { it.id == currentId }?.title ?: "cuộc trò chuyện khác" else null,
+                onOpenBusy = { view = null },
+                waitingHere = view?.id?.let { id -> waiting.any { it.chatId == id } } == true,
                 mode = mode,
                 connection = connection,
                 onMenu = { scope.launch { drawerState.open() } },
-                onNewChat = { if (!responding) show(null) },
+                onNewChat = { openChat(null) },
                 onModeSelect = ::selectMode,
                 onStatus = { screen = Screen.SETTINGS },
                 autoAvailable = autoAvailable,
@@ -1001,7 +1102,7 @@ private fun AppRoot(
                 onToggleAll = { if (allToolsOn()) allToolsOff() else if (toolsOnIfAllowed()) prefs.toolsAuto = true else askAll = true },
                 onAllOff = { allToolsOff() },
                 onTasks = { showTasks = true },
-                gameLabel = activeGame,
+                gameLabel = if (view == null) activeGame else null,
                 onClearGame = { activeGame = null },
                 onPlayGame = { slug ->
                     val html = games.load(slug)
@@ -1044,14 +1145,14 @@ private fun AppRoot(
                     imageNotice = null
                     pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
-                pendingChangesId = pendingChanges?.messageId,
+                pendingChangesId = if (view == null) pendingChanges?.messageId else null,
                 onSendChanges = { sendChangesDialog = true },
                 onDiscardChanges = {
                     pendingChanges = null
                     messages += ChatMessage(nextMessageId++, "Đã bỏ các thay đổi, không gửi gì lên GitHub.", false, "GitHub")
                     persist()
                 },
-                onSend = { send(it) },
+                onSend = { submit(it) },
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }
                     if (i >= 0) messages[i] = messages[i].copy(animate = false)

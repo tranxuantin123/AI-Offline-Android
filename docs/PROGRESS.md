@@ -495,6 +495,53 @@
   - Đã chạy mã đo trên Chromium thật (Playwright): nút hiện và có xử lý = 11; nút dưới canvas cao 1500px và nút display:none = 00; nút không có xử lý = 10.
   - Định tuyến: chip tắt nhưng có game trong 12 tin gần nhất, và tin nhắn nói về game (nút, di chuyển, điều khiển, game, tên game…, không phải câu hỏi) → Xưởng game sửa game đó, chip bật lại.
 - Tệp: GameStudio.kt (RULES, NO_BUTTONS, controlProblems, aboutGame), ui/GameView.kt (RECORD, MEASURE, kích thước kiểm tra), MainActivity.kt (định tuyến), build.gradle.kts (a05.39), GameStudioTest (+2 và sửa 1), GameEditUiTest (thêm tình huống chip tắt).
-- Kiểm thử: 181/181 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.39, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.- GIT-VERIFIED A05.39: CI run 22 (commit 45b75f5) apk/build/a05-native thành công. APK release 28.375.841 byte, SHA-256 625cfb043f9fc0c210d9598b61a6a67ff9a78e7dc4d289f0b0ca53b52b5365a6 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.39, có libaxt_qwen.so. Chưa LIVE.
+- Kiểm thử: 181/181 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.39, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.
+- GIT-VERIFIED A05.39: CI run 22 (commit 45b75f5) apk/build/a05-native thành công. APK release 28.375.841 byte, SHA-256 625cfb043f9fc0c210d9598b61a6a67ff9a78e7dc4d289f0b0ca53b52b5365a6 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.39, có libaxt_qwen.so. Chưa LIVE.
 - Yêu cầu mới của Tín: "đang chạy ko chạy thêm cửa sổ khác được; bố cục tin nhắn chưa được tốt; phần mã viết xong phải gói vô, ấn xem mới mở ra xem". Claude làm A05.40.
 
+### 18/12 ~00:40–03:00: A05.40 — mở chat khác khi AI đang chạy, mã gói gọn, game mới không lặp, sửa theo dòng, game đẹp hơn
+- Yêu cầu Tín:
+  - "đang chạy ko chạy thêm cửa sổ khác được; bố cục tin nhắn chưa được tốt; phần mã viết xong phải gói vô, ấn xem mới mở ra xem";
+  - "chạy thêm một dự án khác thì vô vẫn giống rắn săn mồi";
+  - "yêu cầu sửa thì AI viết lại toàn bộ, tốn thời gian";
+  - "game làm ra còn quá xấu";
+  - "làm studio như Godot để làm đồ họa cho game" (để A05.41);
+  - "Đề xuất làm luôn để tôi đi ngủ còn bạn làm": Claude tự quyết và làm.
+- A05.40:
+  - Nhiều cửa sổ:
+    - Khi AI đang trả lời vẫn mở được chat khác hoặc chat mới; lịch sử không còn bị khóa.
+    - Chip "Đang chạy: <tên> ›" để quay lại chat đang chạy.
+    - Tin gửi ở chat khác được xếp hàng, có dòng "Đang chờ · AI trả lời khi xong việc kia". Chỉ có một Qwen nên các tin chạy lần lượt, mỗi tin chạy trong đúng chat của nó.
+    - Ngăn kéo có nhãn Đang chạy / Đang chờ.
+    - Không xóa được chat đang chạy: app báo dừng trước.
+  - Mã gói gọn:
+    - Khối mã dài hơn 10 dòng hiện thẻ "ngôn ngữ · N dòng", dòng đầu và nút "Xem mã".
+    - "Xem mã" mở toàn màn hình, có số dòng, Sao chép, Chơi thử (HTML).
+    - Khi AI đang viết chỉ hiện 12 dòng cuối.
+  - Game mới không lặp:
+    - "làm game khác/mới", hoặc nêu tên game mới khi đang sửa game, sẽ tạo game mới.
+    - Không nêu tên thì app chọn ý tưởng chưa làm trong danh sách: rắn săn mồi, bắn gạch, hứng trái cây, chim bay, bắn thiên thạch, đập chuột, lật thẻ, cờ caro.
+  - Sửa theo dòng:
+    - AI nhận tệp có số dòng và trả "EDIT a-b" kèm khối mã thay thế; app áp từng chỗ.
+    - Số dòng không khớp thì AI viết lại cả tệp (dự phòng).
+    - Hạn token khi sửa là 300–1200, thay vì 2048.
+  - Game đẹp hơn:
+    - Thêm hướng dẫn giao diện: nền tối chuyển màu, canvas rộng 92%, bo góc, màu sáng, nút tròn mờ, lớp phủ Bắt đầu/Thua, hiệu ứng khi ghi điểm.
+    - Bước chạy thử đo giao diện: nền trắng trơn, canvas hẹp hơn 60% màn hình, nút kiểu mặc định của trình duyệt. Có lỗi thì báo "Giao diện: …" để AI sửa.
+    - Mã đo đã chạy trên Chromium thật: trang xấu cho bg=0, cw=51, d=2; trang đẹp cho bg=1, cw=92, d=0.
+- Tệp:
+  - ChatWindows.kt (mới): ChatView, WaitingMessage, ChatQueue.
+  - MainActivity.kt: openChat, waitFor, afterTurn, submit, saveChat, định tuyến game khác.
+  - ui/ChatScreen.kt: chip Đang chạy, FlowRow, UserBubble chờ, nhãn ngăn kéo.
+  - ui/MarkdownView.kt: CodeBlock gói gọn, CodeViewer.
+  - GameStudio.kt: IDEAS/plan, wantsNewGame, LOOK, EDITS, numbered, LineEdit/applyEdits/revise, pageProblems.
+  - ui/GameView.kt: đo bg/cw/d.
+  - ChatIntent.kt: wantsAnother.
+  - build.gradle.kts: a05.40.
+  - Kiểm thử: GameStudioTest (+5), GameEditUiTest (+1), ChatWindowsUiTest (mới, cổng giả 127.0.0.1:18787), FakeAndroidKeyStore (mới, cho PairingStore trong Robolectric).
+- Kiểm thử:
+  - 187/187 JVM PASS. 6 bài cần cổng Termux thật chạy riêng với cổng a03 cục bộ: đạt. 4 bài cần mạng thật bỏ qua.
+  - Kiểm thử giao diện (AutoUiTest, ChatWindowsUiTest, GameEditUiTest, TaskCenterTest) chạy lặp 5 lần: đạt cả 5.
+  - Một lần chạy toàn bộ có AutoUiTest lỗi NPE Compose chập chờn. Nghi do bộ kiểm thử Compose dùng UnconfinedTestDispatcher (đã xác nhận trong thư viện 1.6.5), nên mã sau withContext(IO) chạy trên luồng IO; trên điện thoại đoạn này chạy trên luồng chính. Chạy lại riêng và toàn bộ đều qua.
+  - APK native v1.3-a05.40 có libaxt_qwen.so.
+  - Chưa GIT-VERIFIED, chưa LIVE.

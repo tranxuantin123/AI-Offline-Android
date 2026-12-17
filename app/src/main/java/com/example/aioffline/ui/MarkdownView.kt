@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,8 +49,9 @@ import com.example.aioffline.Markdown
 import com.example.aioffline.MdBlock
 import kotlinx.coroutines.delay
 
+/** [live]: the reply is still being written (long code shows its last lines only). */
 @Composable
-internal fun MarkdownView(text: String, modifier: Modifier = Modifier) {
+internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
     val blocks = remember(text) { Markdown.parse(text) }
     val c = LocalChatColors.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -77,7 +80,7 @@ internal fun MarkdownView(text: String, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                is MdBlock.Code -> CodeBlock(block.language, block.code)
+                is MdBlock.Code -> CodeBlock(block.language, block.code, live)
                 is MdBlock.Table -> TableBlock(block)
                 is MdBlock.Quote -> Row {
                     Box(Modifier.width(3.dp).height(22.dp).background(c.border))
@@ -110,16 +113,27 @@ internal val LocalRunCommand = staticCompositionLocalOf<((String) -> Unit)?> { n
 /** A05.34: set around the chat: an HTML page or game in a code block gets "Chơi thử" (runs in the offline sandbox). */
 internal val LocalPlayHtml = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/** A05.40 (Tín: "mã viết xong phải gói vô, ấn xem mới mở ra xem"): longer code shows as a card; "Xem mã" opens it. */
+internal const val CODE_FOLD_LINES = 10
+private const val LIVE_TAIL_LINES = 12
+
 @Composable
-internal fun CodeBlock(language: String, code: String) {
+internal fun CodeBlock(language: String, code: String, live: Boolean = false) {
     val c = LocalChatColors.current
     val runCommand = LocalRunCommand.current
     val playHtml = LocalPlayHtml.current
     val clipboard = LocalClipboardManager.current
     val dark = c.codeBackground.luminance() < 0.5f
-    val colored = remember(language, code, dark) { CodeHighlight.annotate(language, code, if (dark) CodePalette.Dark else CodePalette.Light) }
+    val lineCount = remember(code) { code.count { it == '\n' } + 1 }
+    val folded = !live && lineCount > CODE_FOLD_LINES
+    // While the AI writes, only the newest lines show (the chat stays readable, and colouring stays cheap).
+    val shownCode = if (live && lineCount > LIVE_TAIL_LINES) code.lines().takeLast(LIVE_TAIL_LINES).joinToString("\n") else code
+    val colored = remember(language, shownCode, dark, folded) {
+        if (folded) AnnotatedString("") else CodeHighlight.annotate(language, shownCode, if (dark) CodePalette.Dark else CodePalette.Light)
+    }
     val playable = remember(language, code) { playHtml != null && CodeHighlight.playable(language, code) }
     var copied by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.codeBackground)
@@ -129,41 +143,87 @@ internal fun CodeBlock(language: String, code: String) {
             Modifier.fillMaxWidth().background(c.codeHeader).padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(language.ifBlank { "code" }, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
-            if (runCommand != null && com.example.aioffline.Terminal.isShell(language)) Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCommand(com.example.aioffline.Terminal.commandFrom(code)) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Terminal, null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Chạy", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            val name = language.ifBlank { "code" }
+            Text(
+                when { live && lineCount > LIVE_TAIL_LINES -> "$name · đang viết · $lineCount dòng"; folded -> "$name · $lineCount dòng"; else -> name },
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f)
+            )
+            if (!live && runCommand != null && com.example.aioffline.Terminal.isShell(language)) CodeAction(AppIcons.Terminal, "Chạy", c.textSecondary) {
+                runCommand(com.example.aioffline.Terminal.commandFrom(code))
             }
-            if (playable && playHtml != null) Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { playHtml(code) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Chơi thử", style = MaterialTheme.typography.labelMedium, color = c.text)
-            }
-            Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipboard.setText(AnnotatedString(code)); copied = true }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(if (copied) AppIcons.Check else AppIcons.Copy, null, tint = c.textSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (copied) "Đã sao chép" else "Sao chép", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            if (!live && playable && playHtml != null) CodeAction(AppIcons.Code, "Chơi thử", c.text) { playHtml(code) }
+            if (!live) CodeAction(if (copied) AppIcons.Check else AppIcons.Copy, if (copied) "Đã sao chép" else "Sao chép", c.textSecondary) {
+                clipboard.setText(AnnotatedString(code)); copied = true
             }
         }
-        Text(
+        if (folded) Row(
+            Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                code.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
+                fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = c.textSecondary, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Xem mã", style = MaterialTheme.typography.labelLarge, color = c.text)
+        }
+        else Text(
             colored,
             fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, lineHeight = 20.sp, color = c.text,
             softWrap = false,
             modifier = Modifier.horizontalScroll(rememberScrollState()).padding(14.dp)
         )
+    }
+    if (open) CodeViewer(language, code, playable, onPlay = { open = false; playHtml?.invoke(code) }) { open = false }
+}
+
+@Composable
+private fun CodeAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = tint)
+    }
+}
+
+/** Full screen code: line numbers, colours, scrolls both ways; Sao chép / Chơi thử / Đóng. */
+@Composable
+internal fun CodeViewer(language: String, code: String, playable: Boolean, onPlay: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalChatColors.current
+    val clipboard = LocalClipboardManager.current
+    val dark = c.codeBackground.luminance() < 0.5f
+    val colored = remember(language, code, dark) { CodeHighlight.annotate(language, code, if (dark) CodePalette.Dark else CodePalette.Light) }
+    val count = remember(code) { code.count { it == '\n' } + 1 }
+    val numbers = remember(count) { (1..count).joinToString("\n") }
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().background(c.background)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${language.ifBlank { "code" }} · $count dòng", style = MaterialTheme.typography.titleMedium, color = c.text,
+                    modifier = Modifier.weight(1f), maxLines = 1)
+                PillButton(if (copied) "Đã chép" else "Sao chép") { clipboard.setText(AnnotatedString(code)); copied = true }
+                if (playable) { Spacer(Modifier.width(8.dp)); PillButton("Chơi thử", primary = true, onClick = onPlay) }
+                Spacer(Modifier.width(8.dp))
+                PillButton("Đóng", onClick = onDismiss)
+            }
+            Row(
+                Modifier.fillMaxWidth().weight(1f).background(c.codeBackground).verticalScroll(rememberScrollState())
+                    .padding(vertical = 12.dp)
+            ) {
+                Text(numbers, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = c.textSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.padding(start = 8.dp, end = 10.dp))
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(colored, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = c.text, softWrap = false,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(end = 14.dp))
+                }
+            }
+        }
     }
 }
 

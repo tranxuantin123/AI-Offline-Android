@@ -25,13 +25,59 @@ internal object GameStudio {
 
     /**
      * A05.34: "làm game rắn săn mồi", "tạo trò chơi bắn gà"… (not only "làm một game") go to the studio. While a game is
-     * being edited, only "game mới/khác" starts another one; "làm game chạy nhanh hơn" changes the current game.
+     * being edited, "game mới/khác" or a request naming another game ("làm game bắn gà" while editing ran-san-moi, A05.40)
+     * starts a new one; "làm game chạy nhanh hơn" or "làm game có nút" changes the current game.
      */
-    fun wantsNewGame(text: String, editing: Boolean = false): Boolean {
+    fun wantsNewGame(text: String, editing: Boolean = false, current: String? = null): Boolean {
         val s = ChatIntent.fold(text.trim())
         if (s.isEmpty() || s.length > 300 || '\n' in s || '?' in s || asking.containsMatchIn(s)) return false
         if (!makeGame.containsMatchIn(s) || !isWebGame(text)) return false
-        return !editing || Regex("""\b(game|tro choi) (moi|khac)\b""").containsMatchIn(s)
+        if (!editing || Regex("""\b(game|tro choi) (moi|khac)\b""").containsMatchIn(s)) return true
+        val words = nameWords(text)
+        if (words.isEmpty() || words.any { it in changes }) return false
+        val mine = current?.split('-').orEmpty().toSet()
+        return words.none { it in mine }
+    }
+
+    /** Words that ask to change the game being edited, not to name another one. */
+    private val changes = setOf("hon", "them", "bot", "nhanh", "cham", "to", "nho", "lon", "sua", "doi", "lai", "mau", "nut",
+        "diem", "khong", "ko", "chua", "van", "de", "kho", "bi", "loi", "bam", "dep", "xau", "giao", "dien", "hieu", "ung",
+        "am", "thanh", "nhac", "toc", "do", "man", "hinh", "di", "chuyen", "dieu", "khien")
+
+    /** The words of a request that name the game ("làm game bắn gà" → [ban, ga]). */
+    private fun nameWords(request: String): List<String> =
+        ChatIntent.fold(request).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in skip && it !in vague }
+
+    /** "khác", "mới"…: they ask for another game without naming it. */
+    private val vague = setOf("khac", "moi", "nua", "them", "1", "mot", "hay", "vui", "dep", "du", "an", "project")
+
+    /** A05.40: "làm game khác", "tạo trò chơi mới": no game named, so the studio picks one not made yet. */
+    fun unnamed(request: String): Boolean = nameWords(request).isEmpty()
+
+    /**
+     * A05.40, phone ~00:45: "làm game khác" was still a snake ("nếu yêu cầu chung chung, làm rắn săn mồi"). Unnamed requests get
+     * the first kind not made yet. These are game kinds (genres), described in our own words.
+     */
+    val IDEAS = listOf(
+        "ran-san-moi" to "rắn săn mồi: rắn ăn mồi thì dài ra, chạm tường hoặc thân mình thì thua",
+        "ban-gach" to "bắn gạch: thanh đỡ dưới đáy đỡ quả bóng nảy lên phá các hàng gạch nhiều màu",
+        "hung-trai-cay" to "hứng trái cây: giỏ dưới đáy đi trái/phải hứng trái cây rơi, tránh bom, rơi nhanh dần",
+        "chim-bay" to "chim bay: chạm màn hình để chim vỗ cánh bay lên, bay qua khe giữa các cột",
+        "ban-thien-thach" to "bắn thiên thạch: tàu dưới đáy đi trái/phải, tự bắn thiên thạch rơi xuống",
+        "dap-chuot" to "đập chuột: chạm vào chuột hiện lên từ 9 lỗ trước khi nó trốn, 60 giây",
+        "lat-the" to "lật thẻ: 16 thẻ úp, lật 2 thẻ giống nhau thì giữ lại, đếm số lượt",
+        "co-caro" to "cờ caro 3x3: người chơi X, máy chơi O, máy biết chặn"
+    )
+
+    /** The kind to make for an unnamed request: the first not in [existing] (games keep their kind's name as slug). */
+    fun idea(existing: Set<String>): Pair<String, String> =
+        IDEAS.firstOrNull { (kind, _) -> existing.none { it == kind || it.startsWith("$kind-") } } ?: IDEAS[existing.size % IDEAS.size]
+
+    /** (slug, what to make): a named request as asked, an unnamed one becomes a kind not made yet. */
+    fun plan(request: String, existing: Set<String>): Pair<String, String> {
+        if (!unnamed(request)) return slug(request, existing) to request.trim().take(160)
+        val (kind, what) = idea(existing)
+        return slug(kind.replace('-', ' '), existing) to what
     }
 
     private val play = Regex("""^(cho (toi|minh|em|anh) )?(chay|choi|mo|thu|play|run)( (thu|game|tro choi|lai|di|nhe|nha|luon|ngay|xem|no|cai nay|nao))*$""")
@@ -80,18 +126,80 @@ internal object GameStudio {
     private const val RULES = "Bắt buộc: một tệp HTML có <canvas>, JavaScript thuần trong <script>; điện thoại không có bàn phím nên game có " +
         "di chuyển (rắn, xe, nhân vật…) PHẢI tự có 4 nút <button> ◀ ▲ ▼ ▶ to 64px hiện ngay dưới canvas (canvas cao tối đa 60% màn hình), " +
         "mỗi nút addEventListener('touchstart') và ('click') để đổi hướng; vẫn nhận phím mũi tên; game khác chạm màn hình; " +
-        "có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; chữ tiếng Việt; KHÔNG dùng thư viện, ảnh hay liên kết ngoài; mã gọn dưới 150 dòng."
+        "có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; chữ tiếng Việt; KHÔNG dùng thư viện, ảnh hay liên kết ngoài; mã gọn dưới 180 dòng."
+
+    /** A05.40 (Tín: "game làm ra còn quá xấu"): what a good-looking game is, in numbers a small model can follow. */
+    private const val LOOK = "Giao diện đẹp: body nền tối gradient (#0b1220→#1e293b), canh giữa, không cuộn; canvas rộng 92% màn hình, " +
+        "bo góc 16px, đổ bóng; vẽ vật thể bằng hình tròn/bo góc màu tươi (#22c55e, #ef4444, #facc15, #38bdf8) có viền sáng hoặc shadowBlur, " +
+        "không ô vuông trơn; điểm số chữ trắng đậm 20px; nút tròn nền rgba(255,255,255,.14), chữ trắng 28px, không viền, sáng lên khi bấm; " +
+        "màn hình bắt đầu và thua là lớp phủ mờ, chữ lớn; chuyển động bằng requestAnimationFrame; có hiệu ứng nhỏ khi ghi điểm."
     private const val ANSWER = "Chỉ trả lời đúng MỘT khối ```html chứa TOÀN BỘ tệp, không giải thích."
 
+    /** A05.40 (Tín: "khi yêu cầu sửa thì AI viết lại toàn bộ… tốn thời gian"): changes come back as numbered-line edits. */
+    private const val EDITS = "KHÔNG viết lại cả tệp, chỉ viết những chỗ cần đổi. Mỗi chỗ: một dòng EDIT <từ>-<đến> (số dòng bên trái) " +
+        "rồi khối ```html chứa các dòng mới thay cho các dòng đó, không ghi số dòng. Chèn sau dòng n: EDIT n-n, chép lại dòng n rồi viết thêm. " +
+        "Có thể nhiều EDIT, không giải thích."
+
     fun createPrompt(request: String): String =
-        "Viết trò chơi HTML5 theo yêu cầu: \"${request.take(160)}\". Nếu yêu cầu chung chung, làm game rắn săn mồi đơn giản.\n$RULES\n$ANSWER"
+        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n$ANSWER"
+
+    /** The game with line numbers ("12| …") so the AI can say which lines to change. */
+    fun numbered(html: String): String = html.split("\n").mapIndexed { i, line -> "${i + 1}| $line" }.joinToString("\n")
 
     fun fixPrompt(request: String, html: String, errors: List<String>): String =
-        "Trò chơi \"${request.take(80)}\" bị lỗi khi chạy thử:\n" + errors.take(4).joinToString("\n") { "- " + it.take(200) } +
-            "\nSửa các lỗi đó, giữ nguyên trò chơi. $RULES\n$ANSWER\n```html\n$html\n```"
+        "Trò chơi \"${request.take(80)}\" khi chạy thử có lỗi:\n" + errors.take(4).joinToString("\n") { "- " + it.take(220) } +
+            "\nSửa các lỗi đó, giữ nguyên trò chơi. $EDITS\n$RULES\n```\n${numbered(html)}\n```"
 
+    fun editPrompt(change: String, html: String): String =
+        "Đây là trò chơi hiện tại (mỗi dòng có số). Sửa theo yêu cầu: \"${change.take(200)}\". $EDITS\n$RULES\n$LOOK\n```\n${numbered(html)}\n```"
+
+    /** The old way, kept for when the edits do not fit the file: the whole file again. */
     fun improvePrompt(change: String, html: String): String =
-        "Đây là trò chơi hiện tại. Sửa theo yêu cầu: \"${change.take(200)}\". Giữ phần còn lại chạy được. $RULES\n$ANSWER\n```html\n$html\n```"
+        "Đây là trò chơi hiện tại. Sửa theo yêu cầu: \"${change.take(200)}\". Giữ phần còn lại chạy được. $RULES\n$LOOK\n$ANSWER\n```html\n$html\n```"
+
+    /** Output tokens for line edits: far fewer than a whole file. */
+    fun editTokens(prompt: String): Int = (3800 - prompt.length / 3).coerceIn(300, 1200)
+
+    data class LineEdit(val from: Int, val to: Int, val lines: List<String>)
+    data class Revision(val html: String, val edits: Int)
+
+    private val editBlock = Regex("""(?m)^[ \t*#>-]*(?:EDIT|SỬA|SUA)\s+(?:dòng\s+|dong\s+)?(\d{1,4})(?:\s*[-–]\s*(\d{1,4}))?[^\n]*\n\s*```[\w+-]*[ \t]*\r?\n([\s\S]*?)```""")
+    private val numberPrefix = Regex("""^\s{0,3}\d{1,4}\| """)
+
+    /** "EDIT 12-14" + ```…``` blocks in a reply (line numbers the model copied from the prompt are taken off). */
+    fun lineEdits(reply: String): List<LineEdit> = editBlock.findAll(reply).map { m ->
+        val from = m.groupValues[1].toInt()
+        val to = m.groupValues[2].toIntOrNull() ?: from
+        val body = m.groupValues[3].trimEnd('\n', '\r', ' ').split("\n").map { it.trimEnd('\r') }
+        val lines = body.map { it.replace(numberPrefix, "") }
+        LineEdit(from, to, if (lines.size == 1 && lines[0].isEmpty()) emptyList() else lines)
+    }.toList()
+
+    /** Applies [edits] (from the bottom up); null when one is out of the file or they overlap. */
+    fun applyEdits(html: String, edits: List<LineEdit>): String? {
+        val lines = html.split("\n").toMutableList()
+        var above = Int.MAX_VALUE
+        for (e in edits.sortedByDescending { it.from }) {
+            if (e.from < 1 || e.to < e.from || e.to > lines.size || e.to >= above) return null
+            above = e.from
+            repeat(e.to - e.from + 1) { lines.removeAt(e.from - 1) }
+            lines.addAll(e.from - 1, e.lines)
+        }
+        return lines.joinToString("\n")
+    }
+
+    /**
+     * The game after the AI's reply: its line edits applied to [base], or (no base, or a whole file sent anyway) the file in
+     * the reply. Null when neither works; a code snippet is never taken for the whole game.
+     */
+    fun revise(reply: String, base: String?): Revision? {
+        if (base != null) {
+            val edits = lineEdits(reply)
+            if (edits.isNotEmpty()) return applyEdits(base, edits)?.let { Revision(it, edits.size) }
+            return extract(reply)?.takeIf { Regex("(?i)<html|<!doctype").containsMatchIn(it) }?.let { Revision(it, 0) }
+        }
+        return extract(reply)?.let { Revision(it, 0) }
+    }
 
     /** The HTML file in a reply: a ```html block (even if cut off), else the text from <!DOCTYPE/<html to </html>. */
     fun extract(reply: String): String? {
@@ -126,24 +234,33 @@ internal object GameStudio {
     private val steers = Regex("Arrow(Up|Down|Left|Right)|\\b(keyCode|which)\\b")
 
     /**
-     * A05.39, phone 00:22: the AI's rewrite said "không thấy lỗi" yet no button showed. The sandbox now measures the page
-     * like a tester ("w=…;h=…;b=VH,VH…": per button visible/handled) and the AI gets told what is wrong, to fix it itself.
+     * A05.39, phone 00:22: the AI's rewrite said "không thấy lỗi" yet no button showed. The sandbox measures the page like a
+     * tester ("w=…;h=…;b=VH,…;bg=…;cw=…;d=…") and the AI is told what is wrong, to fix it itself:
+     * buttons (V on screen, H reacts to a tap) for games steered by keys; A05.40 the look (bg page background set, cw canvas
+     * width in % of the screen, d buttons still in the browser's default grey look) for every game.
      */
-    fun controlProblems(probe: String, html: String): List<String> {
-        if (!steers.containsMatchIn(html)) return emptyList()
+    fun pageProblems(probe: String, html: String): List<String> {
         val f = probe.trim('"').split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
         val w = f["w"]?.toIntOrNull() ?: 0
         val h = f["h"]?.toIntOrNull() ?: 0
         if (w < 100 || h < 100) return emptyList()      // the page was not laid out: nothing measured
-        val buttons = f["b"].orEmpty().split(',').filter { it.length == 2 }
-        val shown = buttons.filter { it[0] == '1' }
-        return when {
-            buttons.isEmpty() -> listOf(NO_BUTTONS)
-            shown.size < 2 -> listOf("Có ${buttons.size} nút nhưng không hiện trên màn hình ${w}x${h}px (bị ẩn, quá nhỏ hoặc nằm ngoài khung): " +
-                "đặt 4 nút ◀ ▲ ▼ ▶ ngay dưới canvas, canvas cao tối đa 60% màn hình.")
-            shown.none { it[1] == '1' } -> listOf("Các nút ◀ ▲ ▼ ▶ hiện ra nhưng bấm không có tác dụng: gắn addEventListener('touchstart') và ('click') cho từng nút để đổi hướng.")
-            else -> emptyList()
+        val out = mutableListOf<String>()
+        if (steers.containsMatchIn(html)) {
+            val buttons = f["b"].orEmpty().split(',').filter { it.length == 2 }
+            val shown = buttons.filter { it[0] == '1' }
+            when {
+                buttons.isEmpty() -> out += NO_BUTTONS
+                shown.size < 2 -> out += "Có ${buttons.size} nút nhưng không hiện trên màn hình ${w}x${h}px (bị ẩn, quá nhỏ hoặc nằm ngoài khung): " +
+                    "đặt 4 nút ◀ ▲ ▼ ▶ ngay dưới canvas, canvas cao tối đa 60% màn hình."
+                shown.none { it[1] == '1' } -> out += "Các nút ◀ ▲ ▼ ▶ hiện ra nhưng bấm không có tác dụng: gắn addEventListener('touchstart') và ('click') cho từng nút để đổi hướng."
+            }
         }
+        if (f["bg"] == "0") out += "Giao diện: trang còn nền trắng mặc định, đặt cho body nền tối gradient (#0b1220→#1e293b)."
+        val cw = f["cw"]?.toIntOrNull() ?: 0
+        if (cw in 1..59) out += "Giao diện: khung game nhỏ (rộng $cw% màn hình), cho canvas rộng khoảng 92%."
+        val plain = f["d"]?.toIntOrNull() ?: 0
+        if (plain > 0) out += "Giao diện: $plain nút còn kiểu mặc định (xám, vuông), làm nút tròn nền rgba(255,255,255,.14), chữ trắng 28px, không viền."
+        return out
     }
 
     private val feedback = Regex("""\b(game|tro choi|nut|di chuyen|duy chuyen|dieu khien|bam|cham|man hinh|toc do|diem|chet|thua|thang|level|man choi)\b""")

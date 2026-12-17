@@ -87,15 +87,24 @@ internal object GameSandbox {
         return html.substring(0, at) + RECORD + html.substring(at)
     }
 
-    /** Measures the buttons a person would tap: "w=…;h=…;b=VH,…" (V visible on screen, H reacts to a tap). */
+    /**
+     * Measures the page as a person sees it: "w=…;h=…;b=VH,…;bg=…;cw=…;d=…" (per button V visible on screen, H reacts to a tap;
+     * bg page background set; cw canvas width in % of the screen; d visible buttons still in the browser's default look).
+     */
     private const val MEASURE = "(function(){var L=window.__axt||[];var tap=/^(click|touchstart|touchend|pointerdown|pointerup|mousedown|mouseup)${'$'}/;" +
         "function has(e){for(var i=0;i<L.length;i++)if(L[i][0]===e&&tap.test(L[i][1]))return true;return false}" +
         "function handled(e){for(var n=e;n;n=n.parentNode)if(has(n)||n.onclick||n.ontouchstart||n.onpointerdown||n.onmousedown)return true;return has(window)}" +
-        "var b=document.querySelectorAll('button,[onclick],[role=button]'),o=[];" +
+        "function plain(s){return s.backgroundImage=='none'&&(s.backgroundColor=='rgba(0, 0, 0, 0)'||s.backgroundColor=='transparent')}" +
+        "var bg=document.body&&plain(getComputedStyle(document.body))&&plain(getComputedStyle(document.documentElement))?0:1;" +
+        "var cv=document.querySelector('canvas'),cw=cv?Math.round(cv.getBoundingClientRect().width*100/innerWidth):0;" +
+        "var ref=document.createElement('button');ref.style.all='revert';(document.body||document.documentElement).appendChild(ref);" +
+        "var rs=getComputedStyle(ref),rb=rs.backgroundColor,rr=rs.borderTopLeftRadius;ref.remove();" +
+        "var b=document.querySelectorAll('button,[onclick],[role=button]'),o=[],d=0;" +
         "for(var i=0;i<b.length&&i<20;i++){var r=b[i].getBoundingClientRect(),s=getComputedStyle(b[i]);" +
         "var v=r.width>=16&&r.height>=16&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&s.display!='none'&&s.visibility!='hidden'&&parseFloat(s.opacity)>0.1;" +
+        "if(v&&b[i].tagName=='BUTTON'&&s.backgroundColor==rb&&s.borderTopLeftRadius==rr)d++;" +
         "o.push((v?'1':'0')+(handled(b[i])?'1':'0'))}" +
-        "return 'w='+innerWidth+';h='+innerHeight+';b='+o.join(',')})()"
+        "return 'w='+innerWidth+';h='+innerHeight+';b='+o.join(',')+';bg='+bg+';cw='+cw+';d='+d})()"
 
     /** Runs the game off screen for a moment, presses a key and taps, and returns the JavaScript errors seen. */
     suspend fun check(context: Context, html: String, waitMs: Long = 2500): List<String> = withContext(Dispatchers.Main) {
@@ -124,7 +133,7 @@ internal object GameSandbox {
             }, waitMs / 2)
             handler.postDelayed({
                 if (!done) web.evaluateJavascript(MEASURE) { probe ->
-                    errors += com.example.aioffline.GameStudio.controlProblems(probe ?: "", html)
+                    errors += com.example.aioffline.GameStudio.pageProblems(probe ?: "", html)
                     finish()
                 }
             }, waitMs)

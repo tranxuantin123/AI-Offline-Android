@@ -84,6 +84,13 @@ internal fun ChatScreen(
     messages: List<ChatMessage>,
     liveText: StateFlow<String>,
     responding: Boolean,
+    /** A05.40: the AI works somewhere (maybe in another chat): tools and modes wait, writing a message does not. */
+    busy: Boolean = responding,
+    /** The chat the AI works in while another one is on screen; tapping the label goes back to it. */
+    busyTitle: String? = null,
+    onOpenBusy: () -> Unit = {},
+    /** The last message here waits for the AI to finish elsewhere. */
+    waitingHere: Boolean = false,
     mode: AssistantMode,
     connection: ConnectionState,
     onMenu: () -> Unit,
@@ -161,14 +168,14 @@ internal fun ChatScreen(
                                 }
                             },
                             trailingIcon = { if (m == mode) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
-                            enabled = !responding,
+                            enabled = !busy,
                             onClick = { modeMenu = false; onModeSelect(m) }
                         )
                     }
                 }
             }
             IconButton(onClick = onStatus) { StatusDot(connection.light(mode).color(), 10) }
-            IconAction(AppIcons.NewChat, "Cuộc trò chuyện mới", enabled = !responding, onClick = onNewChat)
+            IconAction(AppIcons.NewChat, "Cuộc trò chuyện mới", onClick = onNewChat)
         }
 
         // Messages (reverse layout keeps the newest content pinned to the bottom while it grows)
@@ -193,7 +200,7 @@ internal fun ChatScreen(
             ) {
                 if (responding) item(key = "live") { LiveReply(preview, startedAt) }
                 items(items = messages.asReversed(), key = { m: ChatMessage -> m.id }) { m: ChatMessage ->
-                    if (m.fromUser) UserBubble(m.text)
+                    if (m.fromUser) UserBubble(m.text, waiting = waitingHere && m.id == messages.lastOrNull()?.id)
                     else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode, speakingId == m.id,
                         changesWaiting = m.changeActions && m.id == pendingChangesId && !responding,
                         onSendChanges = onSendChanges, onDiscardChanges = onDiscardChanges,
@@ -204,90 +211,28 @@ internal fun ChatScreen(
 
         // Composer
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
-            if (attachment != null) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onClearAttachment).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(attachment, style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
             // A05.33: several tools on → one label "AI tự chọn: …"; tap it to turn them all off.
             val toolNames = listOfNotNull(
                 "Tự hành".takeIf { autoOn }, "Dự án".takeIf { projectOn }, "Terminal".takeIf { agentOn }, "Web".takeIf { webOn }
             )
             val several = toolNames.size >= 2
-            if (several && attachment == null) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onAllOff).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // A05.40: the labels share lines (they used to take one line each above the message box).
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("AI tự chọn: " + toolNames.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = c.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            if (autoOn && (!several || attachment != null)) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onToggleAuto).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (attachment == null) "AI tự hành · Qwen + tra cứu" else "AI tự hành · tệp không gửi lên web",
-                    style = MaterialTheme.typography.labelMedium, color = c.text)
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            if (gameLabel != null && attachment == null) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onClearGame).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Sửa game: $gameLabel", style = MaterialTheme.typography.labelMedium, color = c.text)
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            if (agentOn && attachment == null && !several) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onToggleAgent).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Terminal, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("AI dùng Terminal", style = MaterialTheme.typography.labelMedium, color = c.text)
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            if (projectOn && attachment == null && !several) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onToggleProject).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Folder, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("AI đọc & sửa: $projectLabel", style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            }
-            if (webOn && attachment == null && !several) Row(
-                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
-                    .clickable(enabled = !responding, onClick = onToggleWeb).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Tìm trên web", style = MaterialTheme.typography.labelMedium, color = c.text)
-                Spacer(Modifier.width(6.dp))
-                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                if (busyTitle != null) ChipLabel(AppIcons.Chat, "Đang chạy: ${busyTitle.take(28)} ›", enabled = true, close = false, onClick = onOpenBusy)
+                if (attachment != null) ChipLabel(AppIcons.Code, attachment, enabled = !busy, maxWidth = 240.dp, onClick = onClearAttachment)
+                if (several && attachment == null) ChipLabel(AppIcons.Check, "AI tự chọn: " + toolNames.joinToString(" · "), enabled = !busy,
+                    maxWidth = 280.dp, onClick = onAllOff)
+                if (autoOn && (!several || attachment != null)) ChipLabel(AppIcons.Globe,
+                    if (attachment == null) "AI tự hành · Qwen + tra cứu" else "AI tự hành · tệp không gửi lên web", enabled = !busy, onClick = onToggleAuto)
+                if (gameLabel != null && attachment == null) ChipLabel(AppIcons.Code, "Sửa game: $gameLabel", enabled = !busy, onClick = onClearGame)
+                if (agentOn && attachment == null && !several) ChipLabel(AppIcons.Terminal, "AI dùng Terminal", enabled = !busy, onClick = onToggleAgent)
+                if (projectOn && attachment == null && !several) ChipLabel(AppIcons.Folder, "AI đọc & sửa: $projectLabel", enabled = !busy, onClick = onToggleProject)
+                if (webOn && attachment == null && !several) ChipLabel(AppIcons.Globe, "Tìm trên web", enabled = !busy, onClick = onToggleWeb)
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.composer)
@@ -298,7 +243,7 @@ internal fun ChatScreen(
                 var tools by remember { mutableStateOf(false) }
                 Box(Modifier.padding(end = 6.dp)) {
                     Box(
-                        Modifier.size(38.dp).clip(CircleShape).clickable(enabled = !responding) { tools = true },
+                        Modifier.size(38.dp).clip(CircleShape).clickable(enabled = !busy) { tools = true },
                         contentAlignment = Alignment.Center
                     ) { Icon(AppIcons.Plus, "Công cụ", tint = c.text, modifier = Modifier.size(22.dp)) }
                     DropdownMenu(expanded = tools, onDismissRequest = { tools = false }, modifier = Modifier.background(c.drawer)) {
@@ -383,7 +328,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; gameLabel != null -> "Nhắn để sửa game"; several -> "Hỏi hoặc giao việc (AI tự chọn công cụ)"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { busyTitle != null -> "Nhắn tin (AI trả lời khi xong việc kia)"; attachment != null -> "Hỏi về nội dung đính kèm"; gameLabel != null -> "Nhắn để sửa game"; several -> "Hỏi hoặc giao việc (AI tự chọn công cụ)"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -415,8 +360,9 @@ internal fun ChatScreen(
                 notice, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
-            Text(
-                if (autoOn) "Chạm AI tự hành để tắt. Nút ■ dừng nhiệm vụ." else "AI có thể sai. Offline mặc định; GPT chỉ dùng khi bạn chọn.",
+            // A05.40: the tools' labels already say how to turn them off; the hint line only shows without them.
+            if (!autoOn) Text(
+                "AI có thể sai. Offline mặc định; GPT chỉ dùng khi bạn chọn.",
                 style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
@@ -425,14 +371,38 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun UserBubble(text: String) {
+private fun UserBubble(text: String, waiting: Boolean = false) {
     val c = LocalChatColors.current
-    Box(Modifier.fillMaxWidth().padding(start = 56.dp), contentAlignment = Alignment.CenterEnd) {
+    Column(Modifier.fillMaxWidth().padding(start = 56.dp), horizontalAlignment = Alignment.End) {
         SelectionContainer {
             Text(
                 text, style = MaterialTheme.typography.bodyLarge, color = c.text,
                 modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(c.userBubble).padding(horizontal = 16.dp, vertical = 10.dp)
             )
+        }
+        // A05.40: written while the AI worked in another chat; answered as soon as it is free.
+        if (waiting) Text("Đang chờ · AI trả lời khi xong việc kia", style = MaterialTheme.typography.labelSmall,
+            color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, end = 6.dp))
+    }
+}
+
+/** A label above the message box (tool on, game being edited, AI busy elsewhere…); ✕ when tapping turns it off. */
+@Composable
+private fun ChipLabel(icon: ImageVector, label: String, enabled: Boolean, maxWidth: androidx.compose.ui.unit.Dp = 260.dp,
+                      close: Boolean = true, onClick: () -> Unit) {
+    val c = LocalChatColors.current
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(c.composer)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = c.text, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = maxWidth))
+        if (close) {
+            Spacer(Modifier.width(6.dp))
+            Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
         }
     }
 }
@@ -525,7 +495,7 @@ private fun LiveReply(preview: String, startedAt: Long = 0L) {
             )
             Box(Modifier.padding(vertical = 6.dp).size(12.dp).alpha(pulse).clip(CircleShape).background(c.text))
         } else {
-            MarkdownView(preview + " ●", Modifier.fillMaxWidth())
+            MarkdownView(preview + " ●", Modifier.fillMaxWidth(), live = true)
         }
         if (startedAt > 0) Text("Đang xử lý · $seconds giây", style = MaterialTheme.typography.labelSmall, color = c.textSecondary,
             modifier = Modifier.padding(top = 4.dp))
@@ -537,6 +507,9 @@ private fun LiveReply(preview: String, startedAt: Long = 0L) {
 internal fun DrawerContent(
     conversations: List<Conversation>,
     currentId: String?,
+    /** A05.40: the chat the AI works in, and chats with a message waiting for it. */
+    busyId: String? = null,
+    waitingIds: Set<String> = emptySet(),
     onNewChat: () -> Unit,
     onOpen: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
@@ -560,14 +533,19 @@ internal fun DrawerContent(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
                 }
                 items(conversations, key = { it.id }) { conv ->
-                    Text(
-                        conv.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, color = c.text,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                             .background(if (conv.id == currentId) c.selected else c.drawer)
                             .combinedClickable(onClick = { onOpen(conv) }, onLongClick = { pendingDelete = conv })
-                            .padding(horizontal = 14.dp, vertical = 11.dp)
-                    )
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(conv.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                            color = c.text, modifier = Modifier.weight(1f))
+                        val state = when (conv.id) { busyId -> "Đang chạy"; in waitingIds -> "Đang chờ"; else -> null }
+                        if (state != null) Text(state, style = MaterialTheme.typography.labelSmall, color = c.textSecondary,
+                            modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
