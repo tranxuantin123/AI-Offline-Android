@@ -358,3 +358,5 @@
   2. User-Agent tra cứu: bỏ tên tài khoản/kho GitHub, dùng tên chung như WebLookup ("AI-Offline-Android/1.3 (personal assistant app)").
 - Kiểm thử: 135/135 JVM PASS (3 bỏ qua: kiểm thử mạng thật Wikipedia/tài liệu/GitHub); APK native build đạt, v1.3-a05.23, manifest có AutoTaskService (dataSync) + quyền thông báo/giữ CPU, có libaxt_qwen.so.
 - Chưa LIVE: cần cập nhật trên điện thoại rồi làm danh sách nghiệm thu trong docs/A05-23-TU-HANH.md.
+- CI A05.23 (f8f149f) LẦN 1 THẤT BẠI ở job apk: AutoUiTest (Robolectric API 34) không tải được `android-all-instrumented:14-robolectric-10818077-i6` từ Maven Central (máy GitHub bị Maven Central chặn, như lỗi 429 trước). Job build + a05-native ĐẠT. Bản phát hành vẫn là A05.22 (không bị ghi đè).
+- Sửa: app/build.gradle.kts cho Robolectric tải android-all từ bản sao Maven Central của Google (robolectric.dependency.repo.url), giống `.github/ci/maven-central-mirror.gradle`. Kiểm chứng: xóa jar khỏi ~/.m2 trên máy Claude → Robolectric tải lại 150 MB từ bản sao Google, AutoUiTest 3/3 đạt; toàn bộ 135/135 PASS (3 bỏ qua mạng thật).

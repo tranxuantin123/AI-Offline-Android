@@ -110,6 +110,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            // Robolectric downloads android-all itself; Maven Central answers GitHub runners with 429, so use Google's mirror (same as .github/ci).
+            test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            test.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             if (project.hasProperty("screenshots")) test.systemProperty("screenshot.dir", "${project.rootDir}/build/screenshots")
             else test.exclude("**/ScreenshotTest*")
         }
