@@ -1092,6 +1092,17 @@ private fun AppRoot(
                                 }
                             }
                         },
+                        onRemove = { slot ->
+                            if (!modelBusy && !responding) {
+                                modelBusy = true
+                                scope.launch {
+                                    modelMessage = withContext(Dispatchers.IO) { embedded.removeModel(slot) }
+                                        ?: if (embedded.status().configured) "Đã xóa. Mô hình còn lại dùng cho mọi việc." else "Đã xóa. Chưa có mô hình: chat dùng Termux."
+                                    modelBusy = false
+                                    updateEmbedded()
+                                }
+                            }
+                        },
                         onUnload = {
                             modelBusy = true
                             scope.launch {

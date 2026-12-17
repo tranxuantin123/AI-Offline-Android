@@ -402,3 +402,10 @@
 - Quyết định của Tín: "Bỏ 2 bản quen củ" → bỏ Qwen3 1.7B và Qwen 7B, dùng Qwen3.5-4B (Trò chuyện) + Qwen3.5-9B (Lập trình). Không cần sửa mã: nhập vào ô nào thì app ghi đè tệp cũ của ô đó (a06-gguf/chat.gguf, coder.gguf). Hướng dẫn Tín: xóa tệp .gguf cũ trong Download; sau khi nhập Qwen3.5 vào app cũng xóa bản trong Download, vì `ai-on` tự chọn tệp .gguf lớn nhất trong Download để chạy llama-server trên Termux (tốn RAM song song với app). Lệnh mới: `ai-on --update --allow-run` (bỏ A05_MODEL=…); không có .gguf thì cổng chạy không mô hình, Qwen chạy trong app.
 - GIT-VERIFIED A05.31: CI run 13 (commit 1a6c972) apk thành công; APK release 28.343.073 byte, SHA-256 9d38a14717994a754e147f54e06b56ab623b7873e641b3f17e1782fac3152f20 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.31, có libaxt_qwen.so. Đã gửi Tín link tải Qwen3.5-4B/9B (unsloth, Q4_K_M; tên tệp chưa kiểm trực tiếp vì máy Claude không vào được Hugging Face). Chưa LIVE.
 
+### 17/12: A05.32 — một Qwen cho mọi việc + nút Xóa mô hình (TESTED, chưa LIVE)
+- Tín hỏi: "Qwen trò chuyện với lập trình thành một qwen ko đc hả". Đã hỗ trợ sẵn: ô còn lại trống thì app dùng mô hình có sẵn cho cả trò chuyện và lập trình (EmbeddedStatus.slot). Thiếu: không có cách xóa ô cũ (Qwen3 1.7B ở ô Trò chuyện sẽ còn mãi).
+- A05.32: nút **Xóa** cạnh mỗi ô trong Cài đặt → Qwen trong ứng dụng, có hộp xác nhận (nói rõ chỉ xóa bản sao trong app, tệp gốc không bị xóa). Xóa ô đang nạp thì giải phóng trước. Xóa hết mô hình thì tắt "Trực tiếp" (chat quay về Termux). Thêm dòng gợi ý "Chỉ cần một mô hình…".
+- Khuyến nghị: chỉ dùng Qwen3.5-9B (ô Lập trình), xóa ô Trò chuyện; trò chuyện sẽ chậm hơn 4B. Muốn nhanh thì dùng 4B cho cả hai.
+- Tệp: EmbeddedModels.kt (removeModel), ui/EmbeddedSettings.kt (nút Xóa + hộp xác nhận), MainActivity.kt (onRemove), build.gradle.kts (a05.32), OnDeviceTest (+1 oneModelServesBothChatAndCoding), ModelSlotRemoveTest (mới, Robolectric).
+- Kiểm thử: 161/161 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.32.
+

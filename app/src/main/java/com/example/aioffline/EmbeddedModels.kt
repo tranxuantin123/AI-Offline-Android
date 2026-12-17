@@ -92,6 +92,21 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         return try { release(); null } finally { lock.unlock() }
     }
 
+    /** A05.32: empty a slot (delete the app's copy, never the original file). With one model left the
+     * app uses it for chat and coding; with none left, chat goes back to Termux. */
+    fun removeModel(slot: ModelSlot): String? {
+        if (!lock.tryLock()) return "AI đang xử lý. Hãy thử lại sau."
+        return try {
+            if (loaded == slot) release()
+            val model = file(slot)
+            if (model.exists() && !model.delete()) "Không xóa được mô hình."
+            else {
+                if (!status().configured) enabled = false
+                null
+            }
+        } finally { lock.unlock() }
+    }
+
     /** Stream-copy from Storage Access Framework; don't trust the name, size or path from a provider.
      * Keep the previous app copy until the new copy has been written and synced. */
     fun importModel(slot: ModelSlot, uri: Uri): String? {

@@ -78,6 +78,16 @@ class OnDeviceTest {
         assertNull(cool.copy(free=2*gb).choose(models.copy(chatBytes=0),true).slot)
     }
 
+    @Test fun oneModelServesBothChatAndCoding() {
+        val coderOnly = models.copy(chatBytes = 0)
+        assertEquals(ModelSlot.CODER, cool.choose(coderOnly, false).slot)
+        assertEquals(ModelSlot.CODER, cool.choose(coderOnly, true).slot)
+        assertEquals(ModelSlot.CODER, cool.copy(temperature = 415).choose(coderOnly, false).slot)
+        val chatOnly = models.copy(coderBytes = 0)
+        assertEquals(ModelSlot.CHAT, cool.choose(chatOnly, true).slot)
+        assertFalse(models.copy(chatBytes = 0, coderBytes = 0).configured)
+    }
+
     @Test fun nightTasksHaveLocalDeadlinesAndFreshConsent() {
         val zone = ZoneId.of("Asia/Ho_Chi_Minh")
         val at = Instant.parse("2026-12-17T18:00:00Z").toEpochMilli()

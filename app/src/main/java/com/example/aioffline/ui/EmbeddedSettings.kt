@@ -4,8 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ internal fun EmbeddedSettings(
     canChange: Boolean,
     onEnable: (Boolean) -> Unit,
     onImport: (ModelSlot, Uri) -> Unit,
+    onRemove: (ModelSlot) -> Unit,
     onUnload: () -> Unit
 ) {
     if (!status.available && !status.enabled) return
@@ -33,6 +36,23 @@ internal fun EmbeddedSettings(
     }
     fun label(bytes: Long): String = if (bytes <= 0) "Chưa nhập"
         else String.format(Locale.US, "%.2f GiB", bytes / 1073741824.0)
+    var removing by remember { mutableStateOf<ModelSlot?>(null) }
+    removing?.let { slot ->
+        val name = if (slot == ModelSlot.CHAT) "trò chuyện" else "lập trình"
+        val other = if (slot == ModelSlot.CHAT) status.coderBytes else status.chatBytes
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            containerColor = c.drawer,
+            title = { Text("Xóa Qwen $name?", style = MaterialTheme.typography.titleMedium, color = c.text) },
+            text = {
+                Text("Xóa bản sao trong app (${label(if (slot == ModelSlot.CHAT) status.chatBytes else status.coderBytes)}). Tệp gốc ngoài app không bị xóa. " +
+                    if (other > 0) "Mô hình còn lại sẽ dùng cho cả trò chuyện và lập trình." else "Không còn mô hình nào: chat sẽ quay về Termux.",
+                    color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
+            },
+            confirmButton = { TextButton(onClick = { removing = null; onRemove(slot) }) { Text("Xóa", color = c.text) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Hủy", color = c.textSecondary) } }
+        )
+    }
     Section("Qwen trong ứng dụng") {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (status.enabled) "Chạy trực tiếp trong Android" else "Hiện dùng Termux",
@@ -41,17 +61,23 @@ internal fun EmbeddedSettings(
                 PillButton("Trực tiếp", primary = status.enabled, enabled = canChange && status.available && status.configured) { onEnable(true) }
                 PillButton("Termux", primary = !status.enabled, enabled = canChange) { onEnable(false) }
             }
-            Text("Nhập Qwen2.5, Qwen3 hoặc Qwen3.5 GGUF đơn (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM.",
+            Text("Nhập Qwen2.5, Qwen3 hoặc Qwen3.5 GGUF đơn (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM. Chỉ cần một mô hình: ô kia để trống thì app dùng nó cho mọi việc.",
                 color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
             Text("Qwen trò chuyện: ${label(status.chatBytes)}" + if (status.loaded == ModelSlot.CHAT) " • đã nạp" else "",
                 color = c.text)
-            PillButton(if (status.chatBytes > 0) "Thay GGUF trò chuyện" else "Nhập GGUF trò chuyện", enabled = canChange && status.available) {
-                chatPicker.launch(arrayOf("*/*"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(if (status.chatBytes > 0) "Thay GGUF trò chuyện" else "Nhập GGUF trò chuyện", enabled = canChange && status.available) {
+                    chatPicker.launch(arrayOf("*/*"))
+                }
+                if (status.chatBytes > 0) PillButton("Xóa", enabled = canChange) { removing = ModelSlot.CHAT }
             }
             Text("Qwen lập trình (tùy chọn): ${label(status.coderBytes)}" + if (status.loaded == ModelSlot.CODER) " • đã nạp" else "",
                 color = c.text)
-            PillButton(if (status.coderBytes > 0) "Thay GGUF lập trình" else "Nhập GGUF lập trình", enabled = canChange && status.available) {
-                codePicker.launch(arrayOf("*/*"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(if (status.coderBytes > 0) "Thay GGUF lập trình" else "Nhập GGUF lập trình", enabled = canChange && status.available) {
+                    codePicker.launch(arrayOf("*/*"))
+                }
+                if (status.coderBytes > 0) PillButton("Xóa", enabled = canChange) { removing = ModelSlot.CODER }
             }
             PillButton("Giải phóng RAM", enabled = canChange && status.loaded != null, onClick = onUnload)
             if (busy || message.isNotBlank()) Text(message.ifBlank { "Đang xử lý…" }, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
