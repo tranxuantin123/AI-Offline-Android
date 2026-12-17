@@ -458,4 +458,5 @@
 - Tệp: ui/GameView.kt, MainActivity.kt (bỏ vòng sửa khi chỉ có lỗi tải trang), build.gradle.kts (a05.37), CodeHighlightTest (+1).
 - Kiểm thử: 175/175 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.37. WebView thật chưa kiểm được trên máy Claude (Robolectric), cần thử trên điện thoại.
 - CI run 19 (commit 09693fa) THẤT BẠI ở job apk: AutoUiTest.toolsTurnOnByThemselvesAfterOneConsent NullPointerException trong Compose runtime (RecomposeScopeImpl, scope null) khi mở MainActivity lần 2 trong cùng bài kiểm thử; job build/a05-native đạt; bản phát hành vẫn là A05.36. Trên máy Claude bài này đạt (ba lần CI trước cũng đạt) → không ổn định. Sửa: mỗi bài kiểm thử chỉ mở app một lần (tách thành laterStartsTurnToolsBackOnWithoutAsking dùng quyền đã cấp sẵn; decliningTheAutoToolsDialogIsRemembered bỏ lần mở thứ 2). 176/176 JVM PASS, AutoUiTest chạy lại 3 lần đều đạt.
+- GIT-VERIFIED A05.37: CI run 20 (commit 8d759f9) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 39d282b017602f47bf6437bc249bf27b01e5d9784f2dacb2723d772f6ca091fc (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.37, có libaxt_qwen.so. Chưa LIVE.
 

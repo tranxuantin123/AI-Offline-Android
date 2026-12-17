@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.37 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.37 (TESTED 176/176, CI run 19 lỗi bài kiểm thử UI không ổn định → đã tách, chưa LIVE): sửa khung Chơi thử trắng (hộp cát chặn nhầm trang game data:); A05.36 LIVE 23:37: "chạy thử" → Xưởng game tạo ran-san-moi bản web, màn hình Chơi thử mở.
+- A05.37 (TESTED 176/176, GIT-VERIFIED CI run 20 8d759f9 sha 39d282b0…, chưa LIVE): sửa khung Chơi thử trắng (hộp cát chặn nhầm trang game data:); A05.36 LIVE 23:37: "chạy thử" → Xưởng game tạo ran-san-moi bản web, màn hình Chơi thử mở.
 - A05.36 (TESTED 174/174, GIT-VERIFIED CI run 18 0aaa823 sha 2b488077…, chưa LIVE): "chạy thử" tìm game trong 16 tin gần nhất (A05.35 chỉ xét tin có mã mới nhất nên lỡ khi có khối bash ai-on chen giữa); dự án: PLAN rồi trả lời chữ → nhắc một lần làm bước thật.
 - A05.35 (TESTED 172/172, GIT-VERIFIED CI run 17 8110319 sha ec8123ac…, chưa LIVE): "chạy thử/chơi thử" mở game đang sửa hoặc khối HTML gần nhất; mã pygame gần nhất → Xưởng game làm lại bản web. A05.34 đã LIVE-VERIFIED 23:17: mã có màu, công cụ tự bật (nhãn AI tự chọn 4 công cụ).
 - A05.34 (TESTED 171/171, GIT-VERIFIED CI run 16 e785203 sha ab8f557a…, chưa LIVE): công cụ tự bật khi mở app (hỏi một lần nếu thiếu quyền; Hủy/Tắt thì nhớ); mã trong chat có màu (không tím); khối HTML có nút Chơi thử; mọi yêu cầu "làm/tạo game …" (không Python…) vào Xưởng game.
