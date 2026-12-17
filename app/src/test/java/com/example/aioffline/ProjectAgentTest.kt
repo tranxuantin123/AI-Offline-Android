@@ -39,6 +39,18 @@ class ProjectAgentTest {
         assertEquals("CHƯA HOÀN TẤT", ProjectAgent.testStatus(RunResult(exit = 0, timedOut = true), "python"))
     }
 
+    @Test fun resumeRetainsTaskAndFitsGateway() {
+        val saved = ProjectCheckpoint("/home/u/demo", "Viết ứng dụng", listOf("Tạo app.py", "Kiểm thử FAIL"), "FAIL")
+        assertTrue(ProjectAgent.wantsResume("Tiếp tục!"))
+        assertTrue(ProjectAgent.wantsResume("tiếp"))
+        assertTrue(!ProjectAgent.wantsResume("Tiếp tục tạo dự án mới abc"))
+        val p = ProjectAgent.resumePrompt(saved, "~/demo", "x".repeat(5000))
+        assertTrue(p.length <= 2000)
+        assertTrue(p.contains("Viết ứng dụng"))
+        assertTrue(p.contains("Kiểm thử FAIL"))
+        assertTrue(p.contains("Không dùng NEW"))
+    }
+
     @Test fun staysInsideTheProject() {
         val root = "/home/u/proj"; val home = "/home/u"
         assertEquals("/home/u/proj/src/a.kt", ProjectAgent.resolve(root, home, "src/a.kt"))

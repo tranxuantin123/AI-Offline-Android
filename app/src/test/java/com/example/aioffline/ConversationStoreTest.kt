@@ -18,6 +18,16 @@ class ConversationStoreTest {
         assertEquals(listOf(new, old), store.load())
     }
 
+    @Test fun projectCheckpointRoundTripsAndOldHistoryStillLoads() {
+        val checkpoint = ProjectCheckpoint("/home/u/demo", "Viết app", listOf("Tạo dự án", "Kiểm thử FAIL"), "FAIL")
+        val conversation = Conversation("p", "Dự án", 7, emptyList(), checkpoint)
+        assertEquals(conversation, ConversationStore.decode(ConversationStore.encode(listOf(conversation))).single())
+        val old = ConversationStore.decode("""[{"id":"old","title":"Cũ","messages":[]}]""").single()
+        assertEquals(null, old.project)
+        val wrong = ConversationStore.decode("""[{"id":"old","project":{"root":"../other","task":"x"}}]""").single()
+        assertEquals(null, wrong.project)
+    }
+
     @Test fun corruptOrMissingFileYieldsEmptyHistory() {
         val f = File(tmp.root, "c.json")
         assertEquals(emptyList<Conversation>(), ConversationStore(f).load())

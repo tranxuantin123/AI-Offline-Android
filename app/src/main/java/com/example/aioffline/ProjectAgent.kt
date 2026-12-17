@@ -124,6 +124,17 @@ internal object ProjectAgent {
         return head + view.take(maxOf(0, LIMIT - head.length))
     }
 
+    fun wantsResume(text: String): Boolean = text.trim().trimEnd('.', '!', '?').lowercase() in
+        setOf("tiếp", "tiếp tục", "làm tiếp", "làm tiếp đi", "tiếp tục dự án", "tiếp tục công việc", "continue", "resume")
+
+    fun resumePrompt(checkpoint: ProjectCheckpoint, project: String, view: String): String {
+        val head = "Tiếp tục dự án ${project.take(120)}. Nhiệm vụ: ${checkpoint.task.take(300)}\n$RULES\n" +
+            "Không dùng NEW: dự án đã tồn tại. READ lại trước EDIT. Kiểm thử lại nếu cần.\n" +
+            "Tiến độ đã lưu (đọc lại tệp để xác minh):\n" + checkpoint.recent.takeLast(3).joinToString("\n") { it.take(80) } +
+            "\nKiểm thử lần trước: ${checkpoint.verification.take(80)}\nThư mục hiện tại:\n"
+        return (head + view.take(maxOf(0, LIMIT - head.length))).take(LIMIT)
+    }
+
     /** The next turn: the task, what was done, and what the last step showed (cut to fit). */
     fun nextPrompt(task: String, project: String, done: List<String>, view: String, stepsLeft: Int, writesLeft: Int): String {
         val rules = when {
@@ -228,33 +239,45 @@ internal class ProjectRunner(
     private val confirm: suspend (path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean) -> Boolean,
     private val say: (text: String, source: String) -> Unit,
     private val canRead: () -> Boolean = { true },
-    private val runTest: suspend (command: String, root: String) -> RunResult? = { _, _ -> RunResult(error = "Chưa bật kiểm thử qua Terminal.") }
+    private val runTest: suspend (command: String, root: String) -> RunResult? = { _, _ -> RunResult(error = "Chưa bật kiểm thử qua Terminal.") },
+    private val onCheckpoint: (ProjectCheckpoint) -> Unit = {}
 ) {
     private val io = kotlinx.coroutines.Dispatchers.IO
     private suspend fun <T> gw(block: () -> T): T = kotlinx.coroutines.withContext(io) { block() }
 
     /** The model's final answer, or null when the run stopped early (the reason was already said). */
-    suspend fun run(task: String, startPath: String): AssistantReply? {
+    suspend fun run(task: String, startPath: String, resume: ProjectCheckpoint? = null): AssistantReply? {
+        if (!canRead()) { say("Quyền đọc tệp đã tắt.", "Dự án"); return null }
         val setupHint = "\n\nTrong Termux chạy:\n```bash\nai-on --update --allow-run\n```"
         val start = try { gw { files.list(startPath) } } catch (e: FsException) {
             say(e.message.orEmpty() + if (e.setup) setupHint else "", "Dự án"); return null
         }
+        if (resume != null && start.path != resume.root) {
+            say("Thư mục dự án đã đổi đường dẫn. Mở dự án lại trong Kho mã.", "Dự án"); return null
+        }
         var root = start.path; val home = start.home
         var project = LocalFiles.label(root, home)
-        var prompt = ProjectAgent.firstPrompt(task, project, ProjectAgent.listingView(start, root))
+        val listing = ProjectAgent.listingView(start, root)
+        var prompt = if (resume == null) ProjectAgent.firstPrompt(task, project, listing) else ProjectAgent.resumePrompt(resume, project, listing)
         val done = mutableListOf<String>()
         val seen = mutableMapOf<String, String>()   // file -> hash when the AI last read or wrote it
         var writes = 0
         var tests = 0
         var lastTest: String? = null
         var changedSinceTest = false
-        var newProject = false
+        var newProject = resume != null
+        fun verification(): String = if (lastTest == null) "CHƯA KIỂM THỬ TRONG LƯỢT NÀY" else if (changedSinceTest) "ĐÃ SỬA SAU KIỂM THỬ — cần chạy lại" else lastTest!!
+        fun checkpoint() {
+            onCheckpoint(ProjectCheckpoint(root, task.take(300), (resume?.recent.orEmpty() + done).takeLast(8), verification()))
+        }
+        checkpoint()
         while (true) {
             val reply = ask(prompt)
             val noModel = reply.source == "Bộ nhớ" || reply.source == "Cục bộ"
             val action = if (noModel || done.size >= ProjectAgent.MAX_STEPS) null else ProjectAgent.parse(reply.text)
             if (action == null) {
-                val state = if (lastTest == null) "CHƯA KIỂM THỬ" else if (changedSinceTest) "ĐÃ SỬA SAU KIỂM THỬ — cần chạy lại" else lastTest
+                val state = verification()
+                checkpoint()
                 val end = if (done.size >= ProjectAgent.MAX_STEPS) "Đã hết giới hạn bước." else "Đã kết thúc lượt."
                 return reply.copy(text = reply.text + "\n\nTiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử. $end\nKết quả xác minh: $state.")
             }
@@ -364,6 +387,7 @@ internal class ProjectRunner(
             val explain = action is ProjectAction.Edit || action is ProjectAction.Create || action is ProjectAction.Invalid || view.startsWith("Lỗi") || view == outside
             if (!wrote) say(label + if (explain) ": " + view.take(200) else "", reply.source + " • Dự án")
             done += label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else if (action is ProjectAction.Test) " → " + view.lineSequence().firstOrNull().orEmpty() else "")
+            checkpoint()
             prompt = ProjectAgent.nextPrompt(task, project, done, view, ProjectAgent.MAX_STEPS - done.size, ProjectAgent.MAX_WRITES - writes)
         }
     }

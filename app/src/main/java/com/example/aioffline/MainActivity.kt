@@ -118,6 +118,7 @@ private fun AppRoot(
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     val conversations = remember { mutableStateListOf<Conversation>() }
     var currentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectCheckpoint by remember { mutableStateOf<ProjectCheckpoint?>(null) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var nextMessageId by remember { mutableLongStateOf(1L) }
     var responding by remember { mutableStateOf(false) }
@@ -157,6 +158,7 @@ private fun AppRoot(
         messages.clear()
         conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
         currentId = conversation?.id
+        projectCheckpoint = conversation?.project
     }
 
     fun persist() {
@@ -167,7 +169,8 @@ private fun AppRoot(
             id = id,
             title = existing?.title ?: ConversationStore.titleFrom(messages.first { it.fromUser }.text),
             updatedAt = System.currentTimeMillis(),
-            messages = messages.map { StoredMessage(it.text, it.fromUser, it.source) }
+            messages = messages.map { StoredMessage(it.text, it.fromUser, it.source) },
+            project = projectCheckpoint
         )
         conversations.removeAll { it.id == id }
         conversations.add(0, updated)
@@ -225,6 +228,16 @@ private fun AppRoot(
 
     /** The AI reads (LIST/READ/FIND, no confirmation) and edits (EDIT/CREATE, diff + backup) files in one project folder. */
     suspend fun runProject(question: String, selectedMode: AssistantMode) {
+        val previous = projectCheckpoint
+        val wantsResume = ProjectAgent.wantsResume(question)
+        val resume = previous.takeIf { wantsResume }
+        if (wantsResume && resume == null) {
+            messages += ChatMessage(nextMessageId++, "Chưa có dự án đã lưu trong cuộc trò chuyện này. Mở thư mục ở Kho mã rồi giao nhiệm vụ mới.", false, "Dự án")
+            persist()
+            return
+        }
+        val task = resume?.task ?: question
+        val start = resume?.root ?: localState.path ?: previous?.root ?: "~"
         val client = GatewayClient(pairing)
         val runner = ProjectRunner(
             LocalFiles(pairing),
@@ -243,9 +256,10 @@ private fun AppRoot(
                 else if (!confirmRun("$command\n# Thư mục: $root\n# Kiểm thử chạy mã của dự án, chỉ đồng ý nếu tin cậy.")) null
                 else if (!permissions.allows(AiPermission.RUN_TERMUX)) RunResult(error = "Quyền chạy lệnh đã tắt.")
                 else withContext(Dispatchers.IO) { client.run(command, root, 120) }
-            }
+            },
+            onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
-        val final = runner.run(question, localState.path ?: "~") ?: return
+        val final = runner.run(task, start, resume) ?: return
         val streamed = liveText.value.isNotBlank()
         liveText.value = ""
         messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án", animate = !streamed)
@@ -411,7 +425,7 @@ private fun AppRoot(
                     }
                 },
                 projectOn = projectOn && permissions.allows(AiPermission.READ_FILES),
-                projectLabel = localState.path?.let { LocalFiles.label(it, localState.home) } ?: "~",
+                projectLabel = (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~",
                 projectAsks = permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE),
                 onToggleProject = {
                     when {

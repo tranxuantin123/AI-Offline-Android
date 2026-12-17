@@ -6,11 +6,15 @@ import java.io.File
 
 internal data class StoredMessage(val text: String, val fromUser: Boolean, val source: String = "")
 
+/** Local-only checkpoint; never stores tool credentials or raw test output. */
+internal data class ProjectCheckpoint(val root: String, val task: String, val recent: List<String>, val verification: String)
+
 internal data class Conversation(
     val id: String,
     val title: String,
     val updatedAt: Long,
-    val messages: List<StoredMessage>
+    val messages: List<StoredMessage>,
+    val project: ProjectCheckpoint? = null
 ) {
     /** Recent user/assistant turns for model context (memory-only system notices excluded). */
     fun contextTurns(limit: Int = 12): List<Turn> = messages
@@ -37,6 +41,14 @@ internal class ConversationStore(private val file: File) {
                     put("id", c.id)
                     put("title", c.title)
                     put("updatedAt", c.updatedAt)
+                    c.project?.let { p ->
+                        put("project", JSONObject().apply {
+                            put("root", p.root.take(1024))
+                            put("task", p.task.take(300))
+                            put("recent", JSONArray(p.recent.takeLast(8).map { it.take(160) }))
+                            put("verification", p.verification.take(100))
+                        })
+                    }
                     put("messages", JSONArray().apply {
                         c.messages.forEach { m ->
                             put(JSONObject().apply {
@@ -62,7 +74,17 @@ internal class ConversationStore(private val file: File) {
                         StoredMessage(m.optString("text"), m.optBoolean("user"), m.optString("source"))
                     }
                 }
-                out += Conversation(id, o.optString("title").ifBlank { "Cuộc trò chuyện" }, o.optLong("updatedAt"), messages)
+                val checkpoint = o.optJSONObject("project")?.let { p ->
+                    val root = p.optString("root")
+                    val task = p.optString("task")
+                    if (!root.startsWith("/") || root.length > 1024 || task.isBlank()) null else {
+                        val recent = p.optJSONArray("recent") ?: JSONArray()
+                        ProjectCheckpoint(root, task.take(300),
+                            (maxOf(0, recent.length() - 8) until recent.length()).map { recent.optString(it).take(160) },
+                            p.optString("verification").take(100))
+                    }
+                }
+                out += Conversation(id, o.optString("title").ifBlank { "Cuộc trò chuyện" }, o.optLong("updatedAt"), messages, checkpoint)
             }
             return out.sortedByDescending { it.updatedAt }
         }
