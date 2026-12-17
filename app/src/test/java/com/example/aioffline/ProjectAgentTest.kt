@@ -32,7 +32,7 @@ class ProjectAgentTest {
         assertEquals(ProjectAction.Mkdir("src"), ProjectAgent.parse("MKDIR src"))
         assertEquals(ProjectAction.Test("python"), ProjectAgent.parse("TEST python"))
         assertTrue(ProjectAgent.parse("TEST python; ls") is ProjectAction.Invalid)
-        assertEquals("python -m unittest discover -v", ProjectAgent.testCommand("python"))
+        assertEquals("python -B -m unittest discover -v", ProjectAgent.testCommand("python"))
         assertEquals("PASS", ProjectAgent.testStatus(RunResult(output = "Ran 2 tests", exit = 0), "python"))
         assertEquals("FAIL", ProjectAgent.testStatus(RunResult(exit = 1), "python"))
         assertEquals("CHƯA CÓ KIỂM THỬ", ProjectAgent.testStatus(RunResult(output = "Ran 0 tests", exit = 0), "python"))
@@ -84,6 +84,39 @@ class ProjectAgentTest {
         assertTrue(ProjectAgent.nextPrompt("n", "~/p", listOf("a"), "v", 3, 0).contains("Không được sửa thêm"))
     }
 
+    /** Real unittest run through the gateway: the AI writes a failing test, sees FAIL, fixes the code, sees PASS. */
+    @Test fun liveTestFailsThenPassesAfterEdit() = runBlocking {
+        val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
+        val files = LocalFiles(token!!)
+        val client = GatewayClient(token)
+        val home = files.list(null).path
+        val name = "agent-test-" + java.util.UUID.randomUUID().toString().take(8)
+        val script = ArrayDeque(listOf(
+            "PLAN viết hàm cộng và kiểm thử",
+            "NEW $name",
+            "CREATE tinh.py\n```python\ndef cong(a, b):\n    return a - b\n```",
+            "CREATE test_tinh.py\n```python\nimport unittest\nfrom tinh import cong\n\nclass T(unittest.TestCase):\n    def test_cong(self):\n        self.assertEqual(cong(2, 3), 5)\n```",
+            "TEST python",
+            "READ tinh.py 1-2",
+            "EDIT tinh.py 2-2\n```python\n    return a + b\n```",
+            "TEST python",
+            "Đã sửa hàm cộng, kiểm thử đạt."
+        ))
+        val prompts = mutableListOf<String>(); val said = mutableListOf<String>()
+        val final = ProjectRunner(files,
+            ask = { p -> prompts += p; AssistantReply(script.removeFirst(), "Qwen") },
+            confirm = { _, _, _ -> true },
+            say = { t, _ -> said += t },
+            runTest = { command, root -> client.run(command, root, 120) }).run("Viết hàm cộng có kiểm thử", home)
+        assertTrue(said.any { it.startsWith("Kiểm thử python: FAIL") })
+        assertTrue(said.any { it.startsWith("Kiểm thử python: PASS") })
+        assertTrue(prompts[5].contains("FAIL") && prompts[5].contains("AssertionError"))
+        assertTrue(final!!.text.contains("Kết quả xác minh: PASS"))
+        assertEquals("def cong(a, b):\n    return a + b", files.read("$home/$name/tinh.py").text)
+        client.run("rm -rf ~/$name", null, 30)
+        Unit
+    }
+
     @Test fun liveNewProjectAndTestUsesNewRoot() = runBlocking {
         val token = System.getenv("LIVE_GATEWAY"); assumeTrue(token != null)
         val files = LocalFiles(token!!)
@@ -103,7 +136,7 @@ class ProjectAgentTest {
             say = { _, _ -> },
             runTest = { command, root ->
                 assertEquals("$home/$name", root)
-                assertEquals("python -m unittest discover -v", command)
+                assertEquals("python -B -m unittest discover -v", command)
                 RunResult(output = "Ran 0 tests", exit = 0)
             }).run("Tạo dự án mới", home)
         assertTrue(final!!.text.contains("CHƯA CÓ KIỂM THỬ"))

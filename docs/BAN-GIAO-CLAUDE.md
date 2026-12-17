@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
-## Bản hiện tại: A05.11 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.12 (nhánh `claude/ui-chatgpt-20261216`)
 - APK: build type `uiTest`, package `com.example.aioffline.a05ui`, nhãn "AI Ngoại Tuyến A05", v1.3-a05. Cài song song A01–A03 Live, dữ liệu riêng.
 - Giao diện kiểu ChatGPT đơn sắc (sáng/tối/hệ thống, không tím), thanh bên lịch sử, Markdown/bảng/khối mã + Sao chép, hiện từng chữ, Cài đặt, trang Quyền truy cập (quyền mặc định tắt, ghi "Chưa khả dụng"; chỉ "Dùng API tính phí" có tác dụng).
 - Logic AI giữ nguyên A03 (bộ nhớ quy tắc → Qwen qua cổng → GPT tùy chọn). Không sửa gateway, Bridge, main, nhánh A01–A04.
@@ -45,6 +45,9 @@
 
 ## A05.11 (mới): tên "A XT AI" (GPT) + build bằng khóa cũ
 - Mã GPT (PR #3, #4) + khóa ký cũ (chứng chỉ a420f913…3b1a) → cài đè được. TESTED. Khóa ký chỉ có ở máy Claude + bản Tín cất riêng; GPT/CI chưa được build APK để cài đè.
+
+## A05.12 (mới): PR #5 GPT đã hợp nhất
+- AI tạo dự án (PLAN/NEW/MKDIR), chạy kiểm thử cố định (TEST python/node), lưu tiến độ theo cuộc trò chuyện ("Tiếp tục"). Claude sửa TEST python → `python -B`. TESTED, ký khóa cũ. Quy trình: GPT làm nhánh gpt/* + PR vào nhánh này; Claude review, kiểm thử, build, ký.
 
 ## Rủi ro / việc chờ Tín
 - GitHub Actions bị khóa do thanh toán tài khoản → CI không chạy; APK được gửi trực tiếp cho Tín.

@@ -85,7 +85,7 @@ internal object ProjectAgent {
 
     /** Fixed profiles; never run model-generated arbitrary shell in project mode. */
     fun testCommand(profile: String): String? = when (profile) {
-        "python" -> "python -m unittest discover -v"
+        "python" -> "python -B -m unittest discover -v"
         "node" -> "node --test"
         else -> null
     }
