@@ -477,3 +477,23 @@
 - Game ran-san-moi đang lưu trên máy Tín vẫn là bản cũ: sau khi cập nhật, bấm Chơi thử → Đóng → nhắn "thêm nút di chuyển".
 - Tín hỏi thêm cách huấn luyện như mục 2 (GPU miễn phí). Claude trả lời: Kaggle (ổn định nhất), Colab miễn phí, Lightning AI/Modal (tín dụng tháng). GPU miễn phí 15–16 GB chỉ vừa Qwen3.5 4B/2B (LoRA bf16); 9B cần ~22 GB; Unsloth không khuyên 4-bit cho Qwen3.5. Chưa có quyết định, không làm gì tốn phí.
 - GIT-VERIFIED A05.38: CI run 21 (commit 33eb37a) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 d33ce4860180b40d940cc6e7ea8ade7a703adf447dc104032965339fa7504061 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.38, có libaxt_qwen.so. Chưa LIVE.
+
+### 18/12 00:22: LIVE A05.38 — vẫn không có nút → A05.39 (AI tự viết nút, app kiểm tra nút)
+- LIVE (ảnh 00:22):
+  - "ko có nút duy chuyển" và "game rắn săn mồi ko có nút di chuyển" vẫn vào chat thường. Chip đang tắt, game ở xa hơn 2 tin cuối. Qwen trả lời vô nghĩa.
+  - Sau khi bấm Chơi thử, chip "Sửa game: ran-san-moi" hiện (A05.38 đạt). "không có nút di chuyển" vào Xưởng game: "Đã sửa game ran-san-moi (164 dòng) · Chạy thử: không thấy lỗi".
+  - Màn Chơi thử vẫn chỉ có canvas (Điểm: 0, mồi đỏ, rắn xanh), không thấy nút nào.
+- Claude định cho màn Chơi thử tự hiện nút ◀ ▲ ▼ ▶. Tín bác: "Ko đc ai phải tự biết mà viết chứ". Đã bỏ cách đó, không đưa vào mã.
+- A05.39:
+  - Luật viết game: game có di chuyển PHẢI tự có 4 nút <button> ◀ ▲ ▼ ▶ to 64px ngay dưới canvas (canvas ≤60% màn hình), mỗi nút gắn touchstart và click.
+  - Kiểm tra tĩnh: có phím (Arrow…/keyCode/which) mà không có <button> → lỗi.
+  - Chạy thử ngầm đo như người kiểm thử:
+    - trước mã game, ghi lại các addEventListener;
+    - WebView kiểm tra có kích thước màn hình thật trừ thanh trên;
+    - mỗi nút được đo: hiện trong khung không (kích thước, display, visibility, opacity, vị trí) và có xử lý chạm không.
+  - Sai thì gửi lỗi cụ thể cho AI: không có nút / nút không hiện trên màn hình WxH / bấm không có tác dụng. Không đo được thì không báo.
+  - Đã chạy mã đo trên Chromium thật (Playwright): nút hiện và có xử lý = 11; nút dưới canvas cao 1500px và nút display:none = 00; nút không có xử lý = 10.
+  - Định tuyến: chip tắt nhưng có game trong 12 tin gần nhất, và tin nhắn nói về game (nút, di chuyển, điều khiển, game, tên game…, không phải câu hỏi) → Xưởng game sửa game đó, chip bật lại.
+- Tệp: GameStudio.kt (RULES, NO_BUTTONS, controlProblems, aboutGame), ui/GameView.kt (RECORD, MEASURE, kích thước kiểm tra), MainActivity.kt (định tuyến), build.gradle.kts (a05.39), GameStudioTest (+2 và sửa 1), GameEditUiTest (thêm tình huống chip tắt).
+- Kiểm thử: 181/181 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.39, có libaxt_qwen.so. Chưa GIT-VERIFIED, chưa LIVE.
+

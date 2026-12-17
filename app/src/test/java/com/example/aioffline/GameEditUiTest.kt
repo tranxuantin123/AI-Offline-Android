@@ -18,13 +18,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** A05.38, phone 23:57: after an app update the chat forgot the game, so "thiếu nút di chuyển" went to plain chat. */
+/** A05.38–39, phones 23:57 and 00:22: after an app update the chat forgot the game, so "thiếu nút di chuyển" went to plain chat. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w392dp-h850dp-xhdpi")
 class GameEditUiTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val html = "<!DOCTYPE html><html><body><canvas id=c></canvas><button id=up>▲</button><script>\nlet diem=0;\n</script></body></html>"
+    private val html = "<!DOCTYPE html><html><body><canvas id=c></canvas><button id=up>▲</button><script>\nlet diem=0;document.addEventListener('keydown',e=>diem++);\n</script></body></html>"
 
     @Test fun reopenedChatKeepsEditingTheGameAndSendsItsCode() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
@@ -46,10 +46,15 @@ class GameEditUiTest {
             compose.waitForIdle()
             compose.onNodeWithText("Mã game", substring = true).assertExists()
             compose.onNodeWithText("let diem=0;", substring = true).assertExists()
-            // Leaving with ✕, then "Chơi thử" on the game's reply puts the chat back on that game.
+            // Leaving with ✕: a remark about the game still goes to the studio (here: no Qwen, so it says what it needs).
             compose.onNodeWithText("Sửa game: ran-san-moi").performClick()
             compose.waitForIdle()
             assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Sửa game: ran-san-moi")).fetchSemanticsNodes().isEmpty())
+            compose.onNode(hasSetTextAction()).performTextInput("ko có nút duy chuyển")
+            compose.onNodeWithContentDescription("Gửi").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Xưởng game cần Qwen", substring = true).assertExists()
+            compose.onNodeWithText("Sửa game: ran-san-moi").assertExists()
         }
     }
 }

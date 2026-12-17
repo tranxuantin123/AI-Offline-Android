@@ -837,9 +837,12 @@ private fun AppRoot(
             startNewProject(ChatIntent.newProjectRequest(question, earlier))
             return
         }
-        val game = activeGame
         // "Sửa game" chip on: messages change that game (tap ✕ on the chip to leave), whatever tools are on.
-        if (game != null && !restore && !hasAttachment) {
+        // A05.39: chip off but a game was just made, and the message is about it ("ko có nút duy chuyển"): change it too.
+        val game = if (restore || hasAttachment) null
+            else activeGame ?: recentGame(12)?.takeIf { GameStudio.aboutGame(question, it) }
+        if (game != null) {
+            activeGame = game
             improveGame(game, question)
             return
         }

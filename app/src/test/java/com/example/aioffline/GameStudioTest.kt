@@ -32,13 +32,36 @@ class GameStudioTest {
         assertTrue(GameStudio.problems(game + "x".repeat(GameStudio.MAX_HTML)).any { "quá dài" in it })
     }
 
-    // A05.38, phone 23:57: the snake game had arrow keys only ("thiếu nút di chuyển").
+    // A05.38, phone 23:57: the snake game had arrow keys only ("thiếu nút di chuyển"); the AI must write the buttons itself.
     @Test fun arrowKeysWithoutButtonsAreAProblemOnThePhone() {
         val keysOnly = game.replace("let s=0;", "document.onkeydown=e=>{if(e.key==='ArrowUp')d=0};")
         assertTrue(GameStudio.NO_BUTTONS in GameStudio.problems(keysOnly))
         assertTrue(GameStudio.problems(keysOnly.replace("<canvas", "<button id=u>▲</button><canvas")).isEmpty())
-        assertTrue(GameStudio.NO_BUTTONS in GameStudio.problems(game.replace("let s=0;", "if(e.keyCode==37)d=3;")))
-        assertTrue("<button>" in GameStudio.createPrompt("làm game rắn săn mồi"))
+        assertTrue(GameStudio.NO_BUTTONS in GameStudio.problems(game.replace("let s=0;", "switch(e.keyCode){case 37:d=3}")))
+        val prompt = GameStudio.createPrompt("làm game rắn săn mồi")
+        assertTrue("<button>" in prompt && "touchstart" in prompt)
+    }
+
+    // A05.39, phone 00:22: the rewrite had buttons nobody could see; the sandbox measures them and tells the AI.
+    @Test fun buttonsMustShowOnScreenAndReactToTaps() {
+        val snake = game.replace("let s=0;", "document.onkeydown=e=>{if(e.key==='ArrowUp')d=0};")
+        assertTrue(GameStudio.controlProblems("\"w=392;h=700;b=11,11,11,11\"", snake).isEmpty())
+        assertTrue(GameStudio.controlProblems("w=392;h=700;b=00,00,00,01", snake).single().contains("không hiện trên màn hình"))
+        assertTrue(GameStudio.controlProblems("w=392;h=700;b=10,10,10,10", snake).single().contains("không có tác dụng"))
+        assertEquals(listOf(GameStudio.NO_BUTTONS), GameStudio.controlProblems("w=392;h=700;b=", snake))
+        // Not measured (page not laid out) or a tap-only game: nothing to say.
+        assertTrue(GameStudio.controlProblems("w=0;h=0;b=", snake).isEmpty())
+        assertTrue(GameStudio.controlProblems("", snake).isEmpty())
+        assertTrue(GameStudio.controlProblems("w=392;h=700;b=", game).isEmpty())
+        val page = com.example.aioffline.ui.GameSandbox.recorded("<!DOCTYPE html><html><head><title>x</title></head><body></body></html>")
+        assertTrue(page.startsWith("<!DOCTYPE html><html><head><script>") && "window.__axt" in page)
+    }
+
+    @Test fun remarksAboutTheGameJustMadeChangeIt() {
+        for (t in listOf("ko có nút duy chuyển", "game rắn săn mồi ko có nút di chuyển", "rắn săn mồi chạy chậm lại", "cho rắn đi chậm hơn khi bấm"))
+            assertTrue(t, GameStudio.aboutGame(t, "ran-san-moi"))
+        for (t in listOf("hôm nay thời tiết thế nào", "game là gì?", "viết hàm sắp xếp mảng", "kể chuyện cười"))
+            assertFalse(t, GameStudio.aboutGame(t, "ran-san-moi"))
     }
 
     @Test fun askingForTheCodeShowsTheGameFile() {

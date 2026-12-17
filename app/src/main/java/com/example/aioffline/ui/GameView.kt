@@ -78,6 +78,25 @@ internal object GameSandbox {
 
     fun load(web: WebView, html: String) = web.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null)
 
+    /** A05.39: runs before the game's scripts (check only) to note which elements listen for taps or keys. */
+    private const val RECORD = "<script>(function(){var L=window.__axt=[];var a=EventTarget.prototype.addEventListener;" +
+        "EventTarget.prototype.addEventListener=function(t,f,o){try{L.push([this,String(t)])}catch(e){}return a.call(this,t,f,o)}})();</script>"
+
+    fun recorded(html: String): String {
+        val at = (Regex("(?i)<head[^>]*>").find(html) ?: Regex("(?i)<html[^>]*>").find(html))?.range?.last?.plus(1) ?: 0
+        return html.substring(0, at) + RECORD + html.substring(at)
+    }
+
+    /** Measures the buttons a person would tap: "w=…;h=…;b=VH,…" (V visible on screen, H reacts to a tap). */
+    private const val MEASURE = "(function(){var L=window.__axt||[];var tap=/^(click|touchstart|touchend|pointerdown|pointerup|mousedown|mouseup)${'$'}/;" +
+        "function has(e){for(var i=0;i<L.length;i++)if(L[i][0]===e&&tap.test(L[i][1]))return true;return false}" +
+        "function handled(e){for(var n=e;n;n=n.parentNode)if(has(n)||n.onclick||n.ontouchstart||n.onpointerdown||n.onmousedown)return true;return has(window)}" +
+        "var b=document.querySelectorAll('button,[onclick],[role=button]'),o=[];" +
+        "for(var i=0;i<b.length&&i<20;i++){var r=b[i].getBoundingClientRect(),s=getComputedStyle(b[i]);" +
+        "var v=r.width>=16&&r.height>=16&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&s.display!='none'&&s.visibility!='hidden'&&parseFloat(s.opacity)>0.1;" +
+        "o.push((v?'1':'0')+(handled(b[i])?'1':'0'))}" +
+        "return 'w='+innerWidth+';h='+innerHeight+';b='+o.join(',')})()"
+
     /** Runs the game off screen for a moment, presses a key and taps, and returns the JavaScript errors seen. */
     suspend fun check(context: Context, html: String, waitMs: Long = 2500): List<String> = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
@@ -92,8 +111,10 @@ internal object GameSandbox {
                 if (cont.isActive) cont.resume(errors.distinct().take(5))
             }
             configure(web) { errors += it }
-            web.layout(0, 0, 720, 1280)
-            load(web, html)
+            // The size of the real "Chơi thử" screen (below its top bar), so "the buttons are off screen" means the same there.
+            val dm = context.resources.displayMetrics
+            web.layout(0, 0, dm.widthPixels.coerceAtLeast(720), (dm.heightPixels - (64 * dm.density).toInt()).coerceAtLeast(1280))
+            load(web, recorded(html))
             handler.postDelayed({
                 if (!done) web.evaluateJavascript(
                     "try{var c=document.querySelector('canvas')||document.body;" +
@@ -101,7 +122,13 @@ internal object GameSandbox {
                         "c.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:300}));}catch(e){console.error(String(e))}", null
                 )
             }, waitMs / 2)
-            handler.postDelayed({ finish() }, waitMs)
+            handler.postDelayed({
+                if (!done) web.evaluateJavascript(MEASURE) { probe ->
+                    errors += com.example.aioffline.GameStudio.controlProblems(probe ?: "", html)
+                    finish()
+                }
+            }, waitMs)
+            handler.postDelayed({ finish() }, waitMs + 1500)   // no answer from the page: report what was seen
             cont.invokeOnCancellation { handler.post { finish() } }
         }
     }

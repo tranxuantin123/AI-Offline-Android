@@ -77,10 +77,10 @@ internal object GameStudio {
         return "$base-$i"
     }
 
-    private const val RULES = "Bắt buộc: một tệp HTML có <canvas>, JavaScript thuần trong <script>; điện thoại không có bàn phím: " +
-        "game có di chuyển (rắn, xe, nhân vật…) PHẢI có nút ◀ ▲ ▼ ▶ bằng thẻ <button> to dưới canvas (touchstart và click), game khác chạm màn hình; " +
-        "vẫn nhận bàn phím; canvas vừa màn hình điện thoại; có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; " +
-        "chữ tiếng Việt; KHÔNG dùng thư viện, ảnh hay liên kết ngoài; mã gọn dưới 150 dòng."
+    private const val RULES = "Bắt buộc: một tệp HTML có <canvas>, JavaScript thuần trong <script>; điện thoại không có bàn phím nên game có " +
+        "di chuyển (rắn, xe, nhân vật…) PHẢI tự có 4 nút <button> ◀ ▲ ▼ ▶ to 64px hiện ngay dưới canvas (canvas cao tối đa 60% màn hình), " +
+        "mỗi nút addEventListener('touchstart') và ('click') để đổi hướng; vẫn nhận phím mũi tên; game khác chạm màn hình; " +
+        "có điểm số, thua thì hiện chữ \"Chơi lại\" và chạm để chơi lại; chữ tiếng Việt; KHÔNG dùng thư viện, ảnh hay liên kết ngoài; mã gọn dưới 150 dòng."
     private const val ANSWER = "Chỉ trả lời đúng MỘT khối ```html chứa TOÀN BỘ tệp, không giải thích."
 
     fun createPrompt(request: String): String =
@@ -119,12 +119,44 @@ internal object GameStudio {
         if (Regex("(?i)(src|href)\\s*=\\s*[\"']?\\s*(https?:)?//").containsMatchIn(html) || Regex("(?i)import\\s.*from\\s*[\"']https?:").containsMatchIn(html))
             add("Dùng thư viện hoặc tệp từ mạng (bị chặn), hãy viết mã thuần trong tệp.")
         // A05.38: arrow keys only = unplayable on the phone (Tín: "thiếu nút di chuyển").
-        if (arrows.containsMatchIn(html) && !Regex("(?i)<button").containsMatchIn(html))
-            add(NO_BUTTONS)
+        if (steers.containsMatchIn(html) && !Regex("(?i)<button").containsMatchIn(html)) add(NO_BUTTONS)
     }
 
-    const val NO_BUTTONS = "Chỉ điều khiển bằng phím mũi tên: điện thoại không có bàn phím, cần thêm nút di chuyển ◀ ▲ ▼ ▶ (thẻ <button>) dưới canvas."
-    private val arrows = Regex("Arrow(Up|Down|Left|Right)|keyCode\\s*===?\\s*(37|38|39|40)\\b")
+    const val NO_BUTTONS = "Game điều khiển bằng phím nhưng không có nút: điện thoại không có bàn phím, cần 4 nút <button> ◀ ▲ ▼ ▶ hiện ngay dưới canvas."
+    private val steers = Regex("Arrow(Up|Down|Left|Right)|\\b(keyCode|which)\\b")
+
+    /**
+     * A05.39, phone 00:22: the AI's rewrite said "không thấy lỗi" yet no button showed. The sandbox now measures the page
+     * like a tester ("w=…;h=…;b=VH,VH…": per button visible/handled) and the AI gets told what is wrong, to fix it itself.
+     */
+    fun controlProblems(probe: String, html: String): List<String> {
+        if (!steers.containsMatchIn(html)) return emptyList()
+        val f = probe.trim('"').split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
+        val w = f["w"]?.toIntOrNull() ?: 0
+        val h = f["h"]?.toIntOrNull() ?: 0
+        if (w < 100 || h < 100) return emptyList()      // the page was not laid out: nothing measured
+        val buttons = f["b"].orEmpty().split(',').filter { it.length == 2 }
+        val shown = buttons.filter { it[0] == '1' }
+        return when {
+            buttons.isEmpty() -> listOf(NO_BUTTONS)
+            shown.size < 2 -> listOf("Có ${buttons.size} nút nhưng không hiện trên màn hình ${w}x${h}px (bị ẩn, quá nhỏ hoặc nằm ngoài khung): " +
+                "đặt 4 nút ◀ ▲ ▼ ▶ ngay dưới canvas, canvas cao tối đa 60% màn hình.")
+            shown.none { it[1] == '1' } -> listOf("Các nút ◀ ▲ ▼ ▶ hiện ra nhưng bấm không có tác dụng: gắn addEventListener('touchstart') và ('click') cho từng nút để đổi hướng.")
+            else -> emptyList()
+        }
+    }
+
+    private val feedback = Regex("""\b(game|tro choi|nut|di chuyen|duy chuyen|dieu khien|bam|cham|man hinh|toc do|diem|chet|thua|thang|level|man choi)\b""")
+
+    /**
+     * A05.39, phone 00:22: "ko có nút duy chuyển" right after a game (chip closed or never shown) went to plain chat.
+     * A remark about the game ([slug] words or game words, not a question) changes that game.
+     */
+    fun aboutGame(text: String, slug: String): Boolean {
+        val s = ChatIntent.fold(text.trim()).replace(Regex("\\s+"), " ")
+        if (s.isEmpty() || s.length > 200 || '?' in s || asking.containsMatchIn(s)) return false
+        return feedback.containsMatchIn(s) || (slug.contains('-') && slug.replace('-', ' ') in s)
+    }
 
     private val showCode = Regex("""^(hay |cho (toi|minh|em|anh) )?(gui|xem|hien|dua|in|mo|cho xem|show)( lai| ra| cho (toi|minh|em|anh))*( toan bo| het)? (code|ma|ma nguon|source)( game)?( mo[wi]\w{0,2}| nay| do| vua (sua|lam|tao))?( (di|nhe|nha|voi|luon|xem))*$""")
 
