@@ -262,12 +262,16 @@ internal fun CodeRepoScreen(
 
 /** Where the change goes: always an `ai/…` branch, created from the branch being read when it does not exist yet. */
 @Composable
-private fun SendDialog(path: String, base: String, hasToken: Boolean, defaultMessage: String, onDismiss: () -> Unit, onSend: (String, String) -> Unit) {
+internal fun SendDialog(
+    path: String, base: String, hasToken: Boolean, defaultMessage: String, onDismiss: () -> Unit,
+    initialBranch: String? = null, newBranchOnly: Boolean = false, protected: Boolean = GitHubClient.isProtectedPath(path),
+    onSend: (String, String) -> Unit
+) {
     val c = LocalChatColors.current
-    var branch by remember { mutableStateOf(if (GitHubClient.isAiBranch(base)) base else GitHubClient.defaultAiBranch()) }
+    var branch by remember { mutableStateOf(initialBranch ?: if (GitHubClient.isAiBranch(base)) base else GitHubClient.defaultAiBranch()) }
     var message by remember { mutableStateOf(defaultMessage) }
-    val protected = GitHubClient.isProtectedPath(path)
-    val ok = hasToken && !protected && GitHubClient.isAiBranch(branch) && message.isNotBlank()
+    val reused = newBranchOnly && branch == base
+    val ok = hasToken && !protected && GitHubClient.isAiBranch(branch) && message.isNotBlank() && !reused
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.drawer,
@@ -282,6 +286,8 @@ private fun SendDialog(path: String, base: String, hasToken: Boolean, defaultMes
                         !hasToken -> "Cần token GitHub có quyền ghi (Contents: Read and write): dán ở trang chủ Kho mã → GitHub."
                         protected -> "Không sửa thư mục .github/ từ ứng dụng."
                         !GitHubClient.isAiBranch(branch) -> "Chỉ gửi lên nhánh bắt đầu bằng ai/ (chữ thường, số, - . _)."
+                        reused -> "Đặt tên nhánh mới (khác $base): mỗi lần gửi tạo 1 nhánh mới từ $base."
+                        newBranchOnly -> "Tạo nhánh mới từ $base, gửi tất cả thành 1 commit. Nhánh chính không bị đổi. GitHub tự build APK, ký khóa A05."
                         branch == base -> "Gửi tiếp lên nhánh $branch. GitHub tự build APK, ký khóa A05."
                         else -> "Nhánh mới tạo từ $base nếu chưa có. Nhánh chính không bị đổi. GitHub tự build APK, ký khóa A05."
                     },

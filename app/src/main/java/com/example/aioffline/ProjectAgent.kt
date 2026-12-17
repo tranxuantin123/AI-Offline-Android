@@ -39,6 +39,20 @@ internal object ProjectAgent {
         "Nếu tạo dự án: PLAN rồi NEW trước khi tạo tệp. TEST chạy bộ kiểm thử thực, nếu lỗi hãy READ/EDIT rồi TEST lại. " +
         "Không tự nhận PASS nếu chưa chạy. Khi xong: trả lời tiếng Việt, KHÔNG kèm hành động."
 
+    /** A05.20: the same protocol on a GitHub repository; edits are kept in the app until the user sends them. */
+    const val GITHUB_RULES = "Mỗi lượt trả lời ĐÚNG MỘT hành động ở đầu dòng (viết hoa):\n" +
+        "PLAN <kế hoạch ngắn>\nLIST <thư mục>\nREAD <tệp> <từ>-<đến>\nFIND <chữ cần tìm>\n" +
+        "EDIT <tệp> <từ>-<đến> rồi khối ``` chứa các dòng mới thay cho các dòng đó\n" +
+        "CREATE <tệp> rồi khối ``` chứa nội dung tệp mới\n" +
+        "Đường dẫn tính từ gốc kho. Phải READ đúng các dòng trước khi EDIT; mỗi lần chỉ sửa ít dòng. Không sửa .github/. " +
+        "Thay đổi được giữ lại, người dùng duyệt rồi gửi lên GitHub; GitHub tự build APK sau khi gửi. " +
+        "Không tự nhận đã kiểm thử. Khi xong: tóm tắt thay đổi bằng tiếng Việt, KHÔNG kèm hành động."
+
+    fun githubFirstPrompt(task: String, project: String, view: String): String {
+        val head = "Bạn là trợ lý lập trình, tự đọc và sửa kho GitHub ${project.take(120)}.\nNhiệm vụ: ${task.take(300)}\n$GITHUB_RULES\nKho gồm:\n"
+        return head + view.take(maxOf(0, LIMIT - head.length))
+    }
+
     /** The action in a reply, or null when the reply is a final answer. */
     fun parse(reply: String): ProjectAction? {
         val m = ACTION.find(reply) ?: return null
@@ -136,11 +150,11 @@ internal object ProjectAgent {
     }
 
     /** The next turn: the task, what was done, and what the last step showed (cut to fit). */
-    fun nextPrompt(task: String, project: String, done: List<String>, view: String, stepsLeft: Int, writesLeft: Int): String {
+    fun nextPrompt(task: String, project: String, done: List<String>, view: String, stepsLeft: Int, writesLeft: Int, base: String = RULES): String {
         val rules = when {
             stepsLeft <= 0 -> "Đã hết lượt: trả lời kết quả bằng tiếng Việt, không kèm hành động."
-            writesLeft <= 0 -> "$RULES\nKhông được sửa thêm (đã dùng hết lượt sửa)."
-            else -> RULES
+            writesLeft <= 0 -> "$base\nKhông được sửa thêm (đã dùng hết lượt sửa)."
+            else -> base
         }
         val history = done.dropLast(1).takeLast(5).joinToString("\n") { "- " + it.take(75) }
         val head = "Dự án ${project.take(120)}. Nhiệm vụ: ${task.take(300)}\n$rules\n" +

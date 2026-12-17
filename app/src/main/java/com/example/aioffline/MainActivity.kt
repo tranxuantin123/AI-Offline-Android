@@ -53,6 +53,7 @@ import kotlinx.coroutines.CompletableDeferred
 import com.example.aioffline.ui.EmbeddedSettings
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.UpdateSettings
+import com.example.aioffline.ui.SendDialog
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -160,6 +161,12 @@ private fun AppRoot(
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     val repoState = remember { RepoBrowserState() }
     val localState = remember { LocalBrowserState() }
+    // A05.20: the AI's GitHub edits waiting for one review in the chat ("Gửi lên GitHub" / "Bỏ").
+    var pendingChanges by remember { mutableStateOf<PendingChanges?>(null) }
+    var sendChangesDialog by remember { mutableStateOf(false) }
+    /** "AI đọc & sửa" works on GitHub when Kho mã shows an open GitHub repository, else on the phone (Termux). */
+    fun onGitHub() = !repoState.onDevice && repoState.repo != null && repoState.ref != null && permissions.allows(AiPermission.GITHUB)
+    fun projectAllowed() = if (onGitHub()) permissions.allows(AiPermission.GITHUB) else permissions.allows(AiPermission.READ_FILES)
     var githubToken by remember { mutableStateOf("") }
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
@@ -405,7 +412,60 @@ private fun AppRoot(
         }
     }
 
-    fun projectLabel(): String =
+    /** The AI reads a GitHub branch and edits in the app; nothing reaches GitHub until the user sends the reviewed changes. */
+    suspend fun runGitHubProject(question: String, selectedMode: AssistantMode, explore: Boolean) {
+        val repo = repoState.repo ?: return
+        val branch = repoState.ref ?: return
+        val workspace = GitHubWorkspace(GitHubClient(githubToken), repo, branch)
+        val client = GatewayClient(pairing)
+        pendingChanges = null
+        val runner = GitHubProjectRunner(
+            workspace,
+            ask = { prompt ->
+                liveText.value = ""
+                withContext(Dispatchers.IO) {
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), prompt) }
+                        .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
+                }
+            },
+            say = { text, source -> liveText.value = ""; messages += ChatMessage(nextMessageId++, text, false, source); persist() },
+            canRead = { permissions.allows(AiPermission.GITHUB) }
+        )
+        val final = runner.run(question, explore) ?: return
+        val streamed = liveText.value.isNotBlank()
+        liveText.value = ""
+        messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • GitHub" + took(), animate = !streamed)
+        if (workspace.changes().isNotEmpty()) {
+            val id = nextMessageId++
+            messages += ChatMessage(id, GitHubProjectRunner.review(workspace), false, "GitHub • chờ duyệt", changeActions = true)
+            pendingChanges = PendingChanges(workspace, question, id)
+        }
+        persist()
+    }
+
+    fun sendChanges(target: String, message: String) {
+        val pc = pendingChanges ?: return
+        val changes = pc.workspace.changes()
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { GitHubClient(githubToken).commitChanges(pc.workspace.repo, pc.workspace.branch, target, changes, message) }
+            }
+            result.onSuccess { commit ->
+                pendingChanges = null
+                followBranch(target)
+                if (target !in repoState.branches) repoState.branches = repoState.branches + target
+                messages += ChatMessage(nextMessageId++,
+                    "Đã gửi commit `${commit.take(7)}` (${changes.size} tệp) lên nhánh `$target`.\n" +
+                        "GitHub đang build APK (khoảng 7 phút). Xong, vào **Cài đặt → Cập nhật ứng dụng** (app đã chuyển sang theo dõi nhánh này).\n" +
+                        "Muốn AI sửa tiếp trên nhánh này: Kho mã → GitHub → Nhánh → chọn `$target`.", false, "GitHub")
+            }.onFailure { e ->
+                messages += ChatMessage(nextMessageId++, "Chưa gửi được: ${(e as? GhException)?.message ?: "lỗi kết nối GitHub."} Thay đổi vẫn chờ, bấm Gửi lên GitHub để thử lại.", false, "GitHub")
+            }
+            persist()
+        }
+    }
+
+    fun projectLabel(): String = if (onGitHub()) "${repoState.repo} (${repoState.ref})" else
         (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~"
 
     fun send(question: String) {
@@ -414,9 +474,10 @@ private fun AppRoot(
         val attached = attachment?.takeIf { it.needs == null || permissions.allows(it.needs) }
         attachment = null
         messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
-        val projectReady = projectOn && permissions.allows(AiPermission.READ_FILES)
-        // A folder/file from Bộ nhớ máy is the project itself: with "AI đọc & sửa" on, the project AI takes it.
-        val useProject = projectReady && (attached == null || attached.needs == AiPermission.READ_FILES)
+        val github = onGitHub()
+        val projectReady = projectOn && projectAllowed()
+        // A folder/file from Bộ nhớ máy (or from the open GitHub repository) is the project itself: with "AI đọc & sửa" on, the project AI takes it.
+        val useProject = projectReady && (attached == null || attached.needs == (if (github) AiPermission.GITHUB else AiPermission.READ_FILES))
         val toolsOn = projectReady || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
         val intent = if (attached == null && !toolsOn) ChatIntent.detect(question) else null
         if (intent != null) {
@@ -437,7 +498,7 @@ private fun AppRoot(
                 // "sữa", "sửa mã"…: nothing concrete asked, so the AI explores the project itself (like a programmer would).
                 val explore = ChatIntent.vagueEdit(question)
                 val task = (if (explore) ChatIntent.EXPLORE_TASK else ChatIntent.fixTypos(question)) + (openFile?.let { "\n(Tệp đang mở: $it)" } ?: "")
-                runProject(task, selectedMode, explore)
+                if (github) runGitHubProject(task, selectedMode, explore) else runProject(task, selectedMode, explore)
                 responding = false
                 updateEmbedded()
                 liveText.value = ""
@@ -573,13 +634,13 @@ private fun AppRoot(
                         else -> askTerminal = true
                     }
                 },
-                projectOn = projectOn && permissions.allows(AiPermission.READ_FILES),
+                projectOn = projectOn && projectAllowed(),
                 projectLabel = projectLabel(),
                 projectAsks = permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE),
                 onToggleProject = {
                     when {
-                        projectOn && permissions.allows(AiPermission.READ_FILES) -> projectOn = false
-                        permissions.allows(AiPermission.READ_FILES) -> { projectOn = true; agentOn = false; webOn = false }
+                        projectOn && projectAllowed() -> projectOn = false
+                        projectAllowed() -> { projectOn = true; agentOn = false; webOn = false }
                         else -> askProject = true
                     }
                 },
@@ -594,6 +655,13 @@ private fun AppRoot(
                 onPickImage = {
                     imageNotice = null
                     pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                pendingChangesId = pendingChanges?.messageId,
+                onSendChanges = { sendChangesDialog = true },
+                onDiscardChanges = {
+                    pendingChanges = null
+                    messages += ChatMessage(nextMessageId++, "Đã bỏ các thay đổi, không gửi gì lên GitHub.", false, "GitHub")
+                    persist()
                 },
                 onSend = ::send,
                 onAnimationDone = { id ->
@@ -827,6 +895,15 @@ private fun AppRoot(
         onDismiss = { askProject = false }
     )
     pendingEdit?.let { e -> EditConfirmDialog(e, onConfirm = { e.answer.complete(true) }, onDismiss = { e.answer.complete(false) }) }
+    pendingChanges?.takeIf { sendChangesDialog }?.let { pc ->
+        val changes = pc.workspace.changes()
+        SendDialog(
+            path = "${changes.size} tệp · ${pc.workspace.repo}", base = pc.workspace.branch, hasToken = githubToken.isNotEmpty(),
+            defaultMessage = ("AI: " + pc.task).take(120), onDismiss = { sendChangesDialog = false },
+            initialBranch = GitHubClient.defaultAiBranch(kind = "chat"), newBranchOnly = true,
+            protected = changes.any { GitHubClient.isProtectedPath(it.path) }
+        ) { target, message -> sendChangesDialog = false; sendChanges(target, message) }
+    }
     pendingRun?.let { (command, answer) ->
         val notes = buildString {
             append("$ ").append(command.take(600))

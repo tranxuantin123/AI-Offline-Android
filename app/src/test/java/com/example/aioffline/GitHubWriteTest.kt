@@ -8,16 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.util.Base64
 
 /** A05.19: sending an edit to an `ai/…` branch, against a fake GitHub API on localhost. */
 class GitHubWriteTest {
-    private lateinit var server: ServerSocket
-    private val calls = mutableListOf<String>()
-    private val bodies = mutableMapOf<String, String>()
-    private val auth = mutableListOf<String>()
+    private lateinit var http: FakeHttp
+    private val calls get() = http.calls
+    private val bodies get() = http.bodies
+    private val auth get() = http.auth
     private var aiBranchExists = false
     private var fileOnTarget = "fun a() = 1\n"
     private var writeStatus = 201
@@ -36,44 +34,11 @@ class GitHubWriteTest {
         else -> 404 to "{}"
     }
 
-    /** A tiny HTTP/1.1 server (one request per connection), enough for HttpURLConnection. */
-    @Before fun start() {
-        server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-        Thread {
-            while (!server.isClosed) {
-                val sock = runCatching { server.accept() }.getOrNull() ?: break
-                sock.use { so ->
-                    val input = so.getInputStream().buffered()
-                    fun line(): String {
-                        val b = StringBuilder()
-                        while (true) { val c = input.read(); if (c < 0 || c == '\n'.code) break; if (c != '\r'.code) b.append(c.toChar()) }
-                        return b.toString()
-                    }
-                    val (method, target) = line().split(" ").let { it[0] to it[1] }
-                    var length = 0
-                    while (true) {
-                        val h = line(); if (h.isEmpty()) break
-                        val (name, value) = h.substringBefore(':').trim().lowercase() to h.substringAfter(':').trim()
-                        if (name == "content-length") length = value.toInt()
-                        if (name == "authorization") synchronized(auth) { auth += value }
-                    }
-                    val body = ByteArray(length).also { var r = 0; while (r < length) { val n = input.read(it, r, length - r); if (n < 0) break; r += n } }
-                    val key = "$method $target"
-                    synchronized(calls) { calls += key; if (length > 0) bodies[key] = String(body, Charsets.UTF_8) }
-                    val (code, out) = route(key)
-                    val bytes = out.toByteArray()
-                    so.getOutputStream().apply {
-                        write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                        write(bytes); flush()
-                    }
-                }
-            }
-        }.apply { isDaemon = true }.start()
-    }
+    @Before fun start() { http = FakeHttp { key, _ -> route(key) } }
 
-    @After fun stop() = server.close()
+    @After fun stop() = http.close()
 
-    private fun client() = GitHubClient("ghp_" + "x".repeat(36), "http://127.0.0.1:${server.localPort}")
+    private fun client() = GitHubClient("ghp_" + "x".repeat(36), http.base)
 
     @Test fun createsAiBranchFromBaseThenCommits() {
         val commit = client().sendEdit("o/r", "claude/ui", "ai/sua-thu", "app/A.kt", original, edited, "AI: trả về 2")

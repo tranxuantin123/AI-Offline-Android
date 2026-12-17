@@ -307,3 +307,12 @@
 - 17:27 (giờ máy Tín): GỬI MÃ TỪ APP LÊN GITHUB THÀNH CÔNG (LIVE-VERIFIED). App tạo nhánh `ai/sua-1712-1727` từ claude/ui-chatgpt-20261216 (8fb11ff), commit 874ad7e "Sửa README.md" (tác giả tranxuantin123), chỉ đổi đúng 1 dòng cuối README (thêm "Thử gửi từ app A XT AI."), giữ nguyên tiếng Việt và xuống dòng cuối tệp. Không chạy build (README.md thuộc paths-ignore) — đúng dự kiến. Lần bấm đầu chưa gửi vì Tín chưa bấm Gửi trong hộp thoại (bàn phím che); lần 2 đạt.
 - Nhánh thử `ai/sua-1712-1727` để lại trên GitHub (vô hại, không gộp). Xóa khi Tín đồng ý.
 
+### 17/12: A05.20 — AI trong Chat tự đọc & sửa kho GitHub, duyệt 1 lần, gửi 1 commit (TESTED trên máy Claude, chưa LIVE)
+- Tín chọn phương án 2.
+- Cách dùng: Kho mã → GitHub → mở kho (chọn nhánh) → Chat → bật "AI đọc & sửa dự án" (nhãn dự án hiện `kho (nhánh)`) → giao việc. Khi Kho mã đang ở "Trên máy" thì vẫn chạy với Termux như cũ.
+- AI dùng cùng giao thức PLAN/LIST/READ/FIND/EDIT/CREATE (GITHUB_RULES; NEW/MKDIR/TEST báo không dùng được). Đọc cây tệp 1 lần (git/trees recursive), đọc tệp khi READ, FIND theo tên toàn kho + nội dung tệp đã đọc. Sửa/tạo GIỮ TRONG APP (không ghi GitHub), mỗi bước hiện diff "Đã sửa (chưa gửi)". Hết lượt: tin nhắn "Thay đổi chờ gửi (N tệp)" + diff từng tệp + nút **Gửi lên GitHub** / **Bỏ**.
+- Gửi: hộp thoại nhánh mới `ai/chat-NNTT-GGPP` (bắt buộc nhánh mới, khác nhánh gốc) + ghi chú → 1 commit (git/trees với base_tree, giữ mode tệp, ví dụ gradlew 100755 → git/commits → git/refs tạo nhánh). Kiểm tra trước khi ghi: tệp trên nhánh gốc không đổi sau khi AI đọc (so blob sha), tệp "mới" chưa tồn tại, không .github/, nhánh đích chưa có. Gửi xong app theo dõi nhánh đó để cập nhật.
+- Tệp: GitHubAgent.kt (mới: GitHubWorkspace, GitHubProjectRunner, PendingChanges, review), GitHubClient.kt (tree, commitChanges, treeBody, parseTree), ProjectAgent.kt (GITHUB_RULES, githubFirstPrompt, nextPrompt base), ChatScreen.kt (changeActions + nút), CodeRepoScreen.kt (SendDialog dùng chung, newBranchOnly), MainActivity.kt (onGitHub, runGitHubProject, sendChanges), test FakeHttp.kt (máy chủ HTTP giả dùng chung), GitHubAgentTest (3), GitHubWriteTest dùng FakeHttp.
+- Kiểm thử: 111/111 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt. v1.3-a05.20.
+- Giới hạn thật: chất lượng phụ thuộc mô hình (Qwen trên máy nhỏ có thể làm sai/thiếu bước); thay đổi chờ gửi chỉ giữ trong bộ nhớ (đóng app là mất).
+

@@ -10,6 +10,11 @@ internal data class GhRepo(val fullName: String, val private: Boolean, val defau
 internal data class GhEntry(val name: String, val path: String, val isDir: Boolean, val size: Long)
 internal data class GhFile(val path: String, val size: Long, val text: String?, val tooLarge: Boolean = false, val binary: Boolean = false, val sha: String = "")
 internal class GhException(message: String) : Exception(message)
+internal data class GhTreeEntry(val path: String, val mode: String, val isDir: Boolean, val sha: String, val size: Long)
+/** Every path of a branch at one commit (A05.20: the AI reads the repository from it). */
+internal data class GhTree(val commit: String, val tree: String, val entries: Map<String, GhTreeEntry>, val truncated: Boolean)
+/** One file the AI changed: [readSha] is the blob it read (null for a new file). */
+internal data class GhChange(val path: String, val text: String, val readSha: String?)
 
 /**
  * GitHub REST client. The token is sent only to api.github.com in the Authorization header.
@@ -33,8 +38,8 @@ internal class GitHubClient(private val token: String, private val base: String 
         fun isProtectedPath(path: String) = path.trimStart('/').let { it == ".github" || it.startsWith(".github/") }
 
         /** Default branch for an AI change, e.g. ai/sua-1712-0930 (day, month, hour, minute). */
-        fun defaultAiBranch(now: java.util.Calendar = java.util.Calendar.getInstance()) =
-            String.format(java.util.Locale.ROOT, "ai/sua-%02d%02d-%02d%02d", now.get(java.util.Calendar.DAY_OF_MONTH),
+        fun defaultAiBranch(now: java.util.Calendar = java.util.Calendar.getInstance(), kind: String = "sua") =
+            String.format(java.util.Locale.ROOT, "ai/$kind-%02d%02d-%02d%02d", now.get(java.util.Calendar.DAY_OF_MONTH),
                 now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
 
         /** Body of PUT /contents: the whole new file, base64 of its UTF-8 bytes. */
@@ -43,6 +48,24 @@ internal class GitHubClient(private val token: String, private val base: String 
             put("content", java.util.Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8)))
             put("branch", branch)
             if (!blobSha.isNullOrEmpty()) put("sha", blobSha)
+        }.toString()
+
+        fun parseTree(commit: String, json: String): GhTree {
+            val o = JSONObject(json)
+            val a = o.optJSONArray("tree") ?: JSONArray()
+            val entries = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associate {
+                val path = it.optString("path")
+                path to GhTreeEntry(path, it.optString("mode"), it.optString("type") == "tree", it.optString("sha"), it.optLong("size"))
+            }
+            return GhTree(commit, o.optString("sha"), entries, o.optBoolean("truncated"))
+        }
+
+        /** Body of POST /git/trees: new contents on top of [baseTree], keeping each file's mode (e.g. executable gradlew). */
+        fun treeBody(baseTree: String, changes: List<GhChange>, modes: Map<String, String>): String = JSONObject().apply {
+            put("base_tree", baseTree)
+            put("tree", JSONArray().apply {
+                for (ch in changes) put(JSONObject().put("path", ch.path).put("mode", modes[ch.path] ?: "100644").put("type", "blob").put("content", ch.text))
+            })
         }.toString()
 
         fun parseBranches(json: String): List<String> {
@@ -155,6 +178,37 @@ internal class GitHubClient(private val token: String, private val base: String 
         JSONObject(get("/repos/${repo.trim()}/git/ref/heads/" + encodePath(branch))).optJSONObject("object")?.optString("sha")
     } catch (e: GhException) {
         if (e.message == errorMessage(404)) null else throw e
+    }
+
+    /** All paths of [branch] (one listing, so the AI can see the whole repository without more calls). */
+    fun tree(repo: String, branch: String): GhTree {
+        val commit = branchSha(repo, branch) ?: throw GhException("Không tìm thấy nhánh $branch.")
+        val tree = JSONObject(get("/repos/${repo.trim()}/git/commits/$commit")).optJSONObject("tree")?.optString("sha").orEmpty()
+        return parseTree(commit, get("/repos/${repo.trim()}/git/trees/$tree?recursive=1"))
+    }
+
+    /**
+     * Sends several files as ONE commit on a NEW `ai/…` branch [target], made on top of [base]'s current head.
+     * Stops without writing when a file changed on [base] since the AI read it, or a new file already exists.
+     * Returns the commit sha.
+     */
+    fun commitChanges(repo: String, base: String, target: String, changes: List<GhChange>, message: String): String {
+        if (!isAiBranch(target)) throw GhException("Chỉ gửi được lên nhánh ai/… (chữ thường, số, - . _).")
+        if (changes.isEmpty()) throw GhException("Không có thay đổi để gửi.")
+        changes.firstOrNull { isProtectedPath(it.path) }?.let { throw GhException("Không sửa thư mục .github/ từ ứng dụng (${it.path}).") }
+        if (branchSha(repo, target) != null) throw GhException("Nhánh $target đã có. Đặt tên nhánh khác.")
+        val now = tree(repo, base)
+        for (ch in changes) {
+            val e = now.entries[ch.path]
+            if (ch.readSha == null && e != null) throw GhException("Tệp ${ch.path} đã có trên $base, không tạo mới được.")
+            if (ch.readSha != null && e?.sha != ch.readSha) throw GhException("Tệp ${ch.path} trên $base đã đổi sau khi AI đọc. Giao lại nhiệm vụ để AI đọc bản mới.")
+        }
+        val r = "/repos/${repo.trim()}/git"
+        val tree = JSONObject(request("POST", "$r/trees", treeBody(now.tree, changes, now.entries.mapValues { it.value.mode }), write = true)).optString("sha")
+        val commit = JSONObject(request("POST", "$r/commits", JSONObject().put("message", message.take(200)).put("tree", tree)
+            .put("parents", JSONArray().put(now.commit)).toString(), write = true)).optString("sha")
+        request("POST", "$r/refs", JSONObject().put("ref", "refs/heads/$target").put("sha", commit).toString(), write = true)
+        return commit
     }
 
     /**

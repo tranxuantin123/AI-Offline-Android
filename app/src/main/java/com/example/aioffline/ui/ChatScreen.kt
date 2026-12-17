@@ -61,7 +61,9 @@ internal data class ChatMessage(
     val source: String = "",
     val animate: Boolean = false,
     /** Shows "Bật AI đọc & sửa dự án" / "Mở Kho mã" under a guide reply. */
-    val projectActions: Boolean = false
+    val projectActions: Boolean = false,
+    /** A05.20: the review of the AI's GitHub changes; "Gửi lên GitHub" / "Bỏ" while they are still waiting. */
+    val changeActions: Boolean = false
 )
 
 @Composable
@@ -106,6 +108,9 @@ internal fun ChatScreen(
     onSpeak: (ChatMessage) -> Unit = {},
     notice: String? = null,
     onPickImage: () -> Unit = {},
+    pendingChangesId: Long? = null,
+    onSendChanges: () -> Unit = {},
+    onDiscardChanges: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -179,7 +184,9 @@ internal fun ChatScreen(
                 if (responding) item(key = "live") { LiveReply(preview, startedAt) }
                 items(items = messages.asReversed(), key = { m: ChatMessage -> m.id }) { m: ChatMessage ->
                     if (m.fromUser) UserBubble(m.text)
-                    else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode, speakingId == m.id) { onSpeak(m) }
+                    else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode, speakingId == m.id,
+                        changesWaiting = m.changeActions && m.id == pendingChangesId && !responding,
+                        onSendChanges = onSendChanges, onDiscardChanges = onDiscardChanges) { onSpeak(m) }
                 }
             }
         }
@@ -372,6 +379,9 @@ private fun AssistantMessage(
     onToggleProject: () -> Unit = {},
     onOpenCode: () -> Unit = {},
     speaking: Boolean = false,
+    changesWaiting: Boolean = false,
+    onSendChanges: () -> Unit = {},
+    onDiscardChanges: () -> Unit = {},
     onSpeak: () -> Unit = {}
 ) {
     val c = LocalChatColors.current
@@ -385,6 +395,12 @@ private fun AssistantMessage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 PillButton(if (projectOn) "Đã bật AI đọc & sửa" else "Bật AI đọc & sửa dự án", primary = !projectOn, enabled = !projectOn, onClick = onToggleProject)
                 PillButton("Mở Kho mã", onClick = onOpenCode)
+            }
+        }
+        if (shown.length == m.text.length && changesWaiting) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                PillButton("Gửi lên GitHub", primary = true, onClick = onSendChanges)
+                PillButton("Bỏ", onClick = onDiscardChanges)
             }
         }
         if (shown.length == m.text.length) {
