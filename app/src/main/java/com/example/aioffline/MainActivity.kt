@@ -71,7 +71,7 @@ private class LocalAnswerMemory(context: Context) : AnswerMemory {
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 }
 
-internal enum class Screen { CHAT, CODE, TERMINAL, MEMORY, SETTINGS, PERMISSIONS }
+internal enum class Screen { CHAT, CODE, TERMINAL, MEMORY, SETTINGS, PERMISSIONS, STUDIO }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -220,6 +220,12 @@ private fun AppRoot(
     fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
     val appContext = LocalContext.current.applicationContext
     val games = remember { GameStore(java.io.File(appContext.filesDir, "games")) }
+    // A05.41 Xưởng đồ họa: pictures the games draw as SPRITES.<name>, kept in the app (the starters are put there once).
+    val spriteStore = remember { SpriteStore(java.io.File(appContext.filesDir, "sprites")) }
+    var art by remember { mutableStateOf<List<Sprite>>(emptyList()) }
+    var gameList by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun reloadArt() { scope.launch { art = withContext(Dispatchers.IO) { runCatching { spriteStore.seed(); spriteStore.list() }.getOrDefault(emptyList()) } } }
+    LaunchedEffect(Unit) { reloadArt() }
     val speaker = remember { Speaker(appContext) }
     val notebook = remember { ProjectNotebook(appContext) }
     val night = remember { NightQueue(appContext) }
@@ -718,6 +724,25 @@ private fun AppRoot(
         }
     }
 
+    /** A05.41 "AI vẽ": the AI writes a 16×16 grid of colour characters (in-app Qwen; GPT through the gateway only in a GPT mode). */
+    suspend fun drawSprite(request: String, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
+        val prompt = Sprites.drawPrompt(request)
+        val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+        return when {
+            embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
+                val r = runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, Sprites.drawTokens()) }
+                    .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") }
+                com.example.aioffline.ui.AiDrawing(r.text, r.error)
+            }
+            mode != AssistantMode.OFFLINE -> withContext(Dispatchers.IO) {
+                val r = runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
+                    .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") }
+                com.example.aioffline.ui.AiDrawing(r.text, r.error)
+            }
+            else -> com.example.aioffline.ui.AiDrawing(null, "AI vẽ cần Qwen chạy trong ứng dụng: Cài đặt → Qwen trong ứng dụng → nhập tệp GGUF → chọn Trực tiếp.")
+        }
+    }
+
     /**
      * Write → run in the sandbox → send the real errors back → fix (at most twice) → save in the app.
      * A05.40: changes and fixes come back as line edits (only the lines that change), not the whole file again.
@@ -735,7 +760,7 @@ private fun AppRoot(
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "Chỗ sửa theo số dòng không khớp tệp, AI viết lại cả tệp…", false, "Xưởng game")
             persist()
-            val again = GameStudio.improvePrompt(request, previous)
+            val again = GameStudio.improvePrompt(request, previous, if ("SPRITES" in previous) Sprites.promptNames(art) else "")
             revision = writeGame(again)?.let { GameStudio.revise(it.text, null) }
         }
         if (revision == null) {
@@ -748,14 +773,15 @@ private fun AppRoot(
         var edits = revision.edits
         var errors: List<String> = emptyList()
         for (attempt in 0..GameStudio.MAX_FIXES) {
-            errors = GameStudio.problems(html).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, html) }
+            // A05.41: the pictures the game names are put in for the run (the saved file stays short).
+            errors = GameStudio.problems(html, art.map { it.name }.toSet()).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, Sprites.inject(html, art)) }
             // The page not loading at all is the app's sandbox, not the AI's code: don't spend a fix round on it.
             if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES ||
                 errors.all { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }) break
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "Chạy thử thấy lỗi: ${errors.first()}\nAI đang sửa (lần ${attempt + 1}/${GameStudio.MAX_FIXES})…", false, "Xưởng game")
             persist()
-            val fix = GameStudio.fixPrompt(request, html, errors)
+            val fix = GameStudio.fixPrompt(request, html, errors, if ("SPRITES" in html || errors.any { "SPRITES" in it }) Sprites.promptNames(art) else "")
             val fixed = writeGame(fix, GameStudio.editTokens(fix))?.let { GameStudio.revise(it.text, html) } ?: break
             html = fixed.html
             edits += fixed.edits
@@ -792,7 +818,7 @@ private fun AppRoot(
             val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
             messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux). " +
                 "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
-            buildGame(what, slug, GameStudio.createPrompt(what), null)
+            buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art)), null)
         }
     }
 
@@ -805,7 +831,8 @@ private fun AppRoot(
             return
         }
         persist()
-        runTurn { buildGame(change, slug, GameStudio.editPrompt(change, html), html) }
+        val names = if (Sprites.wantsArt(change) || "SPRITES" in html) Sprites.promptNames(art) else ""
+        runTurn { buildGame(change, slug, GameStudio.editPrompt(change, html, names), html) }
     }
 
     /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
@@ -1036,7 +1063,7 @@ private fun AppRoot(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = (screen != Screen.SETTINGS && screen != Screen.PERMISSIONS) || drawerState.isOpen,
+        gesturesEnabled = (screen != Screen.SETTINGS && screen != Screen.PERMISSIONS && screen != Screen.STUDIO) || drawerState.isOpen,
         drawerContent = {
             DrawerContent(
                 conversations = conversations,
@@ -1222,6 +1249,24 @@ private fun AppRoot(
                 },
                 onMenu = { scope.launch { drawerState.open() } }
             )
+            Screen.STUDIO -> {
+                LaunchedEffect(Unit) { gameList = withContext(Dispatchers.IO) { runCatching { games.list().sorted() }.getOrDefault(emptyList()) } }
+                com.example.aioffline.ui.StudioScreen(
+                    sprites = art,
+                    games = gameList,
+                    onSave = { sprite, old ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) { spriteStore.save(sprite); if (old != null && old != sprite.name) spriteStore.delete(old) }
+                            reloadArt()
+                        }
+                    },
+                    onDelete = { name -> scope.launch { withContext(Dispatchers.IO) { spriteStore.delete(name) }; reloadArt() } },
+                    onDraw = { request, onPartial -> drawSprite(request, onPartial) },
+                    onPlay = { slug -> scope.launch { withContext(Dispatchers.IO) { games.load(slug) }?.let { playing = slug to it } } },
+                    // The chat's "Sửa game" label turns on: the next message changes this game.
+                    onEditGame = { slug -> activeGame = slug; screen = Screen.CHAT }
+                )
+            }
             Screen.MEMORY -> MemoryScreen(
                 memoryQuery = { command -> withContext(Dispatchers.IO) { runCatching { engine.handleMemory(command) }.getOrNull() } },
                 onTeach = { teaching = true },
@@ -1328,13 +1373,13 @@ private fun AppRoot(
         }
         if (!keyboardOpen) BottomBar(
             selected = when (screen) {
-                Screen.CHAT -> Tab.CHAT; Screen.TERMINAL -> Tab.TERMINAL; Screen.CODE -> Tab.CODE
+                Screen.CHAT -> Tab.CHAT; Screen.TERMINAL -> Tab.TERMINAL; Screen.CODE -> Tab.CODE; Screen.STUDIO -> Tab.STUDIO
                 Screen.MEMORY -> null; Screen.SETTINGS, Screen.PERMISSIONS -> Tab.SETTINGS
             },
             onSelect = { tab ->
                 screen = when (tab) {
                     Tab.CHAT -> Screen.CHAT; Tab.TERMINAL -> Screen.TERMINAL; Tab.CODE -> Screen.CODE
-                    Tab.SETTINGS -> Screen.SETTINGS
+                    Tab.STUDIO -> Screen.STUDIO; Tab.SETTINGS -> Screen.SETTINGS
                 }
             }
         )
@@ -1342,7 +1387,8 @@ private fun AppRoot(
     }
 
     playing?.let { (slug, html) ->
-        com.example.aioffline.ui.GameScreen(slug, html,
+        // Pictures not loaded yet (just after start): read them now, the game must not miss SPRITES.
+        com.example.aioffline.ui.GameScreen(slug, Sprites.inject(html, art.ifEmpty { if ("SPRITES" in html) spriteStore.list() else art }),
             onFix = { errors ->
                 playing = null
                 if (!responding) {

@@ -6,12 +6,21 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.40 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.41 (nhánh `claude/ui-chatgpt-20261216`)
 - Tín đi ngủ và giao Claude tự quyết ("Đề xuất làm luôn để tôi đi ngủ còn bạn làm").
-- ĐANG LÀM: A05.41 "Xưởng đồ họa" (Tín: "làm studio như Godot để làm đồ họa cho game").
-  - Vẽ sprite pixel bằng tay.
-  - AI tự vẽ sprite theo lời nhắn.
-  - Game dùng được các sprite đó.
+- A05.41 "Xưởng đồ họa" (TESTED 197/197, chưa GIT-VERIFIED, chưa LIVE). Tín: "làm studio như Godot để làm đồ họa cho game".
+  - Tab mới **Xưởng** ở thanh dưới, gồm Đồ họa và Game.
+  - Đồ họa:
+    - vẽ ảnh pixel 16×16 hoặc 32×32, có Bút, Tẩy, Đổ màu, Hút màu, Lật, Hoàn tác và khung hình hoạt hình;
+    - 12 ảnh mẫu;
+    - **AI vẽ**: Qwen trả lưới ký tự màu, app dựng thành ảnh.
+  - Game dùng ảnh bằng SPRITES.<tên>. App chèn ảnh khi chơi hoặc chạy thử; tệp game lưu vẫn gọn.
+  - Lời nhắc tạo game có danh sách ảnh. Game gọi ảnh không có thì app báo lỗi để AI sửa.
+  - Chi tiết: PROGRESS.md mục A05.41.
+- Gợi ý cho Tín thử:
+  1. Xưởng → AI vẽ "con mèo cam".
+  2. Chat: "làm game bắn thiên thạch". AI nên dùng SPRITES.tau và SPRITES.thien_thach.
+  3. Khi đang sửa game cũ, nhắn "dùng hình ảnh trong xưởng cho đẹp hơn".
 - A05.40 (TESTED 187/187, GIT-VERIFIED CI run 23 8dd68af sha f078961e…, chưa LIVE):
   - Khi AI đang chạy vẫn mở được chat khác hoặc chat mới. Tin gửi ở đó xếp hàng và chạy lần lượt trong đúng chat của nó. Có chip "Đang chạy" để quay lại.
   - Mã dài hơn 10 dòng được gói lại; bấm "Xem mã" mới mở toàn màn hình.

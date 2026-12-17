@@ -546,3 +546,47 @@
   - APK native v1.3-a05.40 có libaxt_qwen.so.
   - Chưa GIT-VERIFIED, chưa LIVE.
 - GIT-VERIFIED A05.40: CI run 23 (commit 8dd68af) apk/build/a05-native thành công. APK release 28.408.609 byte, SHA-256 f078961e55e6c9cd9c6676c06a7835652341bb90327e2cf72fbc4e3f4bc149d6 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.40, có libaxt_qwen.so. Chưa LIVE.
+
+### 18/12 ~03:00–05:00: A05.41 — Xưởng đồ họa (vẽ ảnh pixel cho game)
+- Yêu cầu Tín: "Làm studio như Godot để có thể làm đồ họa cho game"; "game làm ra còn quá xấu". Tín đi ngủ, giao Claude tự quyết.
+- A05.41: thêm tab **Xưởng** ở thanh dưới (Chat · Terminal · Kho mã · Xưởng · Cài đặt). Có 2 mục:
+  - **Đồ họa** (thư viện ảnh pixel):
+    - Ảnh pixel 16×16 hoặc 32×32, nhiều khung hình (hoạt hình, tối đa 8).
+    - 12 ảnh mẫu Claude tự vẽ cho app: tim, dong_xu, sao, tao, bom, tau, thien_thach, chim, chuot, gio, gach, nhan_vat. Có thể sửa hoặc xóa.
+    - **Vẽ mới** (chọn 16×16 hoặc 32×32).
+    - Trình vẽ:
+      - công cụ Bút, Tẩy, Đổ màu, Hút màu, Lật, Lưới, Hoàn tác, Làm lại, Xóa hết;
+      - bảng 15 màu;
+      - khung hình: + Khung, Xóa khung, Xem chạy;
+      - đặt tên, Lưu, Xóa ảnh.
+    - Tên ảnh là tên game dùng, ví dụ SPRITES.tau.
+  - **AI vẽ**:
+    - Gõ "con mèo cam"; Qwen trong app trả về lưới 16 dòng × 16 ký tự màu; app dựng thành ảnh, lưu và mở trình vẽ để chỉnh tiếp.
+    - Ảnh hiện dần khi AI đang viết; có nút Dừng.
+    - App đọc được cả khi AI viết lộn xộn: có dấu cách, đánh số dòng, chữ hoa, bị cắt giữa chừng, hoặc vẽ 8×8 (app phóng lên).
+    - Chế độ GPT thì dùng GPT qua cổng Termux. Không có Qwen thì app báo cần nhập Qwen.
+  - **Game**:
+    - Danh sách game làm trong app, có Chơi thử và Sửa.
+    - Sửa: về Chat với nhãn "Sửa game: …" bật sẵn.
+- Game dùng ảnh:
+  - Lời nhắc tạo game có danh sách ảnh và cách vẽ: ctx.imageSmoothingEnabled=false; ctx.drawImage(SPRITES.ten, x, y, rộng, cao); SPRITES.ten.frames[i].
+  - Khi sửa game: chỉ đưa tên ảnh. Chỉ đưa khi yêu cầu nói về ảnh/đẹp, hoặc game đã dùng ảnh (tiết kiệm ngữ cảnh 4096).
+  - Khi chơi thử và chạy thử, app chèn một dòng script dựng SPRITES bằng canvas, nên vẽ được ngay, không phải chờ tải. Tệp game lưu vẫn gọn, số dòng báo lỗi không lệch.
+  - Kiểm tra tĩnh: game gọi SPRITES.x mà Xưởng không có ảnh x thì báo lỗi để AI sửa.
+  - Câu nhận xét kiểu "dùng hình ảnh/đồ họa cho đẹp hơn" ngay sau game sẽ vào Xưởng game.
+- Lưu trữ: thư mục sprites/<tên>.sprite trong bộ nhớ riêng của app, dạng chữ. Ảnh mẫu chỉ chép vào một lần; ảnh đã xóa không quay lại.
+- Tệp:
+  - Sprites.kt (mới): Sprite, Sprites (bảng màu, mã hóa, tô, lật, AI vẽ, chèn SPRITES), SpriteStore.
+  - ui/SpriteStudio.kt (mới): StudioScreen, SpriteDraft, PixelCanvas, AiDrawPanel.
+  - ui/BottomBar.kt: tab Xưởng. ui/AppIcons.kt: biểu tượng Studio.
+  - GameStudio.kt: tham số art cho các lời nhắc; problems kiểm SPRITES.
+  - MainActivity.kt: Screen.STUDIO, drawSprite, chèn ảnh khi chơi và chạy thử.
+  - build.gradle.kts: a05.41.
+  - Kiểm thử: SpritesTest (mới, 9), SpriteStudioUiTest (mới), ScreenshotTest (thêm 4 ảnh màn Xưởng).
+- Kiểm thử:
+  - 197/197 JVM PASS. 6 bài cần cổng Termux thật chạy riêng với cổng a03 cục bộ: đạt. 4 bài cần mạng thật bỏ qua.
+  - Đoạn script SPRITES chạy trên Chromium thật: SPRITES.tim rộng 16, điểm (5,5) màu #ef4444, điểm (0,0) trong suốt, dong_xu có 2 khung, vẽ tau.frames[1] không lỗi. Ảnh chụp cho thấy ảnh sắc nét.
+  - Ảnh chụp màn Xưởng (tối và sáng) đã xem: thư viện, trình vẽ, AI vẽ, danh sách game.
+  - APK native v1.3-a05.41 có libaxt_qwen.so.
+  - Chưa GIT-VERIFIED, chưa LIVE.
+- Chưa làm: AI vẽ nhiều khung hình; bảng màu tự chọn; xuất game ra tệp HTML có kèm ảnh.

@@ -140,22 +140,25 @@ internal object GameStudio {
         "rồi khối ```html chứa các dòng mới thay cho các dòng đó, không ghi số dòng. Chèn sau dòng n: EDIT n-n, chép lại dòng n rồi viết thêm. " +
         "Có thể nhiều EDIT, không giải thích."
 
-    fun createPrompt(request: String): String =
-        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n$ANSWER"
+    /** [art] (A05.41): the studio's pictures the game may draw (Sprites.promptList), empty when there are none. */
+    fun createPrompt(request: String, art: String = ""): String =
+        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n${extra(art)}$ANSWER"
+
+    private fun extra(art: String) = if (art.isBlank()) "" else art.trim() + "\n"
 
     /** The game with line numbers ("12| …") so the AI can say which lines to change. */
     fun numbered(html: String): String = html.split("\n").mapIndexed { i, line -> "${i + 1}| $line" }.joinToString("\n")
 
-    fun fixPrompt(request: String, html: String, errors: List<String>): String =
+    fun fixPrompt(request: String, html: String, errors: List<String>, art: String = ""): String =
         "Trò chơi \"${request.take(80)}\" khi chạy thử có lỗi:\n" + errors.take(4).joinToString("\n") { "- " + it.take(220) } +
-            "\nSửa các lỗi đó, giữ nguyên trò chơi. $EDITS\n$RULES\n```\n${numbered(html)}\n```"
+            "\nSửa các lỗi đó, giữ nguyên trò chơi. $EDITS\n$RULES\n${extra(art)}```\n${numbered(html)}\n```"
 
-    fun editPrompt(change: String, html: String): String =
-        "Đây là trò chơi hiện tại (mỗi dòng có số). Sửa theo yêu cầu: \"${change.take(200)}\". $EDITS\n$RULES\n$LOOK\n```\n${numbered(html)}\n```"
+    fun editPrompt(change: String, html: String, art: String = ""): String =
+        "Đây là trò chơi hiện tại (mỗi dòng có số). Sửa theo yêu cầu: \"${change.take(200)}\". $EDITS\n$RULES\n$LOOK\n${extra(art)}```\n${numbered(html)}\n```"
 
     /** The old way, kept for when the edits do not fit the file: the whole file again. */
-    fun improvePrompt(change: String, html: String): String =
-        "Đây là trò chơi hiện tại. Sửa theo yêu cầu: \"${change.take(200)}\". Giữ phần còn lại chạy được. $RULES\n$LOOK\n$ANSWER\n```html\n$html\n```"
+    fun improvePrompt(change: String, html: String, art: String = ""): String =
+        "Đây là trò chơi hiện tại. Sửa theo yêu cầu: \"${change.take(200)}\". Giữ phần còn lại chạy được. $RULES\n$LOOK\n${extra(art)}$ANSWER\n```html\n$html\n```"
 
     /** Output tokens for line edits: far fewer than a whole file. */
     fun editTokens(prompt: String): Int = (3800 - prompt.length / 3).coerceIn(300, 1200)
@@ -217,8 +220,8 @@ internal object GameStudio {
         return html.takeIf { "<" in it && (Regex("(?i)<script").containsMatchIn(it) || Regex("(?i)<canvas").containsMatchIn(it)) }
     }
 
-    /** Problems found without running the file. */
-    fun problems(html: String): List<String> = buildList {
+    /** Problems found without running the file; [sprites] (A05.41) the studio's picture names, to catch SPRITES.x that does not exist. */
+    fun problems(html: String, sprites: Set<String>? = null): List<String> = buildList {
         if (html.length > MAX_HTML) add("Mã quá dài (${html.length} ký tự), cần gọn hơn dưới 150 dòng.")
         val opens = Regex("(?i)<script").findAll(html).count()
         val closes = Regex("(?i)</script\\s*>").findAll(html).count()
@@ -228,6 +231,11 @@ internal object GameStudio {
             add("Dùng thư viện hoặc tệp từ mạng (bị chặn), hãy viết mã thuần trong tệp.")
         // A05.38: arrow keys only = unplayable on the phone (Tín: "thiếu nút di chuyển").
         if (steers.containsMatchIn(html) && !Regex("(?i)<button").containsMatchIn(html)) add(NO_BUTTONS)
+        if (sprites != null) {
+            val missing = Sprites.missing(html, sprites)
+            if (missing.isNotEmpty()) add("Không có ảnh " + missing.joinToString(", ") { "SPRITES.$it" } + " trong Xưởng đồ họa" +
+                (if (sprites.isEmpty()) "; vẽ bằng hình thay cho ảnh." else "; chỉ dùng: " + sprites.sorted().take(16).joinToString(", ") + "."))
+        }
     }
 
     const val NO_BUTTONS = "Game điều khiển bằng phím nhưng không có nút: điện thoại không có bàn phím, cần 4 nút <button> ◀ ▲ ▼ ▶ hiện ngay dưới canvas."
@@ -263,7 +271,7 @@ internal object GameStudio {
         return out
     }
 
-    private val feedback = Regex("""\b(game|tro choi|nut|di chuyen|duy chuyen|dieu khien|bam|cham|man hinh|toc do|diem|chet|thua|thang|level|man choi)\b""")
+    private val feedback = Regex("""\b(game|tro choi|nut|di chuyen|duy chuyen|dieu khien|bam|cham|man hinh|toc do|diem|chet|thua|thang|level|man choi|do hoa|sprite|hinh anh|dep hon)\b""")
 
     /**
      * A05.39, phone 00:22: "ko có nút duy chuyển" right after a game (chip closed or never shown) went to plain chat.

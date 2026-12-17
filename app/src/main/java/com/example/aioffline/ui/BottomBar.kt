@@ -19,6 +19,7 @@ internal enum class Tab(val label: String, val icon: ImageVector) {
     CHAT("Chat", AppIcons.Chat),
     TERMINAL("Terminal", AppIcons.Terminal),
     CODE("Kho mã", AppIcons.Code),
+    STUDIO("Xưởng", AppIcons.Studio),
     SETTINGS("Cài đặt", AppIcons.Settings)
 }
 

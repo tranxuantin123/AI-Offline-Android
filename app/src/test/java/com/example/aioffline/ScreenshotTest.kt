@@ -103,6 +103,17 @@ class ScreenshotTest {
             compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Bộ nhớ").performClick()
             shot("11-bo-nho-$suffix")
+            // A05.41 Xưởng: pictures, the editor, the AI panel, the games.
+            compose.onNodeWithText("Xưởng").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("chim")).fetchSemanticsNodes().isNotEmpty() }
+            shot("13-xuong-do-hoa-$suffix")
+            compose.onNodeWithText("chim").performClick()
+            shot("14-xuong-ve-$suffix")
+            compose.onNodeWithContentDescription("Thư viện ảnh").performClick()
+            compose.onNodeWithText("AI vẽ").performClick()
+            shot("15-xuong-ai-ve-$suffix")
+            compose.onNodeWithText("Game").performClick()
+            shot("16-xuong-game-$suffix")
             compose.onNodeWithText("Chat").performClick()
             compose.onNodeWithContentDescription("Công cụ").performClick()
             shot("12-cong-cu-$suffix")
