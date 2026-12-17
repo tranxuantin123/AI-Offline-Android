@@ -433,4 +433,5 @@
   - Công cụ tự bật (UiPrefs.toolsAuto, mặc định bật): mở app → nếu đã có quyền Internet + Termux + đọc tệp thì bật hết không hỏi; chưa có thì hỏi một lần "Luôn bật tất cả công cụ?". Bấm Hủy, tắt một công cụ, hoặc "Tắt tất cả" → ghi nhớ, không tự bật nữa. Chuyển lại Offline thì tự hành tự bật lại.
 - Tệp: ui/CodeHighlight.kt (mới), ui/MarkdownView.kt (màu, Chơi thử, LocalPlayHtml), GameStudio.kt (wantsNewGame), MainActivity.kt (toolsAuto, toolsOnIfAllowed, allToolsOff, playHtml, định tuyến game), UiState.kt (toolsAuto), build.gradle.kts (a05.34), CodeHighlightTest (mới, 3), AutoUiTest (+2), TaskCenterTest/ScreenshotTest (toolsAuto=false để không hiện hộp thoại).
 - Kiểm thử: 171/171 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.34.
+- GIT-VERIFIED A05.34: CI run 16 (commit e785203) apk/build/a05-native thành công; APK release 28.359.457 byte, SHA-256 ab8f557a7b0114eab0ea4849f5c93729874d7b75cb8ba511d36f3d60d156e1fa (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.34, có libaxt_qwen.so. Chưa LIVE.
 
