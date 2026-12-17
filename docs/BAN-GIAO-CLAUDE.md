@@ -1,7 +1,7 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
 ## Bản hiện tại: A05.23 (nhánh `claude/ui-chatgpt-20261216`) — đã hợp nhất PR #7 của GPT
-- Claude duyệt + hợp nhất 17/12 (TESTED 135/135 trên máy Claude, chưa LIVE). Claude sửa thêm: AutoTaskService luôn startForeground trước khi tự dừng (tránh app bị Android đóng khi lượt kết thúc quá nhanh); User-Agent tra cứu không chứa tên tài khoản/kho. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.23".
+- Claude duyệt + hợp nhất 17/12 (TESTED 135/135; GIT-VERIFIED: CI bba4f82 lần chạy 10, APK ký đúng, v1.3-a05.23; chưa LIVE). CI cần Robolectric tải android-all qua bản sao Google (đã cấu hình trong app/build.gradle.kts). Claude sửa thêm: AutoTaskService luôn startForeground trước khi tự dừng (tránh app bị Android đóng khi lượt kết thúc quá nhanh); User-Agent tra cứu không chứa tên tài khoản/kho. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.23".
 
 ## A05.23 — nhánh thử nghiệm GPT ngày 17/12/2026 (ghi chú gốc của GPT)
 
