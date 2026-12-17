@@ -408,4 +408,6 @@
 - Khuyến nghị: chỉ dùng Qwen3.5-9B (ô Lập trình), xóa ô Trò chuyện; trò chuyện sẽ chậm hơn 4B. Muốn nhanh thì dùng 4B cho cả hai.
 - Tệp: EmbeddedModels.kt (removeModel), ui/EmbeddedSettings.kt (nút Xóa + hộp xác nhận), MainActivity.kt (onRemove), build.gradle.kts (a05.32), OnDeviceTest (+1 oneModelServesBothChatAndCoding), ModelSlotRemoveTest (mới, Robolectric).
 - Kiểm thử: 161/161 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.32.
+- GIT-VERIFIED A05.32: CI run 14 (commit 4cbce99) apk/build/a05-native thành công; APK release 28.343.073 byte, SHA-256 2f50f55c12bcbf45935798361c8571af8bf67baaaa323c8215aca2cf93166ac3 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.32, có libaxt_qwen.so. Chưa LIVE.
+- Tín hỏi bản lớn hơn / "tầm 10g": 27B (~16,5 GB) và 35B-A3B (~21 GB) không vừa RAM trống (~9–10 GB của máy ~15 GB); 9B Q8_0 (~9,5 GB) vượt giới hạn nhập 8 GiB và chậm gần gấp đôi. Đã gợi ý Qwen3.5-9B Q6_K (~7,5 GB, vừa giới hạn) nếu muốn chính xác hơn, Q4_K_M nếu muốn nhanh. Không đổi mã.
 

@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.32 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.32 (TESTED 161/161, chưa LIVE): nút **Xóa** cho từng ô mô hình (có xác nhận); một ô trống thì mô hình còn lại dùng cho mọi việc; xóa hết thì về Termux. Tín muốn dùng một Qwen: khuyên Qwen3.5-9B ở ô Lập trình, xóa ô Trò chuyện.
+- A05.32 (TESTED 161/161, GIT-VERIFIED CI run 14 4cbce99 sha 2f50f55c…, chưa LIVE): nút **Xóa** cho từng ô mô hình (có xác nhận); một ô trống thì mô hình còn lại dùng cho mọi việc; xóa hết thì về Termux. Tín muốn dùng một Qwen: khuyên Qwen3.5-9B ở ô Lập trình, xóa ô Trò chuyện.
 - A05.31 (TESTED 159/159, GIT-VERIFIED CI run 13 1a6c972 sha 9d38a147…, chưa LIVE): app nhận thêm mô hình **Qwen3.5** (kiến trúc qwen35, trả lời không suy luận dài); hạn sinh chữ 3–10 phút theo độ dài. Khuyên Tín: Trò chuyện = Qwen3.5-4B Q4_K_M, Lập trình = Qwen3.5-9B Q4_K_M. Gemma 4 chưa hỗ trợ (khác mẫu lời nhắc).
 - Tín quyết định bỏ 2 Qwen cũ (Qwen3 1.7B, Qwen 7B). Nhập Qwen3.5 sẽ ghi đè ô cũ. Lệnh Termux mới: `ai-on --update --allow-run` (không A05_MODEL), xóa .gguf khỏi Download để Termux không nạp mô hình thứ hai.
 - A05.30 (TESTED 158/158, GIT-VERIFIED CI run 12 6130742 sha a35be522…, chưa LIVE): **Xưởng game** — "làm một game" → Qwen trong app viết 1 tệp HTML5, app chạy thử ngầm trong WebView (không mạng), gửi lỗi thật cho AI sửa ≤2 lần, lưu trong app; nút **Chơi thử**; nhãn "Sửa game" để sửa tiếp. Không cần Termux. Native cho phép 2048 token. Chặn AI lặp PLAN/lặp bước (dừng sau 3 lần). Mã: GameStudio.kt, ui/GameView.kt, MainActivity.buildGame.
