@@ -8,6 +8,7 @@
 
 ## Bản hiện tại: A05.31 (nhánh `claude/ui-chatgpt-20261216`)
 - A05.31 (TESTED 159/159, chưa LIVE): app nhận thêm mô hình **Qwen3.5** (kiến trúc qwen35, trả lời không suy luận dài); hạn sinh chữ 3–10 phút theo độ dài. Khuyên Tín: Trò chuyện = Qwen3.5-4B Q4_K_M, Lập trình = Qwen3.5-9B Q4_K_M. Gemma 4 chưa hỗ trợ (khác mẫu lời nhắc).
+- Tín quyết định bỏ 2 Qwen cũ (Qwen3 1.7B, Qwen 7B). Nhập Qwen3.5 sẽ ghi đè ô cũ. Lệnh Termux mới: `ai-on --update --allow-run` (không A05_MODEL), xóa .gguf khỏi Download để Termux không nạp mô hình thứ hai.
 - A05.30 (TESTED 158/158, GIT-VERIFIED CI run 12 6130742 sha a35be522…, chưa LIVE): **Xưởng game** — "làm một game" → Qwen trong app viết 1 tệp HTML5, app chạy thử ngầm trong WebView (không mạng), gửi lỗi thật cho AI sửa ≤2 lần, lưu trong app; nút **Chơi thử**; nhãn "Sửa game" để sửa tiếp. Không cần Termux. Native cho phép 2048 token. Chặn AI lặp PLAN/lặp bước (dừng sau 3 lần). Mã: GameStudio.kt, ui/GameView.kt, MainActivity.buildGame.
 
 ## A05.29 — đã hợp nhất PR #8 của GPT
