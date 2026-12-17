@@ -168,6 +168,9 @@ private fun AppRoot(
     var acceptAllEdits by remember { mutableStateOf(false) }
     /** Files the AI created in the current project run: changing them again is not overwriting the user's files. */
     val createdThisRun = remember { mutableSetOf<String>() }
+    /** A05.30 Xưởng game: the game the next messages change, and the game open in "Chơi thử". */
+    var activeGame by rememberSaveable { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
@@ -196,6 +199,7 @@ private fun AppRoot(
     fun partial(): (String) -> Unit { val t = turn.get(); return { s -> if (turn.get() == t) liveText.value = s } }
     fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
     val appContext = LocalContext.current.applicationContext
+    val games = remember { GameStore(java.io.File(appContext.filesDir, "games")) }
     val speaker = remember { Speaker(appContext) }
     val notebook = remember { ProjectNotebook(appContext) }
     val night = remember { NightQueue(appContext) }
@@ -315,6 +319,7 @@ private fun AppRoot(
         messages.clear()
         conversation?.messages?.forEach { messages += ChatMessage(nextMessageId++, it.text, it.fromUser, it.source) }
         currentId = conversation?.id
+        activeGame = null
         projectCheckpoint = conversation?.project
         lookupStarted = 0L
     }
@@ -638,8 +643,85 @@ private fun AppRoot(
         }
     }
 
+    /** One whole-file answer: in-app Qwen (no Termux), or GPT through the gateway only when the user chose a GPT mode. */
+    suspend fun writeGame(prompt: String): AssistantReply? {
+        val number = turn.get()
+        return when {
+            embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
+                val r = runCatching {
+                    embedded.inferWhile(true, listOf(Turn("user", prompt)), partial(), { turn.get() == number }, GameStudio.tokensFor(prompt))
+                }.getOrElse { ModelResult(error = "Mã game quá dài cho Qwen trên máy, hãy yêu cầu game nhỏ hơn.") }
+                r.text?.let { AssistantReply(it, "AI trong ứng dụng") } ?: AssistantReply(r.error, "Cục bộ")
+            }
+            mode != AssistantMode.OFFLINE -> withContext(Dispatchers.IO) {
+                val r = runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
+                    .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") }
+                r.text?.let { AssistantReply(it, "GPT trực tuyến") } ?: AssistantReply(r.error, "Cục bộ")
+            }
+            else -> null
+        }
+    }
+
+    /** Write → run in the sandbox → send the real errors back → rewrite (at most twice) → save in the app. */
+    suspend fun buildGame(request: String, slug: String, prompt: String, previous: String?) {
+        val reply = writeGame(prompt)
+        if (reply == null) {
+            messages += ChatMessage(nextMessageId++, "Xưởng game cần Qwen chạy trong ứng dụng (không cần Termux): **Cài đặt → Qwen trong ứng dụng** → nhập tệp GGUF → chọn **Trực tiếp**. " +
+                "Nên nhập thêm Qwen2.5-Coder ở ô **Lập trình** để code tốt hơn.", false, "Xưởng game")
+            return
+        }
+        var html = GameStudio.extract(reply.text)
+        if (html == null) {
+            liveText.value = ""
+            messages += ChatMessage(nextMessageId++, "AI chưa viết ra mã game (${reply.source}).\n\n${reply.text.take(300)}\n\n" +
+                "Thử lại, yêu cầu game đơn giản hơn, hoặc nhập mô hình **Lập trình** (Qwen2.5-Coder) ở Cài đặt.", false, "Xưởng game")
+            return
+        }
+        var errors: List<String> = emptyList()
+        for (attempt in 0..GameStudio.MAX_FIXES) {
+            errors = GameStudio.problems(html!!).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, html!!) }
+            if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES) break
+            liveText.value = ""
+            messages += ChatMessage(nextMessageId++, "Chạy thử thấy lỗi: ${errors.first()}\nAI đang sửa (lần ${attempt + 1}/${GameStudio.MAX_FIXES})…", false, "Xưởng game")
+            persist()
+            html = writeGame(GameStudio.fixPrompt(request, html!!, errors))?.let { GameStudio.extract(it.text) } ?: break
+        }
+        val code = html!!
+        withContext(Dispatchers.IO) { games.save(slug, code) }
+        activeGame = slug
+        liveText.value = ""
+        val check = if (errors.isEmpty()) "Chạy thử: không thấy lỗi." else "Còn lỗi: ${errors.first()}"
+        messages += ChatMessage(nextMessageId++, "${if (previous == null) "Đã tạo" else "Đã sửa"} game **$slug** (${GameStudio.lines(code)} dòng, lưu trong app, không cần Termux).\n" +
+            "$check\nBấm **Chơi thử**. Nhắn tiếp để sửa game, ví dụ: *cho rắn chạy chậm hơn*. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện.",
+            false, "Xưởng game · $slug" + took())
+    }
+
+    fun startGame(request: String) {
+        agentOn = false; webOn = false; projectOn = false
+        persist()
+        runTurn {
+            val slug = GameStudio.slug(request, withContext(Dispatchers.IO) { games.list() })
+            messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${request.take(80)}* chạy ngay trong app (không cần Termux). " +
+                "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
+            buildGame(request, slug, GameStudio.createPrompt(request), null)
+        }
+    }
+
+    fun improveGame(slug: String, change: String) {
+        val html = games.load(slug)
+        if (html == null) {
+            activeGame = null
+            messages += ChatMessage(nextMessageId++, "Không tìm thấy game $slug trong app.", false, "Xưởng game")
+            persist()
+            return
+        }
+        persist()
+        runTurn { buildGame(change, slug, GameStudio.improvePrompt(change, html), html) }
+    }
+
     /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
     fun startNewProject(request: String) {
+        if (GameStudio.isWebGame(request)) { startGame(request); return }
         if (!permissions.allows(AiPermission.READ_FILES) || permissions.paused) {
             pendingNewProject = request
             askProject = true
@@ -678,6 +760,11 @@ private fun AppRoot(
             // "làm một game", "tự tạo dự án đi": the AI creates the project itself in Termux, no Kho mã steps.
             val earlier = messages.dropLast(1).filter { it.fromUser }.map { it.text }
             startNewProject(ChatIntent.newProjectRequest(question, earlier))
+            return
+        }
+        val game = activeGame
+        if (game != null && !restore && !hasAttachment && !useProject) {
+            improveGame(game, question)
             return
         }
         val intent = if (!toolsOn) detected else null
@@ -827,6 +914,13 @@ private fun AppRoot(
                 autoOn = autoEnabled(),
                 onToggleAuto = { if (autoOn) autoOn = false else askAuto = true },
                 onTasks = { showTasks = true },
+                gameLabel = activeGame,
+                onClearGame = { activeGame = null },
+                onPlayGame = { slug ->
+                    val html = games.load(slug)
+                    if (html != null) playing = slug to html
+                    else { messages += ChatMessage(nextMessageId++, "Game $slug không còn trong app.", false, "Xưởng game"); persist() }
+                },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
                     if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (webOn) { autoOn = false; agentOn = false; projectOn = false } } else askInternet = true
@@ -1047,6 +1141,18 @@ private fun AppRoot(
         }
     }
 
+    playing?.let { (slug, html) ->
+        com.example.aioffline.ui.GameScreen(slug, html,
+            onFix = { errors ->
+                playing = null
+                if (!responding) {
+                    activeGame = slug
+                    messages += ChatMessage(nextMessageId++, "Sửa lỗi game $slug", true)
+                    improveGame(slug, "Sửa lỗi khi chạy: " + errors.joinToString("; "))
+                }
+            },
+            onDismiss = { playing = null })
+    }
     if (showTasks && autoAvailable) com.example.aioffline.ui.TaskCenter(
         projectCheckpoint, notebook, night, embedded, autoEnabled(), permissions.allows(AiPermission.READ_FILES),
         repoState.repo.takeIf { onGitHub() }, repoState.ref.takeIf { onGitHub() },

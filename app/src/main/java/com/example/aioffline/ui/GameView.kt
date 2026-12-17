@@ -1,0 +1,123 @@
+package com.example.aioffline.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import kotlin.coroutines.resume
+
+/**
+ * A05.30: the AI's game runs in a sandboxed WebView: JavaScript on, but no network, no files,
+ * no navigation and no bridge to the app. Uncaught errors are collected for the AI to fix.
+ */
+internal object GameSandbox {
+    private const val BASE = "https://game.axt.invalid/"
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun configure(web: WebView, onError: (String) -> Unit) {
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true          // high scores in localStorage
+            blockNetworkLoads = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            mediaPlaybackRequiresUserGesture = true
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            // Anything the page asks for besides itself gets an empty answer (no network, no files).
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
+                WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                    onError("dòng ${m.lineNumber()}: ${m.message().take(200)}")
+                return true
+            }
+        }
+    }
+
+    fun load(web: WebView, html: String) = web.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null)
+
+    /** Runs the game off screen for a moment, presses a key and taps, and returns the JavaScript errors seen. */
+    suspend fun check(context: Context, html: String, waitMs: Long = 2500): List<String> = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { cont ->
+            val errors = mutableListOf<String>()
+            val web = WebView(context)
+            val handler = Handler(Looper.getMainLooper())
+            var done = false
+            fun finish() {
+                if (done) return
+                done = true
+                web.stopLoading(); web.destroy()
+                if (cont.isActive) cont.resume(errors.distinct().take(5))
+            }
+            configure(web) { errors += it }
+            web.layout(0, 0, 720, 1280)
+            load(web, html)
+            handler.postDelayed({
+                if (!done) web.evaluateJavascript(
+                    "try{var c=document.querySelector('canvas')||document.body;" +
+                        "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',keyCode:39,bubbles:true}));" +
+                        "c.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:300}));}catch(e){console.error(String(e))}", null
+                )
+            }, waitMs / 2)
+            handler.postDelayed({ finish() }, waitMs)
+            cont.invokeOnCancellation { handler.post { finish() } }
+        }
+    }
+}
+
+/** Full screen "Chơi thử": the game, its errors (if any) and a button to let the AI fix them. */
+@Composable
+internal fun GameScreen(name: String, html: String, onFix: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    val c = LocalChatColors.current
+    val errors = remember(html) { mutableStateListOf<String>() }
+    var reload by remember { mutableIntStateOf(0) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(c.background)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1)
+                PillButton("Chơi lại") { errors.clear(); reload++ }
+                Spacer(Modifier.width(8.dp))
+                PillButton("Đóng", onClick = onDismiss)
+            }
+            if (errors.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("Lỗi khi chạy: " + errors.first(), style = MaterialTheme.typography.bodySmall,
+                    color = com.example.aioffline.StatusLight.RED.color(), maxLines = 3)
+                PillButton("AI sửa lỗi này", primary = true) { onFix(errors.distinct().take(4)) }
+            }
+            key(reload) {
+                AndroidView(
+                    factory = { ctx -> WebView(ctx).also { web -> GameSandbox.configure(web) { e -> if (e !in errors) errors += e }; GameSandbox.load(web, html) } },
+                    onRelease = { it.destroy() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}

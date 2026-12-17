@@ -6,7 +6,10 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.29 (nhánh `claude/ui-chatgpt-20261216`) — đã hợp nhất PR #8 của GPT
+## Bản hiện tại: A05.30 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.30 (TESTED 158/158, chưa LIVE): **Xưởng game** — "làm một game" → Qwen trong app viết 1 tệp HTML5, app chạy thử ngầm trong WebView (không mạng), gửi lỗi thật cho AI sửa ≤2 lần, lưu trong app; nút **Chơi thử**; nhãn "Sửa game" để sửa tiếp. Không cần Termux. Native cho phép 2048 token. Chặn AI lặp PLAN/lặp bước (dừng sau 3 lần). Mã: GameStudio.kt, ui/GameView.kt, MainActivity.buildGame.
+
+## A05.29 — đã hợp nhất PR #8 của GPT
 - Claude duyệt + hợp nhất 17/12 (TESTED 152/152; GIT-VERIFIED: CI 82581fd lần chạy 11, APK ký đúng, v1.3-a05.29; chưa LIVE). Chat → + → Nhiệm vụ: tiếp tục dự án, hẹn giờ một lần (chỉ đọc/lập kế hoạch), kiểm tra GitHub Actions + AI đề xuất sửa theo chú thích lỗi, tự quản RAM/pin/nhiệt cho Qwen, đối chiếu Wikipedia + Wikidata, "Đọc web" liên kết tài liệu. Claude sửa thêm: tệp AI vừa tạo trong lượt không bị hỏi lại như ghi đè. Chi tiết: PROGRESS.md mục "Claude duyệt + hợp nhất A05.29".
 
 ## A05.23 — đã hợp nhất PR #7 của GPT

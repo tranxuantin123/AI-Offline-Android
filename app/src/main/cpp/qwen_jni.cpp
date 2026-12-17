@@ -105,7 +105,8 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         env->GetByteArrayRegion(input, 0, n, reinterpret_cast<jbyte *>(prompt.data()));
         if (env->ExceptionCheck()) return nullptr;
         const int wanted = llama_tokenize(vocab, prompt.data(), n, nullptr, 0, false, true);
-        const int max_new = std::clamp<int>(limit, 1, 768);
+        // A05.30: up to 2048 new tokens so one whole game file fits (chat keeps 512/768 from Kotlin).
+        const int max_new = std::clamp<int>(limit, 1, 2048);
         if (wanted >= 0 || wanted < -(CTX - max_new)) {
             fail(env, "Prompt exceeds context", "java/lang/IllegalArgumentException"); return nullptr;
         }

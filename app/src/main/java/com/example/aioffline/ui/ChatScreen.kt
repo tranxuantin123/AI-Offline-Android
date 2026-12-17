@@ -96,6 +96,9 @@ internal fun ChatScreen(
     autoOn: Boolean = false,
     onToggleAuto: () -> Unit = {},
     onTasks: () -> Unit = {},
+    gameLabel: String? = null,
+    onClearGame: () -> Unit = {},
+    onPlayGame: (String) -> Unit = {},
     attachment: String? = null,
     onClearAttachment: () -> Unit = {},
     agentOn: Boolean = false,
@@ -190,7 +193,8 @@ internal fun ChatScreen(
                     if (m.fromUser) UserBubble(m.text)
                     else AssistantMessage(m, onAnimationDone, projectOn, onToggleProject, onOpenCode, speakingId == m.id,
                         changesWaiting = m.changeActions && m.id == pendingChangesId && !responding,
-                        onSendChanges = onSendChanges, onDiscardChanges = onDiscardChanges) { onSpeak(m) }
+                        onSendChanges = onSendChanges, onDiscardChanges = onDiscardChanges,
+                        onPlayGame = onPlayGame) { onSpeak(m) }
                 }
             }
         }
@@ -217,6 +221,17 @@ internal fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Text(if (attachment == null) "AI tự hành · Qwen + tra cứu" else "AI tự hành · tệp không gửi lên web",
                     style = MaterialTheme.typography.labelMedium, color = c.text)
+                Spacer(Modifier.width(6.dp))
+                Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            }
+            if (gameLabel != null && attachment == null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.composer)
+                    .clickable(enabled = !responding, onClick = onClearGame).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Sửa game: $gameLabel", style = MaterialTheme.typography.labelMedium, color = c.text)
                 Spacer(Modifier.width(6.dp))
                 Text("✕", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
@@ -336,7 +351,7 @@ internal fun ChatScreen(
                     }
                 }
                 Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+                    if (input.isEmpty()) Text(when { attachment != null -> "Hỏi về nội dung đính kèm"; gameLabel != null -> "Nhắn để sửa game"; agentOn -> "Giao việc cho AI (dùng Terminal)"; projectOn -> "Giao việc trong dự án"; autoOn -> "Hỏi hoặc tạo dự án mới"; webOn -> "Hỏi và tra cứu web"; else -> "Nhắn tin" }, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
                     BasicTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
@@ -408,6 +423,9 @@ private fun rememberTypewriter(full: String, animate: Boolean, onDone: () -> Uni
     return if (shown >= full.length) full else full.substring(0, shown)
 }
 
+/** A05.30: the source of a Xưởng game message ("Xưởng game · <slug> • time") carries the game to open. */
+internal const val GAME_SOURCE = "Xưởng game · "
+
 @Composable
 private fun AssistantMessage(
     m: ChatMessage,
@@ -419,6 +437,7 @@ private fun AssistantMessage(
     changesWaiting: Boolean = false,
     onSendChanges: () -> Unit = {},
     onDiscardChanges: () -> Unit = {},
+    onPlayGame: (String) -> Unit = {},
     onSpeak: () -> Unit = {}
 ) {
     val c = LocalChatColors.current
@@ -432,6 +451,12 @@ private fun AssistantMessage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 PillButton(if (projectOn) "Đã bật AI đọc & sửa" else "Bật AI đọc & sửa dự án", primary = !projectOn, enabled = !projectOn, onClick = onToggleProject)
                 PillButton("Mở Kho mã", onClick = onOpenCode)
+            }
+        }
+        val game = m.source.takeIf { it.startsWith(GAME_SOURCE) }?.removePrefix(GAME_SOURCE)?.substringBefore(' ')
+        if (shown.length == m.text.length && game != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                PillButton("Chơi thử", primary = true) { onPlayGame(game) }
             }
         }
         if (shown.length == m.text.length && changesWaiting) {

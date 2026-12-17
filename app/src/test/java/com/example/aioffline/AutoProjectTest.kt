@@ -109,4 +109,11 @@ class AutoProjectTest {
         runScript(seed + "Xong", auto = false)
         assertTrue(tests.isEmpty())
     }
+
+    @Test fun repeatedPlanIsNudgedThenTheRunStops() = runBlocking {
+        val result = runScript(List(3) { "PLAN Đọc cấu trúc thư mục và xác định dự án cần làm việc." }, auto = false)
+        assertTrue(turns[2].contains("ĐÃ CÓ KẾ HOẠCH"))
+        assertTrue(result!!.text.contains("lặp lại cùng một bước"))
+        assertTrue(tests.isEmpty() && folder.files.isEmpty())
+    }
 }

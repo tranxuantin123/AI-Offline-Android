@@ -24,6 +24,8 @@ internal object ProjectAgent {
     const val MAX_STEPS = 24
     const val MAX_WRITES = 10
     const val MAX_TESTS = 3
+    /** The same step this many times in a row ends the run (a small model looping). */
+    const val MAX_REPEATS = 3
     const val VIEW_CHARS = 900
     private const val LIMIT = 1990
 
@@ -310,6 +312,9 @@ internal class ProjectRunner(
             onCheckpoint(ProjectCheckpoint(root, task.take(300), (resume?.recent.orEmpty() + done).takeLast(8), verification(), steps, finished.toSet()))
         }
         checkpoint()
+        var plans = 0
+        var lastLabel = ""
+        var repeats = 0
         while (true) {
             if (!canRead()) { say("Quyền đọc tệp đã tắt, AI dừng.", "Dự án"); return null }
             val reply = ask(prompt)
@@ -343,13 +348,25 @@ internal class ProjectRunner(
             }
             if (!canRead()) { say("Quyền đọc tệp đã tắt, AI dừng.", "Dự án"); return null }
             val label = ProjectAgent.label(action, root, home)
+            // A small model can repeat one step forever ("Kế hoạch: …" x24): stop after the third identical step.
+            // Tests have their own limit (MAX_TESTS), so only other steps count here.
+            repeats = if (action !is ProjectAction.Test && label == lastLabel) repeats + 1 else 1
+            lastLabel = label
+            if (repeats >= ProjectAgent.MAX_REPEATS) {
+                checkpoint()
+                return reply.copy(text = "AI lặp lại cùng một bước ($label) ${ProjectAgent.MAX_REPEATS} lần nên mình dừng để không tốn thời gian.\n" +
+                    "Mô hình hiện tại quá nhỏ cho việc này: nhập mô hình **Lập trình** (Qwen2.5-Coder) ở Cài đặt, hoặc giao việc cụ thể hơn.\n\n" +
+                    "Tiến độ: ${done.size} bước, $writes thay đổi, $tests lần kiểm thử.\nKết quả xác minh: ${verification()}.")
+            }
             var stop = false
             var wrote = false
             fun inside(p: String) = ProjectAgent.resolve(root, home, p)
             val outside = "Chỉ làm việc trong thư mục dự án."
             val view: String = try {
                 when (action) {
-                    is ProjectAction.Plan -> "Kế hoạch đã ghi trong cuộc trò chuyện. Tiếp tục thực hiện."
+                    is ProjectAction.Plan -> if (++plans == 1) "Kế hoạch đã ghi trong cuộc trò chuyện. Tiếp tục thực hiện."
+                        else "ĐÃ CÓ KẾ HOẠCH, KHÔNG viết PLAN nữa. Làm ngay bước tiếp theo: " +
+                            (if (requireNewFolder && !newProject) "NEW <tên-ngắn>." else "LIST . hoặc READ <tệp> hoặc CREATE <tệp>.")
                     is ProjectAction.NewProject, is ProjectAction.Mkdir -> {
                         val isNew = action is ProjectAction.NewProject
                         val path = if (action is ProjectAction.NewProject) action.name else (action as ProjectAction.Mkdir).path

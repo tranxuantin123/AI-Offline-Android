@@ -142,9 +142,10 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     }
 
     override fun infer(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit): ModelResult =
-        inferWhile(coding, turns, onPartial) { true }
+        inferWhile(coding, turns, onPartial, active = { true })
 
-    fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean): ModelResult {
+    /** [maxTokens]: a longer answer than chat (A05.30 Xưởng game writes a whole file; the native limit is 2048). */
+    fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean, maxTokens: Int? = null): ModelResult {
         if (!QwenNative.available) return ModelResult(error = "APK chưa có bộ máy Qwen trực tiếp; chọn lại Termux trong Cài đặt.")
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
         stopped = false
@@ -171,7 +172,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             // Keep newest user turn; first try context with history, then retry with just the latest turn
             // only if native reports context overflow (before decoding).
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
-            val tokens = if (coding) 768 else 512
+            val tokens = maxTokens?.coerceIn(64, 2048) ?: if (coding) 768 else 512
             val qwen3 = architecture == "qwen3"
             if (stopped || !active()) return ModelResult(error = STOPPED)
             // Show the answer as it is written; stop when "Dừng" was pressed.
@@ -198,7 +199,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 // Never pass a truncated CREATE/EDIT action to an agent.
                 return ModelResult(error = it)
             }
-            val reply = Utf8.complete(bytes).trim().take(8000)
+            val reply = Utf8.complete(bytes).trim().take(if (maxTokens != null) 16_000 else 8000)
             if (reply.isBlank()) return ModelResult(error = if (stopped) STOPPED else "Qwen không tạo câu trả lời. Hãy thử lại.")
             onPartial(reply)
             return ModelResult(reply)
