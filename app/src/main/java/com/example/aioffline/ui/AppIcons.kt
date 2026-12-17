@@ -87,6 +87,13 @@ internal object AppIcons {
         moveTo(4.5f, 6f); lineTo(4.6f, 6f); moveTo(4.5f, 12f); lineTo(4.6f, 12f); moveTo(4.5f, 18f); lineTo(4.6f, 18f)
     }
     val Stop = line("stop") { moveTo(7f, 7f); lineTo(17f, 7f); lineTo(17f, 17f); lineTo(7f, 17f); close() }
+    val Image = line("image") {
+        moveTo(5f, 4f); lineTo(19f, 4f); arcTo(2f, 2f, 0f, false, true, 21f, 6f); lineTo(21f, 18f)
+        arcTo(2f, 2f, 0f, false, true, 19f, 20f); lineTo(5f, 20f); arcTo(2f, 2f, 0f, false, true, 3f, 18f); lineTo(3f, 6f)
+        arcTo(2f, 2f, 0f, false, true, 5f, 4f); close()
+        moveTo(3.5f, 16.5f); lineTo(8.5f, 11.5f); lineTo(13f, 16f); lineTo(16f, 13f); lineTo(20.5f, 17.5f)
+        moveTo(15.5f, 8.5f); lineTo(15.6f, 8.5f)
+    }
     val Mic = line("mic") {
         moveTo(9f, 6f); arcTo(3f, 3f, 0f, false, true, 15f, 6f); lineTo(15f, 11f); arcTo(3f, 3f, 0f, false, true, 9f, 11f); close()
         moveTo(5.5f, 11f); arcTo(6.5f, 6.5f, 0f, false, false, 18.5f, 11f)

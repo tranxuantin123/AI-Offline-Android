@@ -241,3 +241,14 @@
 - Giọng nói: nút mic ở ô nhập (màn hình nói của Android, tiếng Việt, ưu tiên ngoại tuyến; chữ vào ô nhập để xem trước khi gửi); nút loa dưới câu trả lời đọc to bằng Text-to-speech tiếng Việt (bỏ khối mã, liên kết; chia đoạn), bấm lại để dừng; báo nếu máy chưa có giọng Tiếng Việt.
 - Ảnh: chưa làm — chờ Tín chọn cách (đọc chữ trong ảnh ngoại tuyến / mô hình nhìn ảnh Qwen-VL trong app / gửi GPT).
 - Kiểm thử: app 96/96 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; VoiceAndTimingTest 4 (UTF-8 cắt giữa ký tự ở mọi vị trí, nhãn thời gian, văn bản đọc, chia đoạn). Ảnh render Robolectric: menu có Bộ nhớ, ô nhập có mic, câu trả lời có loa, thanh dưới 4 mục. APK v1.3-a05.16 native arm64, 13.475.546 byte, SHA-256 8cc500df020b5aa162f4471a12d247732eff42f95e9d22be1914cb0b8f963d3d, chứng chỉ a420f913…3b1a (cài đè được); .so có 5 hàm JNI. Chưa LIVE.
+
+### Quyết định 17/12 (Tín: "Cách nào ok" → Claude chọn)
+- AI tự build APK: qua GitHub Actions (AI đẩy mã → Actions build APK đầy đủ có Qwen native, ký khóa cũ từ GitHub Secrets → app tải về cài). Chưa làm; cần Tín đồng ý lưu khóa ký vào GitHub Secrets (mã hóa, không công khai).
+- Ảnh: đọc chữ trong ảnh ngoại tuyến (ML Kit, có tiếng Việt) trước; Qwen-VL/GPT để sau.
+
+### A05.17 — Đọc chữ trong ảnh (17/12/2026, Claude) — TESTED
+- "+" → "Ảnh: đọc chữ trong ảnh": bộ chọn ảnh Android (không cần quyền) → ML Kit Text Recognition v2 (mô hình nằm trong APK, chạy trên máy, chữ Latin gồm tiếng Việt) → đính kèm "Ảnh: N ký tự chữ" cho câu hỏi kế tiếp; lời nhắc gửi AI ≤2000 ký tự (chữ ≤1500, báo "đã cắt bớt"). AI không thấy hình, chỉ thấy chữ. Báo "Không thấy chữ trong ảnh." / "Không đọc được ảnh này.".
+- `ChatAttachment.needs` cho phép null (nội dung người dùng tự chọn, không cần quyền AI).
+- Riêng tư: ML Kit mặc định gửi thống kê sử dụng ẩn danh về Google (Google Data Transport); manifest gỡ `TransportBackendDiscovery` (tools:node="remove") → không có nơi gửi, sự kiện bị bỏ trước khi lưu. Đã kiểm tra manifest gộp không còn backend.
+- APK tăng từ ~13,5 MB lên 27,9 MB (thư viện đọc chữ ML Kit ~11 MB + mô hình), lớn hơn ước tính 4 MB ban đầu.
+- Kiểm thử: app 98/98 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; ImageTextTest 2. APK v1.3-a05.17 native arm64, 27.882.895 byte, SHA-256 a769c24be5fdf05e97d3340d45ffb660aa2cb4641634600b530b2f59beb02dd6, chứng chỉ a420f913…3b1a (cài đè được). Chưa LIVE.

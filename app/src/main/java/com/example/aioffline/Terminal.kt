@@ -15,7 +15,8 @@ internal data class RunResult(
 )
 
 /** Something attached to the next chat message (a GitHub file, a terminal result); used once. */
-internal class ChatAttachment(val label: String, val needs: AiPermission, val prompt: (String) -> String)
+/** [needs] null: content the user picked themselves (e.g. a photo), no AI permission needed. */
+internal class ChatAttachment(val label: String, val needs: AiPermission?, val prompt: (String) -> String)
 
 internal object Terminal {
     const val DEFAULT_TIMEOUT = 300

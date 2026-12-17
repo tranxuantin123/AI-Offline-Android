@@ -67,7 +67,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a05Native) "-a05.16" else "-a05.16-lite"
+            versionNameSuffix = if (a05Native) "-a05.17" else "-a05.17-lite"
             matchingFallbacks += listOf("debug")
         }
     }
@@ -95,6 +95,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // Text in photos, offline (model bundled in the APK; Latin script incl. Vietnamese).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")
     // UI screenshots on the JVM (Robolectric native graphics); test-only, not packaged in the APK.

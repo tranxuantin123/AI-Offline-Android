@@ -13,6 +13,9 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Job
@@ -172,6 +175,21 @@ private fun AppRoot(
     val appContext = LocalContext.current.applicationContext
     val speaker = remember { Speaker(appContext) }
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    // Photo → text on the phone (ML Kit); the text goes with the next question as an attachment.
+    var imageNotice by remember { mutableStateOf<String?>(null) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            imageNotice = "Đang đọc chữ trong ảnh…"
+            scope.launch {
+                val text = runCatching { ImageText.read(appContext, uri) }.getOrNull()?.trim()
+                imageNotice = when {
+                    text == null -> "Không đọc được ảnh này."
+                    text.isEmpty() -> "Không thấy chữ trong ảnh."
+                    else -> { attachment = ChatAttachment(ImageText.label(text), null) { q -> ImageText.prompt(text, q) }; null }
+                }
+            }
+        }
+    }
     fun selectMode(m: AssistantMode) {
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
@@ -332,7 +350,7 @@ private fun AppRoot(
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
-        val attached = attachment?.takeIf { permissions.allows(it.needs) }
+        val attached = attachment?.takeIf { it.needs == null || permissions.allows(it.needs) }
         attachment = null
         messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
         val projectReady = projectOn && permissions.allows(AiPermission.READ_FILES)
@@ -511,7 +529,11 @@ private fun AppRoot(
                 onStop = ::stopReply,
                 speakingId = speaker.speakingId,
                 onSpeak = { m -> speaker.toggle(m.id, m.text) },
-                notice = speaker.error,
+                notice = imageNotice ?: speaker.error,
+                onPickImage = {
+                    imageNotice = null
+                    pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 onSend = ::send,
                 onAnimationDone = { id ->
                     val i = messages.indexOfFirst { it.id == id }

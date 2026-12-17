@@ -105,6 +105,7 @@ internal fun ChatScreen(
     speakingId: Long? = null,
     onSpeak: (ChatMessage) -> Unit = {},
     notice: String? = null,
+    onPickImage: () -> Unit = {},
     onSend: (String) -> Unit,
     onAnimationDone: (Long) -> Unit
 ) {
@@ -243,6 +244,16 @@ internal fun ChatScreen(
                         contentAlignment = Alignment.Center
                     ) { Icon(AppIcons.Plus, "Công cụ", tint = c.text, modifier = Modifier.size(22.dp)) }
                     DropdownMenu(expanded = tools, onDismissRequest = { tools = false }, modifier = Modifier.background(c.drawer)) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Image, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("Ảnh: đọc chữ trong ảnh", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("Chọn ảnh, AI trả lời về chữ trong ảnh (không cần mạng)", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            onClick = { tools = false; onPickImage() }
+                        )
                         DropdownMenuItem(
                             leadingIcon = { Icon(AppIcons.Globe, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             text = {
