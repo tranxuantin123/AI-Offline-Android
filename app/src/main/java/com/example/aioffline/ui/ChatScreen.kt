@@ -95,6 +95,7 @@ internal fun ChatScreen(
     autoAvailable: Boolean = false,
     autoOn: Boolean = false,
     onToggleAuto: () -> Unit = {},
+    onTasks: () -> Unit = {},
     attachment: String? = null,
     onClearAttachment: () -> Unit = {},
     agentOn: Boolean = false,
@@ -276,6 +277,16 @@ internal fun ChatScreen(
                             },
                             trailingIcon = { if (autoOn) Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
                             onClick = { tools = false; onToggleAuto() }
+                        )
+                        if (autoAvailable) DropdownMenuItem(
+                            leadingIcon = { Icon(AppIcons.Check, null, tint = c.text, modifier = Modifier.size(20.dp)) },
+                            text = {
+                                Column {
+                                    Text("Nhiệm vụ", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                    Text("Tiếp tục, hẹn giờ và kiểm tra bản dựng", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                                }
+                            },
+                            onClick = { tools = false; onTasks() }
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(AppIcons.Image, null, tint = c.text, modifier = Modifier.size(20.dp)) },

@@ -144,7 +144,7 @@ internal object ProjectAgent {
     fun resumePrompt(checkpoint: ProjectCheckpoint, project: String, view: String): String {
         val head = "Tiếp tục dự án ${project.take(120)}. Nhiệm vụ: ${checkpoint.task.take(300)}\n$RULES\n" +
             "Không dùng NEW: dự án đã tồn tại. READ lại trước EDIT. Kiểm thử lại nếu cần.\n" +
-            "Tiến độ đã lưu (đọc lại tệp để xác minh):\n" + checkpoint.recent.takeLast(3).joinToString("\n") { it.take(80) } +
+            "Tiến độ đã lưu (đọc lại tệp để xác minh): ${checkpoint.progress()}\n" + checkpoint.recent.takeLast(3).joinToString("\n") { it.take(80) } +
             "\nKiểm thử lần trước: ${checkpoint.verification.take(80)}\nThư mục hiện tại:\n"
         return (head + view.take(maxOf(0, LIMIT - head.length))).take(LIMIT)
     }
@@ -256,7 +256,8 @@ internal class ProjectRunner(
     private val runTest: suspend (command: String, root: String) -> RunResult? = { _, _ -> RunResult(error = "Chưa bật kiểm thử qua Terminal.") },
     private val onCheckpoint: (ProjectCheckpoint) -> Unit = {},
     private val autoVerify: Boolean = false,
-    private val requireNewFolder: Boolean = false
+    private val requireNewFolder: Boolean = false,
+    private val observe: (String, List<FsEntry>) -> String = { _, _ -> "" }
 ) {
     private val io = kotlinx.coroutines.Dispatchers.IO
     private suspend fun <T> gw(block: () -> T): T = kotlinx.coroutines.withContext(io) { block() }
@@ -282,7 +283,15 @@ internal class ProjectRunner(
             }
             say("Đã đọc thư mục: $known", "Dự án")
         }
-        val listing = "Nhận diện: $known\n" + ProjectAgent.listingView(start, root)
+        val steps = resume?.steps?.takeIf { it.isNotEmpty() } ?: Milestone.plan(task, requireNewFolder)
+        val finished = resume?.done.orEmpty().toMutableSet().apply {
+            add(Milestone.SCAN)
+            remove(Milestone.CHECK) // prior tests do not validate this run
+        }
+        val index = start.entries.toMutableList()
+        val memory = if (root == home || requireNewFolder) "" else observe(root, index)
+        val plan = if (autoVerify) "Các bước: " + steps.joinToString(" → ") { it.label } + "\n" else ""
+        val listing = "Nhận diện: $known\n" + plan + memory + ProjectAgent.listingView(start, root)
         var prompt = if (resume == null) ProjectAgent.firstPrompt(task, project, listing) else ProjectAgent.resumePrompt(resume, project, listing)
         val done = mutableListOf<String>()
         val seen = mutableMapOf<String, String>()   // file -> hash when the AI last read or wrote it
@@ -298,7 +307,7 @@ internal class ProjectRunner(
         fun verification(): String = if (lastTest == null) "CHƯA KIỂM THỬ TRONG LƯỢT NÀY" else if (changedSinceTest) "ĐÃ SỬA SAU KIỂM THỬ — cần chạy lại" else lastTest!!
         fun checkpoint() {
             if (requireNewFolder && !newProject) return
-            onCheckpoint(ProjectCheckpoint(root, task.take(300), (resume?.recent.orEmpty() + done).takeLast(8), verification()))
+            onCheckpoint(ProjectCheckpoint(root, task.take(300), (resume?.recent.orEmpty() + done).takeLast(8), verification(), steps, finished.toSet()))
         }
         checkpoint()
         while (true) {
@@ -359,6 +368,8 @@ internal class ProjectRunner(
                                 if (isNew) {
                                     root = created; project = LocalFiles.label(root, home); newProject = true
                                     seen.clear(); profile = null
+                                    finished += Milestone.FOLDER
+                                    index.clear()
                                 }
                                 "Đã tạo thư mục. Thư mục làm việc: $project."
                             }
@@ -375,6 +386,7 @@ internal class ProjectRunner(
                                 tests++
                                 val status = ProjectAgent.testStatus(result, action.profile)
                                 lastTest = status; changedSinceTest = false
+                                if (status == "PASS") finished += Milestone.CHECK else finished -= Milestone.CHECK
                                 profile = action.profile
                                 repairHint = result.output.takeLast(650)
                                 reminderSent = false
@@ -443,6 +455,7 @@ internal class ProjectRunner(
             if (stop) return null
             if (wrote) {
                 changedSinceTest = true
+                finished -= Milestone.CHECK
                 val path = when (action) {
                     is ProjectAction.Create -> action.path
                     is ProjectAction.Edit -> action.path
@@ -451,13 +464,22 @@ internal class ProjectRunner(
                 if (path != null) {
                     val name = path.substringAfterLast('/')
                     val entry = FsEntry(name, path, false, 0)
+                    finished += Milestone.written(name)
+                    val relative = ProjectAgent.relative(root, inside(path) ?: root)
+                    if (relative.isNotBlank() && root != home) {
+                        val top = relative.substringBefore('/')
+                        if (index.none { it.name == top }) index += FsEntry(top, top, '/' in relative, 0)
+                        observe(root, index)
+                    }
                     profile = ProjectScan.of(listOf(entry)).testCommand ?: profile
                     if (!name.endsWith(".md", ignoreCase = true)) changedCode = true
                 }
             }
             val explain = action is ProjectAction.Edit || action is ProjectAction.Create || action is ProjectAction.Invalid || view.startsWith("Lỗi") || view == outside
             if (!wrote) say(label + if (explain) ": " + view.take(200) else "", reply.source + " • Dự án")
-            done += label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else if (action is ProjectAction.Test) " → " + view.lineSequence().firstOrNull().orEmpty() else "")
+            val failedWrite = !wrote && (action is ProjectAction.Edit || action is ProjectAction.Create ||
+                action is ProjectAction.NewProject || action is ProjectAction.Mkdir)
+            done += (if (failedWrite) "Chưa ghi: " else "") + label + (if (action is ProjectAction.Find) " → " + view.lineSequence().count() + " dòng kết quả" else if (action is ProjectAction.Test) " → " + view.lineSequence().firstOrNull().orEmpty() else "")
             checkpoint()
             prompt = ProjectAgent.nextPrompt(task, project, done, view, ProjectAgent.MAX_STEPS - done.size, ProjectAgent.MAX_WRITES - writes)
         }

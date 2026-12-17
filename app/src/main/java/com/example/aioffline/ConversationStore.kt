@@ -7,7 +7,8 @@ import java.io.File
 internal data class StoredMessage(val text: String, val fromUser: Boolean, val source: String = "")
 
 /** Local-only checkpoint; never stores tool credentials or raw test output. */
-internal data class ProjectCheckpoint(val root: String, val task: String, val recent: List<String>, val verification: String)
+internal data class ProjectCheckpoint(val root: String, val task: String, val recent: List<String>, val verification: String,
+    val steps: List<Milestone> = emptyList(), val done: Set<Milestone> = emptySet())
 
 internal data class Conversation(
     val id: String,
@@ -55,6 +56,8 @@ internal class ConversationStore(private val file: File) {
                             put("task", p.task.take(300))
                             put("recent", JSONArray(p.recent.takeLast(8).map { it.take(160) }))
                             put("verification", p.verification.take(100))
+                            put("steps", JSONArray(p.steps.map { it.name }))
+                            put("done", JSONArray(p.done.map { it.name }))
                         })
                     }
                     put("messages", JSONArray().apply {
@@ -87,9 +90,15 @@ internal class ConversationStore(private val file: File) {
                     val task = p.optString("task")
                     if (!root.startsWith("/") || root.length > 1024 || task.isBlank()) null else {
                         val recent = p.optJSONArray("recent") ?: JSONArray()
+                        fun readSteps(key: String): List<Milestone> {
+                            val a = p.optJSONArray(key) ?: return emptyList()
+                            return (0 until minOf(8, a.length())).mapNotNull { i ->
+                                Milestone.entries.firstOrNull { it.name == a.optString(i) }
+                            }.distinct()
+                        }
                         ProjectCheckpoint(root, task.take(300),
                             (maxOf(0, recent.length() - 8) until recent.length()).map { recent.optString(it).take(160) },
-                            p.optString("verification").take(100))
+                            p.optString("verification").take(100), readSteps("steps"), readSteps("done").toSet())
                     }
                 }
                 out += Conversation(id, o.optString("title").ifBlank { "Cuộc trò chuyện" }, o.optLong("updatedAt"), messages, checkpoint, o.optLong("lookupStarted"))

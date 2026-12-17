@@ -1,6 +1,5 @@
 package com.example.aioffline
 
-import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -50,7 +49,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     companion object {
         private const val MAX_BYTES = 8L * 1024 * 1024 * 1024
         private const val MIN_BYTES = 1024L * 1024
-        private const val HEADROOM = 1024L * 1024 * 1024
+        private const val HEADROOM = 1024L * 1024 * 1024 // free storage after importing a GGUF
         const val STOPPED = "Đã dừng."
         @Volatile private var instance: EmbeddedModels? = null
         fun get(context: Context): EmbeddedModels = instance ?: synchronized(this) {
@@ -65,6 +64,8 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     private var architecture = ""
     @Volatile private var loaded: ModelSlot? = null
     @Volatile private var stopped = false
+    @Volatile var lastBudget = ""
+        private set
 
     /** "Dừng": the answer being written ends at the next token; a model being loaded is not used. */
     fun stop() {
@@ -140,43 +141,62 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         }
     }
 
-    override fun infer(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit): ModelResult {
+    override fun infer(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit): ModelResult =
+        inferWhile(coding, turns, onPartial) { true }
+
+    fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean): ModelResult {
         if (!QwenNative.available) return ModelResult(error = "APK chưa có bộ máy Qwen trực tiếp; chọn lại Termux trong Cài đặt.")
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
         stopped = false
         try {
-            val slot = status().slot(coding) ?: return ModelResult(error = "Chưa nhập tệp GGUF trong Cài đặt.")
+            var budget = DeviceBudget.read(context).choose(status(), coding)
+            if (loaded != null && budget.slot != loaded) {
+                release()
+                budget = DeviceBudget.read(context).choose(status(), coding)
+            }
+            lastBudget = budget.reason
+            val slot = budget.slot ?: return ModelResult(error = lastBudget)
             if (loaded != slot || handle == 0L) {
                 release()
                 val modelFile = file(slot)
-                val memory = ActivityManager.MemoryInfo()
-                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-                if (memory.lowMemory || modelFile.length() > memory.availMem - HEADROOM)
-                    return ModelResult(error = "RAM hiện không đủ cho mô hình này. Đóng ứng dụng khác hoặc chọn GGUF nhỏ hơn.")
                 handle = QwenNative.load(modelFile.absolutePath)
                 if (handle == 0L) return ModelResult(error = "Không nạp được Qwen. Kiểm tra GGUF đơn và dung lượng RAM.")
                 architecture = QwenNative.architecture(handle)
                 if (architecture !in setOf("qwen2", "qwen3")) {
                     release()
-                    return ModelResult(error = "A05.15 thử nghiệm chỉ hỗ trợ Qwen2.5 và Qwen3 dạng GGUF.")
+                    return ModelResult(error = "Bản này chỉ hỗ trợ Qwen2.5 và Qwen3 dạng GGUF.")
                 }
                 loaded = slot
             }
             // Keep newest user turn; first try context with history, then retry with just the latest turn
             // only if native reports context overflow (before decoding).
-            val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
             val tokens = if (coding) 768 else 512
             val qwen3 = architecture == "qwen3"
-            if (stopped) return ModelResult(error = STOPPED)
+            if (stopped || !active()) return ModelResult(error = STOPPED)
             // Show the answer as it is written; stop when "Dừng" was pressed.
+            var nextCheck = 0L
+            var interrupted: String? = null
             val listener = QwenListener { bytes ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now >= nextCheck) {
+                    nextCheck = now + 4000L
+                    interrupted = DeviceBudget.read(context).stopReason
+                }
                 Utf8.complete(bytes).trim().takeIf { it.isNotEmpty() }?.let { onPartial(it.take(8000)) }
-                !stopped
+                !stopped && interrupted == null && active()
             }
             val bytes = try {
                 QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
             } catch (_: IllegalArgumentException) {
                 QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
+            }
+            if (!active()) return ModelResult(error = STOPPED)
+            interrupted?.let {
+                release()
+                lastBudget = it
+                // Never pass a truncated CREATE/EDIT action to an agent.
+                return ModelResult(error = it)
             }
             val reply = Utf8.complete(bytes).trim().take(8000)
             if (reply.isBlank()) return ModelResult(error = if (stopped) STOPPED else "Qwen không tạo câu trả lời. Hãy thử lại.")
