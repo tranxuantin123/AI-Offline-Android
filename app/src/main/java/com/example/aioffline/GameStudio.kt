@@ -34,6 +34,27 @@ internal object GameStudio {
         return !editing || Regex("""\b(game|tro choi) (moi|khac)\b""").containsMatchIn(s)
     }
 
+    private val play = Regex("""^(cho (toi|minh|em|anh) )?(chay|choi|mo|thu|play|run)( (thu|game|tro choi|lai|di|nhe|nha|luon|ngay|xem|no|cai nay|nao))*$""")
+    private val fence = Regex("```([\\w+-]*)[ \\t]*\\n([\\s\\S]*?)```")
+
+    /** A05.34: "chạy thử", "chơi thử", "chạy game đi"… (short, nothing else asked). */
+    fun wantsPlay(text: String): Boolean {
+        val s = ChatIntent.fold(text.trim()).trimEnd('.', '!', ' ').replace(Regex("\\s+"), " ")
+        return s.length <= 40 && play.matches(s)
+    }
+
+    /** The playable web page in an AI reply (a ```html block with a script or canvas), or null. */
+    fun htmlIn(reply: String): String? = fence.findAll(reply)
+        .map { it.groupValues[1] to it.groupValues[2].trim() }
+        .firstOrNull { (lang, code) -> com.example.aioffline.ui.CodeHighlight.playable(lang, code) }?.second
+
+    /** A pygame game in an AI reply cannot run on the phone; the studio rebuilds it for the web: "game <caption>". */
+    fun pygameRequest(reply: String): String? {
+        if (!Regex("(?m)^\\s*(import pygame|from pygame)").containsMatchIn(reply)) return null
+        val caption = Regex("set_caption\\(\\s*[\"']([^\"'\\n]{1,60})").find(reply)?.groupValues?.get(1)?.trim()
+        return if (caption.isNullOrBlank()) "game" else "game $caption"
+    }
+
     private val skip = setOf("lam", "tao", "viet", "mot", "cai", "game", "tro", "choi", "cho", "toi", "minh", "di", "nhe",
         "giup", "hay", "tu", "xay", "dung", "nao", "do", "ve", "kieu", "dang", "con", "cua", "va", "voi")
 

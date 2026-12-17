@@ -784,6 +784,26 @@ private fun AppRoot(
             AutoPlan.newProject(question) || (detected == ChatIntentKind.NEW_PROJECT &&
                 ChatIntent.genericNew(question) && '?' !in question && !ChatIntent.fold(question).contains("khong"))
         } else detected == ChatIntentKind.NEW_PROJECT
+        if (!restore && !hasAttachment && GameStudio.wantsPlay(question)) {
+            // A05.34 "chạy thử": open the game being edited, or the newest playable reply; a pygame reply is rebuilt for the web.
+            val slug = activeGame
+            val saved = slug?.let { games.load(it) }
+            val recent = messages.dropLast(1).takeLast(8).lastOrNull { !it.fromUser && "```" in it.text }?.text
+            val html = saved ?: recent?.let(GameStudio::htmlIn)
+            val pygame = if (html == null) recent?.let(GameStudio::pygameRequest) else null
+            if (html != null) {
+                messages += ChatMessage(nextMessageId++, "Mở game để chơi thử. Nếu có lỗi, bấm **AI sửa lỗi này** trong màn hình game.", false, "Xưởng game")
+                persist()
+                if (slug != null && saved != null) playing = slug to saved else playHtml(html)
+                return
+            }
+            if (pygame != null) {
+                messages += ChatMessage(nextMessageId++, "Game này viết bằng Python **pygame**: cần cửa sổ đồ họa nên Termux trên điện thoại không chạy được, cài thêm thư viện cũng không hiện được. " +
+                    "Mình làm lại thành game web để chơi ngay trong app.", false, "Xưởng game")
+                startGame(pygame)
+                return
+            }
+        }
         if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null)) {
             // A05.34: any request for a web game is built and checked in the app, then "Chơi thử".
             startGame(question)

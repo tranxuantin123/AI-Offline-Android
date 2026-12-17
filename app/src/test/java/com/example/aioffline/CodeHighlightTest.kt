@@ -49,4 +49,16 @@ class CodeHighlightTest {
         assertFalse(GameStudio.wantsNewGame("làm game chạy nhanh hơn", editing = true))
         assertTrue(GameStudio.wantsNewGame("làm game mới: bắn máy bay", editing = true))
     }
+
+    @Test fun playRequestOpensWhatTheAiWrote() {
+        listOf("chạy thử", "Chơi thử!", "chạy game đi", "cho tôi chơi thử", "play").forEach { assertTrue(it, GameStudio.wantsPlay(it)) }
+        listOf("chạy thử dự án và sửa lỗi", "việt nam có mấy tỉnh", "lại").forEach { assertFalse(it, GameStudio.wantsPlay(it)) }
+        val html = "<!doctype html><canvas></canvas><script>let s=0</script>"
+        assertEquals(html, GameStudio.htmlIn("Đây là game:\n```html\n$html\n```\nChúc vui"))
+        assertNull(GameStudio.htmlIn("```python\nprint(1)\n```"))
+        val py = "```python\nimport pygame\npygame.display.set_caption(\"Rắn Săn Mồi\")\n```"
+        assertEquals("game Rắn Săn Mồi", GameStudio.pygameRequest(py))
+        assertTrue(GameStudio.isWebGame(GameStudio.pygameRequest(py)!!))
+        assertNull(GameStudio.pygameRequest("```python\nprint('hi')\n```"))
+    }
 }

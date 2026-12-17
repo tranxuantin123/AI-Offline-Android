@@ -435,3 +435,10 @@
 - Kiểm thử: 171/171 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.34.
 - GIT-VERIFIED A05.34: CI run 16 (commit e785203) apk/build/a05-native thành công; APK release 28.359.457 byte, SHA-256 ab8f557a7b0114eab0ea4849f5c93729874d7b75cb8ba511d36f3d60d156e1fa (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.34, có libaxt_qwen.so. Chưa LIVE.
 
+### 17/12 23:17: LIVE A05.34 trên điện thoại Tín + A05.35 "chạy thử"
+- LIVE-VERIFIED (ảnh 23:17, Offline): mã Python trong chat có màu (từ khóa xanh, hàm vàng, chuỗi xanh lá, số cam); nhãn "AI tự chọn: Tự hành · Dự án · Terminal · Web ✕" hiện → công cụ tự bật/Bật tất cả chạy trên máy thật; AI trong ứng dụng trả lời (24 giây).
+- Vấn đề: tin trước đó là mã pygame (có từ trước bản mới). Tín gõ "chạy thử" → đi vào dự án Termux → "Không kết nối được cổng Termux" (cổng đang tắt sau lệnh gõ thiếu dấu cách). Gõ "lại" → Qwen: "Termux không hỗ trợ Python và pygame, cần cài thư viện" (sai một nửa: Python có sẵn vì cổng chạy bằng Python; pygame cần cửa sổ đồ họa nên không chạy được trên điện thoại). Tín hỏi: "Cài tác vụ cho ai luôn đc ko".
+- A05.35: "chạy thử / chơi thử / chạy game đi / play…" (câu ngắn) → mở game đang sửa; không có thì mở khối HTML chơi được trong 8 tin gần nhất; nếu tin gần nhất là pygame → giải thích ngắn và Xưởng game làm lại thành game web ("game <tiêu đề set_caption>"). Không thấy gì chơi được → đi tiếp như cũ (dự án chạy kiểm thử).
+- Tệp: GameStudio.kt (wantsPlay, htmlIn, pygameRequest), MainActivity.kt (xử lý trước wantsNewGame), build.gradle.kts (a05.35), CodeHighlightTest (+1).
+- Kiểm thử: 172/172 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.35.
+
