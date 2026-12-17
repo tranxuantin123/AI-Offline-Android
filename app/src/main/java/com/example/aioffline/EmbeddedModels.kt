@@ -128,7 +128,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 architecture = QwenNative.architecture(handle)
                 if (architecture !in setOf("qwen2", "qwen3")) {
                     release()
-                    return ModelResult(error = "A06 thử nghiệm chỉ hỗ trợ Qwen2.5 và Qwen3 dạng GGUF.")
+                    return ModelResult(error = "A05.15 thử nghiệm chỉ hỗ trợ Qwen2.5 và Qwen3 dạng GGUF.")
                 }
                 loaded = slot
             }

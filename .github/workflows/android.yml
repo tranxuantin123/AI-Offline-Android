@@ -64,7 +64,7 @@ jobs:
           retention-days: 14
 
 
-  a06-native:
+  a05-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -87,8 +87,8 @@ jobs:
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Prepare pinned llama.cpp source
         run: bash scripts/a06/prepare-llama.sh
-      - name: Native A06 tests and arm64 APK
-        run: gradle --no-daemon --stacktrace -Pa06Native=true :app:testUiTestUnitTest :app:assembleUiTest
+      - name: Native A05.15 tests and arm64 APK
+        run: gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest
       - name: Verify native library is packaged
         run: |
           python - <<'PYCODE'
@@ -98,18 +98,18 @@ jobs:
               assert apk.read("lib/arm64-v8a/libaxt_qwen.so")[:4] == b"\x7fELF"
               assert "assets/llama.cpp-LICENSE.txt" in apk.namelist()
           PYCODE
-      - name: Upload A06 APK (CI test signing only)
+      - name: Upload A05.15 APK (CI test signing only)
         uses: actions/upload-artifact@v4
         with:
-          name: ai-offline-a06-native-apk
+          name: ai-offline-a05.15-native-apk
           path: app/build/outputs/apk/uiTest/app-uiTest.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Upload A06 test reports
+      - name: Upload A05.15 test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: a06-native-test-reports
+          name: a05.15-native-test-reports
           path: app/build/test-results/testUiTestUnitTest/*.xml
           if-no-files-found: ignore
           retention-days: 14

@@ -33,7 +33,7 @@ internal fun EmbeddedSettings(
     }
     fun label(bytes: Long): String = if (bytes <= 0) "Chưa nhập"
         else String.format(Locale.US, "%.2f GiB", bytes / 1073741824.0)
-    Section("Qwen trong ứng dụng • A06") {
+    Section("Qwen trong ứng dụng") {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (status.enabled) "Chạy trực tiếp trong Android" else "Hiện dùng Termux",
                 style = MaterialTheme.typography.bodyLarge, color = c.text)

@@ -3,8 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Opt-in for native A06; ordinary A05 builds remain free of NDK requirements.
-val a06Native = providers.gradleProperty("a06Native").orNull == "true"
+// A05.15 native build; legacy A05.14 remains available without NDK.
+val a05Native = (providers.gradleProperty("a05Native").orNull
+    ?: providers.gradleProperty("a06Native").orNull) == "true"
 val llamaSource = rootProject.file(".deps/llama.cpp").absolutePath
 
 android {
@@ -17,7 +18,7 @@ android {
         targetSdk = 34
         versionCode = 4
         versionName = "1.3"
-        if (a06Native) {
+        if (a05Native) {
             ndk { abiFilters += "arm64-v8a" }
             externalNativeBuild {
                 cmake {
@@ -28,7 +29,7 @@ android {
         }
     }
 
-    if (a06Native) {
+    if (a05Native) {
         ndkVersion = "28.2.13676358"
         externalNativeBuild {
             cmake {
@@ -66,7 +67,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = if (a06Native) "-a06.1" else "-a05.14"
+            versionNameSuffix = if (a05Native) "-a05.15" else "-a05.14"
             matchingFallbacks += listOf("debug")
         }
     }
