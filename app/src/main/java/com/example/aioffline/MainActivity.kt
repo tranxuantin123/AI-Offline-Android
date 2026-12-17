@@ -788,9 +788,10 @@ private fun AppRoot(
             // A05.34 "chạy thử": open the game being edited, or the newest playable reply; a pygame reply is rebuilt for the web.
             val slug = activeGame
             val saved = slug?.let { games.load(it) }
-            val recent = messages.dropLast(1).takeLast(8).lastOrNull { !it.fromUser && "```" in it.text }?.text
-            val html = saved ?: recent?.let(GameStudio::htmlIn)
-            val pygame = if (html == null) recent?.let(GameStudio::pygameRequest) else null
+            // Newest first: the reply with a game may be several messages back (e.g. behind an "ai-on" bash block).
+            val found = GameStudio.findGame(messages.dropLast(1).takeLast(16).asReversed().filter { !it.fromUser }.map { it.text })
+            val html = saved ?: found?.takeIf { !it.second }?.first
+            val pygame = if (saved == null && found?.second == true) found.first else null
             if (html != null) {
                 messages += ChatMessage(nextMessageId++, "Mở game để chơi thử. Nếu có lỗi, bấm **AI sửa lỗi này** trong màn hình game.", false, "Xưởng game")
                 persist()

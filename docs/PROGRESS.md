@@ -443,3 +443,10 @@
 - Kiểm thử: 172/172 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.35.
 - GIT-VERIFIED A05.35: CI run 17 (commit 8110319) apk/build/a05-native thành công; APK release 28.375.841 byte, SHA-256 ec8123ac53dbd13ec90b95efb3da020e89025b3e937077531f2ccb9b920046d3 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.35, có libaxt_qwen.so. Chưa LIVE.
 
+### 17/12 23:27: "chạy thử" vẫn vào dự án → A05.36 (TESTED, chưa LIVE)
+- Ảnh 23:27 (Offline, 4 công cụ bật, cổng Termux đã chạy): "chạy thử" → AI đọc ~/ran-san-moi (Python, 1 tệp, chưa có kiểm thử) → "Kế hoạch: Đọc cấu trúc" → Qwen trả lời "Kế hoạch đã ghi… Tiếp tục thực hiện." → hết lượt sau 1 bước, không làm gì.
+- Lỗi 1 (A05.35): "chạy thử" chỉ xét tin AI có ``` mới nhất; tin đó là hướng dẫn `ai-on` (khối bash) nên không thấy mã pygame phía trên → rơi xuống dự án. A05.36: GameStudio.findGame duyệt 16 tin gần nhất (mới trước), bỏ qua tin không có game.
+- Lỗi 2: mô hình nhỏ viết PLAN rồi trả lời bằng chữ → lượt kết thúc. A05.36: nếu mới chỉ có PLAN, chưa ghi gì, nhắc MỘT lần "trả lời bằng đúng một hành động (LIST . / READ …)".
+- Tệp: GameStudio.kt (findGame), MainActivity.kt, ProjectAgent.kt (nudged), build.gradle.kts (a05.36), CodeHighlightTest (+1 đúng tình huống ảnh), AutoProjectTest (+1).
+- Kiểm thử: 174/174 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.36. LIVE thêm từ ảnh: cổng Termux kết nối lại được, công cụ "Dự án" chạy với Qwen trong app.
+

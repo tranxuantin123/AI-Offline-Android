@@ -48,6 +48,15 @@ internal object GameStudio {
         .map { it.groupValues[1] to it.groupValues[2].trim() }
         .firstOrNull { (lang, code) -> com.example.aioffline.ui.CodeHighlight.playable(lang, code) }?.second
 
+    /**
+     * A05.36: the newest reply (newest first) holding a game: (html, false) to play, or ("game <title>", true) for a pygame
+     * game to rebuild. Replies without one (an "ai-on" bash block, a plan) are skipped.
+     */
+    fun findGame(repliesNewestFirst: List<String>): Pair<String, Boolean>? = repliesNewestFirst.asSequence()
+        .filter { "```" in it }
+        .mapNotNull { r -> htmlIn(r)?.let { it to false } ?: pygameRequest(r)?.let { it to true } }
+        .firstOrNull()
+
     /** A pygame game in an AI reply cannot run on the phone; the studio rebuilds it for the web: "game <caption>". */
     fun pygameRequest(reply: String): String? {
         if (!Regex("(?m)^\\s*(import pygame|from pygame)").containsMatchIn(reply)) return null

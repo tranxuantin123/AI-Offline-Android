@@ -61,4 +61,14 @@ class CodeHighlightTest {
         assertTrue(GameStudio.isWebGame(GameStudio.pygameRequest(py)!!))
         assertNull(GameStudio.pygameRequest("```python\nprint('hi')\n```"))
     }
+
+    // Phone 23:27: the newest reply was the "ai-on" bash block; the pygame game was further back.
+    @Test fun playFindsTheGameBehindNewerReplies() {
+        val py = "```python\nimport pygame\npygame.display.set_caption(\"Rắn Săn Mồi\")\n```"
+        val newestFirst = listOf("Kế hoạch: Đọc cấu trúc", "Không kết nối được cổng Termux.\n```bash\nai-on --update --allow-run\n```", py)
+        assertEquals("game Rắn Săn Mồi" to true, GameStudio.findGame(newestFirst))
+        val html = "<canvas></canvas><script>1</script>"
+        assertEquals(html to false, GameStudio.findGame(listOf("```html\n$html\n```", py)))
+        assertNull(GameStudio.findGame(listOf("```bash\nls\n```", "chào")))
+    }
 }

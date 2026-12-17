@@ -315,6 +315,7 @@ internal class ProjectRunner(
         }
         checkpoint()
         var plans = 0
+        var nudged = false
         var lastLabel = ""
         var repeats = 0
         while (true) {
@@ -338,6 +339,15 @@ internal class ProjectRunner(
                     continue
                 }
                 else -> null
+            }
+            if (action == null && budget && !nudged && plans > 0 && done.size == plans && writes == 0) {
+                // A05.35: a small model writes a plan, then answers in prose ("Tiếp tục thực hiện.") and the turn ends with
+                // nothing done. Ask once for a real step.
+                nudged = true
+                prompt = ProjectAgent.nextPrompt(task, project, done,
+                    "Bạn mới lập kế hoạch, chưa làm bước nào. Trả lời bằng ĐÚNG MỘT hành động theo định dạng (ví dụ LIST . hoặc READ <tệp>), không viết lời giải thích.",
+                    ProjectAgent.MAX_STEPS - done.size, ProjectAgent.MAX_WRITES - writes)
+                continue
             }
             if (action == null) {
                 if (requireNewFolder && !newProject) return reply.copy(text = "Chưa tạo được thư mục dự án. Không ghi tệp.")

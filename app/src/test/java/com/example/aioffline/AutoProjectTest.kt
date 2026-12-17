@@ -116,4 +116,11 @@ class AutoProjectTest {
         assertTrue(result!!.text.contains("lặp lại cùng một bước"))
         assertTrue(tests.isEmpty() && folder.files.isEmpty())
     }
+
+    // A05.35 (phone 23:27): Qwen wrote PLAN, then "Tiếp tục thực hiện." and the turn ended after 1 step.
+    @Test fun proseAfterAPlanGetsOneNudgeForARealStep() = runBlocking {
+        val result = runScript(listOf("PLAN Đọc cấu trúc", "Kế hoạch đã ghi trong cuộc trò chuyện. Tiếp tục thực hiện.", "LIST .", "Xong."), auto = false)
+        assertTrue(turns[2].contains("Bạn mới lập kế hoạch"))
+        assertTrue(result!!.text.contains("Tiến độ: 2 bước"))
+    }
 }
