@@ -200,4 +200,4 @@
 ### LIVE 10:15 17/12 (ảnh Termux của Tín)
 - Tín tự vá `~/a03_gateway.py` chạy CPU (`--device none -ngl 0`, giống bản cổng mới) rồi chạy `A05_MODEL=…qwen3-1.7b-q4_k_m.gguf A05_THREADS=6 ai-on --allow-run`: cổng sẵn sàng, 3 lượt chat cục bộ, chữ đầu 0,4–2,8 giây, xong 3,1–4,7 giây → LIVE-VERIFIED cổng + Qwen 1.7B chạy CPU.
 - Tín gõ `ai-on --update --allow-run` ngay trong phiên đang chạy cổng → lệnh không chạy (chỉ là chữ nhập vào cổng). Cần Ctrl+C trước. Lưu ý: không đặt `A05_MODEL` thì ai-on chọn tệp .gguf lớn nhất trong Download (có thể là Qwen3.5-122B) → luôn giữ `A05_MODEL=…qwen3-1.7b…`.
-- 10:47: Tín Ctrl+C rồi chạy `A05_MODEL=…qwen3-1.7b… A05_THREADS=6 ai-on --update --allow-run` → cổng READY lại. Chưa xác nhận tệp cổng mới đã tải (curl tải im lặng); kiểm tra: `grep -c "A XT AI" ~/a03_gateway.py` phải ra 1. Chờ Tín thử "sữa mã" trên A05.13.
+- 10:47: Tín Ctrl+C rồi chạy `A05_MODEL=…qwen3-1.7b… A05_THREADS=6 ai-on --update --allow-run` → cổng READY lại. Tín kiểm tra `grep -c "A XT AI" ~/a03_gateway.py` = 1 → LIVE-VERIFIED: điện thoại đã chạy cổng mới (lời dặn A05.13). Chờ Tín thử "sữa mã" trên app A05.13.
