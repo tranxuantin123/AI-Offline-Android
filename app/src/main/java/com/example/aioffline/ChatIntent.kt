@@ -21,15 +21,16 @@ internal object ChatIntent {
         "ma", "code", "loi", "bug", "file", "tep", "duan", "project", "app", "ungdung",
         "chuongtrinh", "nguon", "source", "thumuc", "khoma", "ham", "script"
     )
-    private val BUILDS = setOf("duan", "project", "app", "ungdung", "chuongtrinh", "game", "web", "website")
+    private val BUILDS = setOf("duan", "project", "app", "ungdung", "chuongtrinh", "game", "web", "website", "trochoi")
     private val FILLER = setOf(
         "giup", "toi", "minh", "tui", "em", "anh", "chi", "ban", "ai", "cho", "di", "nhe", "nha", "voi",
         "ne", "dum", "ho", "cai", "nay", "do", "the", "nao", "sao", "lam", "hay", "oi", "a", "can", "muon",
-        "moi", "mot", "cac", "nhung", "lai", "luon", "giu", "duoc", "khong", "ko", "dang", "cua", "trong", "va"
+        "moi", "mot", "cac", "nhung", "lai", "luon", "giu", "duoc", "khong", "ko", "dang", "cua", "trong", "va",
+        "tu", "thu", "nho", "dongian", "ngay"
     )
     private val JOIN = mapOf(
         "du" to "an", "ung" to "dung", "chuong" to "trinh", "thu" to "muc",
-        "phan" to "tich", "kiem" to "tra", "xay" to "dung", "kho" to "ma"
+        "phan" to "tich", "kiem" to "tra", "xay" to "dung", "kho" to "ma", "tro" to "choi", "don" to "gian"
     )
     private val MA_FORMS = setOf("ma", "mã", "má", "mả", "mạ")
 
@@ -86,6 +87,24 @@ internal object ChatIntent {
         val generic = EDIT + FILLER + (CODE + BUILDS - setOf("loi", "bug"))
         return w.all { it in generic }
     }
+
+    /** "tự tạo dự án đi", "tạo đi": asks to create without saying what (no game, app or feature named). */
+    fun genericNew(text: String): Boolean {
+        val w = tokens(text.trim())
+        if (w.isEmpty() || w.size > MAX_WORDS || w.none { it in NEW }) return false
+        return w.all { it in NEW || it in FILLER || it in setOf("duan", "project", "ma", "code") }
+    }
+
+    /** What to build: a generic "tự tạo dự án đi" reuses the user's last concrete request ("làm một game") from [earlier] (oldest first). */
+    fun newProjectRequest(text: String, earlier: List<String>): String =
+        if (!genericNew(text)) text.trim()
+        else earlier.asReversed().take(6).firstOrNull { detect(it) == ChatIntentKind.NEW_PROJECT && !genericNew(it) }?.trim() ?: text.trim()
+
+    /** The project AI's task for a new project (kept under the 300-character task limit of the prompts). */
+    fun newProjectTask(request: String): String =
+        "Tạo dự án mới: \"${request.take(60)}\". Nếu yêu cầu chung chung, làm bản nhỏ bằng Python thuần chạy trong Termux " +
+            "(game: đoán số). Bước: PLAN, NEW <tên-ngắn>, CREATE main.py, CREATE test_main.py (unittest, không nhập bàn phím), " +
+            "CREATE README.md, TEST python; lỗi thì READ/EDIT rồi TEST lại."
 
     /** The task given to the project AI for a vague "sửa mã": find out what the code is, then fix what is clearly wrong. */
     const val EXPLORE_TASK = "Tự tìm hiểu dự án rồi sửa: READ README và tệp chính để biết mã làm gì; " +

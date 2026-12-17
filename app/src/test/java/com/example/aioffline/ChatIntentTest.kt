@@ -1,6 +1,7 @@
 package com.example.aioffline
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,5 +68,22 @@ class ChatIntentTest {
             assertTrue(g.contains("`~/app`"))
             assertTrue(g.contains("Bật AI đọc & sửa dự án"))
         }
+    }
+
+    @Test fun newProjectFollowUpReusesTheConcreteRequest() {
+        assertEquals(ChatIntentKind.NEW_PROJECT, ChatIntent.detect("làm một game"))
+        assertEquals(ChatIntentKind.NEW_PROJECT, ChatIntent.detect("tự tạo dự án đi"))
+        assertEquals(ChatIntentKind.NEW_PROJECT, ChatIntent.detect("làm trò chơi đơn giản"))
+        assertTrue(ChatIntent.genericNew("tự tạo dự án đi"))
+        assertTrue(ChatIntent.genericNew("tạo đi"))
+        assertFalse(ChatIntent.genericNew("làm một game"))
+        assertFalse(ChatIntent.genericNew("sửa mã"))
+        val earlier = listOf("hoá học", "làm một game", "hello")
+        assertEquals("làm một game", ChatIntent.newProjectRequest("tự tạo dự án đi", earlier))
+        assertEquals("làm app ghi chú", ChatIntent.newProjectRequest("làm app ghi chú", earlier))
+        assertEquals("tạo dự án", ChatIntent.newProjectRequest("tạo dự án", listOf("hoá học")))
+        val task = ChatIntent.newProjectTask("làm một game")
+        assertTrue(task.length <= 300)
+        assertTrue(task.contains("\"làm một game\"") && task.contains("NEW") && task.contains("TEST python"))
     }
 }

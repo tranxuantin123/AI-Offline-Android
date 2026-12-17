@@ -59,6 +59,8 @@ internal class LocalBrowserState {
     var setup by mutableStateOf(false)
     /** First line (0-based) on screen; "Hỏi AI" starts there when the question matches nothing. */
     var focusLine by mutableIntStateOf(0)
+    /** A folder to open next time the pane is shown (set when the AI creates a project). */
+    var request by mutableStateOf<String?>(null)
     internal var job: Job? = null
 }
 
@@ -111,7 +113,8 @@ internal fun LocalFilesPane(
         }
     }
 
-    LaunchedEffect(Unit) { if (state.path == null && !state.loading) openDir(null) }
+    LaunchedEffect(Unit) { if (state.path == null && state.request == null && !state.loading) openDir(null) }
+    LaunchedEffect(state.request) { state.request?.let { state.request = null; openDir(it) } }
     BackHandler(enabled = (state.proposal != null || state.editor != null || state.file != null || (state.path != null && state.path != state.home && state.path != "/storage/emulated/0"))) {
         when {
             state.proposal != null -> state.proposal = null
@@ -383,7 +386,7 @@ internal class PendingEdit(val path: String, val diff: List<CodeEdit.DiffLine>, 
                            val answer: kotlinx.coroutines.CompletableDeferred<Boolean>)
 
 @Composable
-internal fun EditConfirmDialog(edit: PendingEdit, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun EditConfirmDialog(edit: PendingEdit, onConfirm: () -> Unit, onDismiss: () -> Unit, onConfirmAll: (() -> Unit)? = null) {
     val c = LocalChatColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -401,7 +404,12 @@ internal fun EditConfirmDialog(edit: PendingEdit, onConfirm: () -> Unit, onDismi
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) { items(edit.diff) { DiffRow(it, inDialog = true) } }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Ghi", color = c.text) } },
+        confirmButton = {
+            Row {
+                if (onConfirmAll != null) TextButton(onClick = onConfirmAll) { Text("Ghi tất cả", color = c.text) }
+                TextButton(onClick = onConfirm) { Text("Ghi", color = c.text) }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Bỏ qua", color = c.textSecondary) } }
     )
 }

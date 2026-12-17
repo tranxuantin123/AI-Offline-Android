@@ -156,6 +156,10 @@ private fun AppRoot(
     // "AI tự đọc & sửa dự án": the AI works in the folder open in Kho mã → Trên máy.
     var projectOn by rememberSaveable { mutableStateOf(prefs.projectOn) }
     var askProject by remember { mutableStateOf(false) }
+    /** A new-project request waiting for the "Cho AI tự đọc & sửa dự án?" answer. */
+    var pendingNewProject by remember { mutableStateOf<String?>(null) }
+    /** "Ghi tất cả" in the edit dialog: the rest of this project run writes without asking again. */
+    var acceptAllEdits by remember { mutableStateOf(false) }
     var pendingEdit by remember { mutableStateOf<PendingEdit?>(null) }
     // A command the AI wants to run, waiting for the user's answer in a dialog.
     var pendingRun by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
@@ -327,7 +331,7 @@ private fun AppRoot(
     /** Shows the diff of a write the AI wants; true when the user accepts (which also grants "Ghi và sửa mã" if missing). */
     suspend fun confirmEdit(path: String, diff: List<CodeEdit.DiffLine>, isNew: Boolean): Boolean {
         val grants = !permissions.allows(AiPermission.WRITE_CODE)
-        if (!grants && !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE)) return true
+        if (!grants && (acceptAllEdits || !permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE))) return true
         val answer = CompletableDeferred<Boolean>()
         pendingEdit = PendingEdit(path, diff, isNew, grants, answer)
         val ok = try { answer.await() } finally { pendingEdit = null }
@@ -339,7 +343,8 @@ private fun AppRoot(
     }
 
     /** The AI reads (LIST/READ/FIND, no confirmation) and edits (EDIT/CREATE, diff + backup) files in one project folder. */
-    suspend fun runProject(question: String, selectedMode: AssistantMode, explore: Boolean = false) {
+    suspend fun runProject(question: String, selectedMode: AssistantMode, explore: Boolean = false, startAt: String? = null) {
+        acceptAllEdits = false
         val previous = projectCheckpoint
         val wantsResume = ProjectAgent.wantsResume(question)
         val resume = previous.takeIf { wantsResume }
@@ -349,7 +354,7 @@ private fun AppRoot(
             return
         }
         val task = resume?.task ?: question
-        val start = resume?.root ?: localState.path ?: previous?.root ?: "~"
+        val start = startAt ?: resume?.root ?: localState.path ?: previous?.root ?: "~"
         val client = GatewayClient(pairing)
         val runner = ProjectRunner(
             LocalFiles(pairing),
@@ -371,10 +376,17 @@ private fun AppRoot(
             },
             onCheckpoint = { saved -> projectCheckpoint = saved; persist() }
         )
-        val final = runner.run(task, start, resume, explore && resume == null) ?: return
+        val final = try { runner.run(task, start, resume, explore && resume == null) } finally { acceptAllEdits = false } ?: return
         val streamed = liveText.value.isNotBlank()
         liveText.value = ""
         messages += ChatMessage(nextMessageId++, final.text, false, final.source + " • Dự án" + took(), animate = !streamed)
+        // A new project: Kho mã → Bộ nhớ máy opens it and the next messages keep working in it.
+        val created = projectCheckpoint?.root?.takeIf { startAt != null && it != previous?.root && it != start }
+        if (created != null) {
+            localState.path = created; localState.request = created; repoState.onDevice = true
+            messages += ChatMessage(nextMessageId++, "Dự án mới ở `${LocalFiles.label(created, localState.home.ifEmpty { "~" })}`. " +
+                "Nhắn tiếp để AI sửa thêm (ví dụ: *thêm điểm số*), hoặc xem tệp ở **Kho mã → Bộ nhớ máy**.", false, "Dự án")
+        }
         persist()
     }
 
@@ -471,6 +483,32 @@ private fun AppRoot(
     fun projectLabel(): String = if (onGitHub()) "${repoState.repo} (${repoState.ref})" else
         (localState.path ?: projectCheckpoint?.root)?.let { LocalFiles.label(it, localState.home) } ?: "~"
 
+    /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
+    fun startNewProject(request: String) {
+        if (!permissions.allows(AiPermission.READ_FILES) || permissions.paused) {
+            pendingNewProject = request
+            askProject = true
+            persist()
+            return
+        }
+        projectOn = true; agentOn = false; webOn = false
+        persist()
+        liveText.value = ""
+        responding = true
+        startedAt = System.currentTimeMillis()
+        turn.incrementAndGet()
+        running[0] = scope.launch {
+            messages += ChatMessage(nextMessageId++, "Mình tự tạo dự án: *${request.take(80)}* trong Termux (`~`). " +
+                "Mỗi tệp sẽ hiện để anh xem, bấm **Ghi tất cả** nếu muốn AI làm liền một mạch.", false, "Dự án")
+            runProject(ChatIntent.newProjectTask(request), mode, startAt = "~")
+            responding = false
+            updateEmbedded()
+            liveText.value = ""
+            persist()
+            refreshStatus()
+        }
+    }
+
     fun send(question: String) {
         lastQuestion = question
         val history = messages.map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
@@ -482,7 +520,14 @@ private fun AppRoot(
         // A folder/file from Bộ nhớ máy (or from the open GitHub repository) is the project itself: with "AI đọc & sửa" on, the project AI takes it.
         val useProject = projectReady && (attached == null || attached.needs == (if (github) AiPermission.GITHUB else AiPermission.READ_FILES))
         val toolsOn = projectReady || (agentOn && permissions.allows(AiPermission.RUN_TERMUX))
-        val intent = if (attached == null && !toolsOn) ChatIntent.detect(question) else null
+        val detected = if (attached == null) ChatIntent.detect(question) else null
+        if (detected == ChatIntentKind.NEW_PROJECT) {
+            // "làm một game", "tự tạo dự án đi": the AI creates the project itself in Termux, no Kho mã steps.
+            val earlier = messages.dropLast(1).filter { it.fromUser }.map { it.text }
+            startNewProject(ChatIntent.newProjectRequest(question, earlier))
+            return
+        }
+        val intent = if (!toolsOn) detected else null
         if (intent != null) {
             // A bare "sửa mã"/"sữa mã" etc.: guide the user and offer the project switch instead of asking the model.
             messages += ChatMessage(nextMessageId++, ChatIntent.guide(intent, projectLabel()), false, "A XT AI • hướng dẫn", animate = true, projectActions = true)
@@ -885,19 +930,27 @@ private fun AppRoot(
     if (askProject) MonoDialog(
         "Cho AI tự đọc & sửa dự án?",
         if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
+        else if (pendingNewProject != null) "AI tạo thư mục dự án mới trong Termux (~), viết tệp và chạy kiểm thử (cổng ai-on --allow-run). " +
+            "Bạn xem từng tệp trước khi ghi (hoặc bấm Ghi tất cả)."
         else "AI tự xem thư mục, đọc và tìm trong tệp của thư mục đang mở ở Kho mã → Trên máy (cổng ai-on --allow-run). " +
             "Khi AI muốn sửa hoặc tạo tệp, bạn xem thay đổi trước; bản cũ luôn được sao lưu.",
         if (permissions.paused) "Đóng" else "Cho phép",
         onConfirm = {
             askProject = false
+            val request = pendingNewProject
+            pendingNewProject = null
             if (!permissions.paused) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.READ_FILES)
                 permissionStore.save(permissions); projectOn = true; agentOn = false; webOn = false
+                if (request != null) startNewProject(request)
             }
         },
-        onDismiss = { askProject = false }
+        onDismiss = { askProject = false; pendingNewProject = null }
     )
-    pendingEdit?.let { e -> EditConfirmDialog(e, onConfirm = { e.answer.complete(true) }, onDismiss = { e.answer.complete(false) }) }
+    pendingEdit?.let { e ->
+        EditConfirmDialog(e, onConfirm = { e.answer.complete(true) }, onDismiss = { e.answer.complete(false) },
+            onConfirmAll = { acceptAllEdits = true; e.answer.complete(true) })
+    }
     pendingChanges?.takeIf { sendChangesDialog }?.let { pc ->
         val changes = pc.workspace.changes()
         SendDialog(

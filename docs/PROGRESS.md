@@ -326,3 +326,14 @@
 - Kiểm thử: 112/112 JVM PASS (2 bỏ qua có chủ đích); APK native build đạt, v1.3-a05.21.
 - CI build A05.21 ĐẠT (commit 8ccad1f, lần chạy 7). APK 27.965.225 byte, SHA-256 df6d61b6…d33b (khớp digest), chứng chỉ a420f913…, v1.3-a05.21, có libaxt_qwen.so (Claude tải về kiểm tra). GIT-VERIFIED. Job a05-native + build của android.yml cũng ĐẠT. Chờ Tín: Về nhánh chính → cập nhật → thử AI sửa README trong Chat.
 - 17:55 (giờ máy Tín): sau khi bấm Về nhánh chính, Cập nhật ứng dụng báo vàng "Có bản mới", Nhánh theo dõi claude/ui-chatgpt-20261216, Trên GitHub commit 8ccad1f · lần build 7 · 26,7 MB, nút Tải bản mới (LIVE-VERIFIED: Về nhánh chính + kiểm tra thấy A05.21). Máy vẫn v1.3-a05.19 (chưa bấm tải/cài) nên chưa có tính năng A05.20. Tín nhắn "Vẫn ko có" → hướng dẫn bấm Tải bản mới → Cài đặt.
+- 17:57 (giờ máy Tín, vẫn A05.19): Tín gõ "làm một game" → app chỉ hiện hướng dẫn 3 bước (Kho mã → bật AI đọc & sửa); gõ tiếp "tự tạo dự án đi" → không nhận ra ("tự" không có trong từ điển ý định) → chuyển Qwen chat thường, trả lời "Chào bạn" sau 3 phút 04 giây. Tín hỏi "Sao ko tự tạo".
+
+### 17/12: A05.22 — AI tự tạo dự án ngay trong Chat (TESTED trên máy Claude, chưa LIVE)
+- Câu kiểu "làm một game", "tạo app ghi chú", "làm trò chơi đơn giản", "tự tạo dự án đi" (không đính kèm) → app KHÔNG hiện hướng dẫn nữa mà tự chạy AI dự án ở thư mục Termux `~`: PLAN → NEW <tên> (thư mục mới) → CREATE main.py, test_main.py, README.md → TEST python → sửa đến khi đạt. Yêu cầu chung chung → bản nhỏ Python thuần (game: đoán số).
+- "tự tạo dự án đi"/"tạo đi" (không nói tạo gì) → dùng lại yêu cầu cụ thể gần nhất của Tín trong cuộc trò chuyện (ví dụ "làm một game").
+- Chưa có quyền "Đọc tệp dự án" → hiện hộp thoại Cho phép (lời giải thích riêng cho tạo dự án), bấm Cho phép là chạy luôn.
+- Hộp thoại "AI muốn tạo tệp" có thêm nút **Ghi tất cả**: phần còn lại của lượt này ghi không hỏi lại (chỉ lượt đó; kiểm thử vẫn hỏi trước khi chạy).
+- Xong: Kho mã → Bộ nhớ máy tự mở thư mục dự án mới, chế độ "AI đọc & sửa" bật, tin nhắn tiếp theo tiếp tục sửa trong dự án đó.
+- Tệp: ChatIntent.kt (tu/thu/nho/dongian/ngay, "trò chơi", genericNew, newProjectRequest, newProjectTask ≤300 ký tự), MainActivity.kt (startNewProject, send, runProject startAt + mở dự án mới, acceptAllEdits, askProject chạy yêu cầu chờ), ui/LocalFilesView.kt (request mở thư mục, Ghi tất cả), build.gradle.kts (a05.22), ChatIntentTest (+1).
+- Kiểm thử: 113/113 JVM PASS (2 bỏ qua có chủ đích; gồm kiểm thử thật NEW/CREATE/TEST qua cổng trên máy Claude); APK native build đạt, v1.3-a05.22.
+- Rủi ro: Qwen 1.7B có thể không theo đúng giao thức (PLAN/NEW/CREATE) hoặc viết mã lỗi; cần cổng `ai-on --allow-run` đang chạy. Câu trả lời chat thường 3 phút là do mô hình trên máy chậm — chưa xử lý.
