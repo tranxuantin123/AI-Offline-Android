@@ -4,6 +4,7 @@ internal enum class AssistantMode { OFFLINE, GPT, AUTO_GPT }
 internal data class Turn(val role: String, val text: String)
 internal data class ModelResult(val text: String? = null, val error: String = "Mô hình chưa sẵn sàng.")
 internal interface ModelGateway {
+    val localSource: String get() = "AI ngoại tuyến"
     fun chat(source: String, turns: List<Turn>): ModelResult
     fun chatStreaming(turns: List<Turn>, onPartial: (String) -> Unit): ModelResult = chat("local", turns)
 }
@@ -18,7 +19,7 @@ internal class HybridAssistant(private val engine: OfflineEngine, private val ga
         val localTurns = localHistory.filter { it.role == "user" || it.role == "assistant" }
             .takeLast(if (webPrompt != null) 2 else 6).map { it.copy(text = it.text.take(1200)) } + current
         val local = if (mode != AssistantMode.GPT) gateway.chatStreaming(localTurns, onPartial) else null
-        local?.text?.takeIf { it.isNotBlank() }?.let { return AssistantReply(it, "AI ngoại tuyến") }
+        local?.text?.takeIf { it.isNotBlank() }?.let { return AssistantReply(it, gateway.localSource) }
         val gpt = if (mode != AssistantMode.OFFLINE) gateway.chat("gpt", listOf(current)) else null
         gpt?.text?.takeIf { it.isNotBlank() }?.let { return AssistantReply(it, "GPT trực tuyến") }
         val known = engine.answer(question)
@@ -27,3 +28,4 @@ internal class HybridAssistant(private val engine: OfflineEngine, private val ga
         return AssistantReply("$error\nMình vẫn có thể tự ghi nhớ thông tin trên thiết bị. Không bịa câu trả lời.", "Cục bộ")
     }
 }
+

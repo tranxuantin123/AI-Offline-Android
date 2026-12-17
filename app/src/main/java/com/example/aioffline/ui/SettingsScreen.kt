@@ -39,7 +39,8 @@ internal fun SettingsScreen(
     historyCount: Int,
     appInfo: String,
     onPermissions: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    embeddedSettings: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
@@ -77,6 +78,8 @@ internal fun SettingsScreen(
                 }
             }
 
+            embeddedSettings()
+
             Section("Quyền truy cập") {
                 SettingRow("Quyền của AI", "Đọc/sửa mã, Termux, Internet, GitHub, Drive", onClick = onPermissions) { Chevron() }
             }
@@ -92,7 +95,7 @@ internal fun SettingsScreen(
                     else -> "Chưa kết nối"
                 })
                 RowDivider()
-                StatusRow("Mô hình ngoại tuyến", when {
+                StatusRow("Mô hình Termux", when {
                     !connection.checked -> StatusLight.YELLOW
                     connection.gateway.localReady -> StatusLight.GREEN
                     connection.gateway.reachable -> StatusLight.YELLOW
@@ -190,3 +193,4 @@ internal fun PillButton(label: String, primary: Boolean = false, enabled: Boolea
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (primary || !enabled) c.onAccent else c.text)
     }
 }
+

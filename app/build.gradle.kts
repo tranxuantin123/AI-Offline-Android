@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Opt-in for native A06; ordinary A05 builds remain free of NDK requirements.
+val a06Native = providers.gradleProperty("a06Native").orNull == "true"
+val llamaSource = rootProject.file(".deps/llama.cpp").absolutePath
+
 android {
     namespace = "com.example.aioffline"
     compileSdk = 34
@@ -13,6 +17,26 @@ android {
         targetSdk = 34
         versionCode = 4
         versionName = "1.3"
+        if (a06Native) {
+            ndk { abiFilters += "arm64-v8a" }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf("-DA06_LLAMA_DIR=$llamaSource", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+                    targets += "axt_qwen"
+                }
+            }
+        }
+    }
+
+    if (a06Native) {
+        ndkVersion = "28.2.13676358"
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+        sourceSets.getByName("main").assets.srcDir(rootProject.file(".deps/llama-license"))
     }
 
     // Isolated install for A01 acceptance testing; the normal debug/release IDs stay unchanged.
@@ -42,7 +66,7 @@ android {
         create("uiTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".a05ui"
-            versionNameSuffix = "-a05.14"
+            versionNameSuffix = if (a06Native) "-a06.1" else "-a05.14"
             matchingFallbacks += listOf("debug")
         }
     }
@@ -77,3 +101,4 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.12.2")
 }
+

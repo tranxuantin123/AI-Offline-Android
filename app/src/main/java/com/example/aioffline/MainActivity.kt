@@ -44,6 +44,7 @@ import com.example.aioffline.ui.PendingEdit
 import com.example.aioffline.ui.EditConfirmDialog
 import com.example.aioffline.ui.Tab
 import kotlinx.coroutines.CompletableDeferred
+import com.example.aioffline.ui.EmbeddedSettings
 import com.example.aioffline.ui.SettingsScreen
 import com.example.aioffline.ui.TeachDialog
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(dark) {
                 AppRoot(
-                    engine, pairingStore, store, permissionStore, githubBox, themeMode,
+                    engine, pairingStore, store, permissionStore, githubBox, EmbeddedModels.get(applicationContext), themeMode,
                     onThemeChange = { themeMode = it; prefs.themeMode = it },
                     appInfo = "$packageName • v$version"
                 )
@@ -106,6 +107,7 @@ private fun AppRoot(
     store: ConversationStore,
     permissionStore: PermissionStore,
     githubBox: SecretBox,
+    embedded: EmbeddedModels,
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     appInfo: String
@@ -126,7 +128,12 @@ private fun AppRoot(
     var mode by remember { mutableStateOf(AssistantMode.OFFLINE) }
     var consentMode by remember { mutableStateOf<AssistantMode?>(null) }
     var pairing by remember { mutableStateOf("") }
-    var connection by remember { mutableStateOf(ConnectionState()) }
+    var connection by remember { mutableStateOf(ConnectionState(embedded = embedded.status())) }
+    var modelBusy by remember { mutableStateOf(false) }
+    var modelMessage by remember { mutableStateOf("") }
+    fun updateEmbedded() { connection = connection.copy(embedded = embedded.status()) }
+    fun models(client: GatewayClient, coding: Boolean = false): ModelGateway =
+        EmbeddedModelGateway(client, embedded, embedded.enabled, coding)
     var checking by remember { mutableStateOf(false) }
     var teaching by remember { mutableStateOf(false) }
     var lastQuestion by rememberSaveable { mutableStateOf("") }
@@ -192,7 +199,7 @@ private fun AppRoot(
                 current to ConnectionState(true, gateway, GatewayClient.bridgeHealth())
             }
             if (usedCode != pairing) pairing = usedCode
-            connection = result
+            connection = result.copy(embedded = embedded.status())
             checking = false
         }
     }
@@ -244,7 +251,7 @@ private fun AppRoot(
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, client).reply(question, emptyList(), selectedMode, { liveText.value = it }, prompt) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, { liveText.value = it }, prompt) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
@@ -278,7 +285,7 @@ private fun AppRoot(
         while (true) {
             liveText.value = ""
             val reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, client).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, history, selectedMode, { liveText.value = it }, prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
             }
             val streamed = liveText.value.isNotBlank()
@@ -333,6 +340,7 @@ private fun AppRoot(
                 val task = (if (explore) ChatIntent.EXPLORE_TASK else ChatIntent.fixTypos(question)) + (openFile?.let { "\n(Tệp đang mở: $it)" } ?: "")
                 runProject(task, selectedMode, explore)
                 responding = false
+                updateEmbedded()
                 liveText.value = ""
                 persist()
                 refreshStatus()
@@ -341,6 +349,7 @@ private fun AppRoot(
             if (attached == null && agentOn && permissions.allows(AiPermission.RUN_TERMUX)) {
                 runAgent(question, history, selectedMode)
                 responding = false
+                updateEmbedded()
                 liveText.value = ""
                 persist()
                 refreshStatus()
@@ -354,7 +363,7 @@ private fun AppRoot(
             val results = if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
             val prompt = filePrompt ?: if (results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
             var reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, client).reply(fixed, history, selectedMode, { liveText.value = it }, prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, { liveText.value = it }, prompt) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
             if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
@@ -368,6 +377,7 @@ private fun AppRoot(
             val streamed = liveText.value.isNotBlank()
             messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard, animate = !streamed)
             responding = false
+            updateEmbedded()
             liveText.value = ""
             persist()
             refreshStatus()
@@ -493,10 +503,12 @@ private fun AppRoot(
                         onAllowWrite = { askWrite = true },
                         askAi = { prompt ->
                             val selected = mode
-                            withContext(Dispatchers.IO) {
-                                runCatching { HybridAssistant(engine, GatewayClient(pairing)).reply("Sửa tệp mã", emptyList(), selected, {}, prompt) }
+                            val reply = withContext(Dispatchers.IO) {
+                                runCatching { HybridAssistant(engine, models(GatewayClient(pairing), coding = true)).reply("Sửa tệp mã", emptyList(), selected, {}, prompt) }
                                     .getOrElse { AssistantReply("Lỗi kết nối.", "Cục bộ") }
                             }
+                            updateEmbedded()
+                            reply
                         },
                         onAskChat = { label, prompt ->
                             attachment = ChatAttachment(label, AiPermission.READ_FILES, prompt)
@@ -559,6 +571,46 @@ private fun AppRoot(
                 },
                 historyCount = conversations.size,
                 appInfo = appInfo,
+                embeddedSettings = {
+                    EmbeddedSettings(
+                        status = connection.embedded, busy = modelBusy,
+                        message = modelMessage, canChange = !responding && !modelBusy,
+                        onEnable = { enabled ->
+                            if (!modelBusy && !responding) {
+                                embedded.enabled = enabled
+                                updateEmbedded()
+                                if (!enabled) {
+                                    modelBusy = true
+                                    scope.launch {
+                                        modelMessage = withContext(Dispatchers.IO) { embedded.unload() } ?: "Đã chuyển sang Termux."
+                                        modelBusy = false
+                                        updateEmbedded()
+                                    }
+                                }
+                            }
+                        },
+                        onImport = { slot, uri ->
+                            if (!modelBusy && !responding) {
+                                modelBusy = true
+                                modelMessage = "Đang sao chép GGUF vào ứng dụng…"
+                                scope.launch {
+                                    val error = withContext(Dispatchers.IO) { embedded.importModel(slot, uri) }
+                                    modelMessage = error ?: "Đã nhập GGUF. Chọn chạy trực tiếp, rồi thử chat."
+                                    modelBusy = false
+                                    updateEmbedded()
+                                }
+                            }
+                        },
+                        onUnload = {
+                            modelBusy = true
+                            scope.launch {
+                                modelMessage = withContext(Dispatchers.IO) { embedded.unload() } ?: "Đã giải phóng mô hình; tệp GGUF vẫn còn."
+                                modelBusy = false
+                                updateEmbedded()
+                            }
+                        }
+                    )
+                },
                 onPermissions = { screen = Screen.PERMISSIONS },
                 onBack = { screen = Screen.CHAT }
             )
@@ -661,3 +713,4 @@ private fun AppRoot(
         TeachDialog(engine, lastQuestion, onDismiss = { teaching = false }, onSaved = { teaching = false })
     }
 }
+
