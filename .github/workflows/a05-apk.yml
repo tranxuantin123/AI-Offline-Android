@@ -1,0 +1,88 @@
+# Builds the full A05 APK (in-app Qwen included) and signs it with the A05 key, so it installs over the app
+# already on Tín's phone. The key comes only from the A05_KEYSTORE_B64 secret (base64 of the keystore file);
+# it is never printed or committed. Runs on pushes by people with write access, never on pull requests.
+name: A05 APK (ký khóa A05)
+
+on:
+  push:
+    branches: ['claude/ui-chatgpt-20261216', 'ai/**']
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: a05-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      A05_CERT_SHA256: a420f913d03e64444f82cfdfc3de412bbe1122165505f9794fc4d01359223b1a
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4.4.2
+        with:
+          gradle-version: '8.7'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Prepare pinned llama.cpp source
+        run: bash scripts/a06/prepare-llama.sh
+      - name: A05 signing key (from secret, checked)
+        env:
+          KEYSTORE_B64: ${{ secrets.A05_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Chưa có secret A05_KEYSTORE_B64 (Settings → Secrets and variables → Actions)."; exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > ~/.android/debug.keystore
+          sha=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ "$sha" != "$A05_CERT_SHA256" ]; then echo "::error::Khóa trong secret không phải khóa A05."; rm -f ~/.android/debug.keystore; exit 1; fi
+      - name: Tests and signed arm64 APK
+        run: gradle --no-daemon --stacktrace -Pa05Native=true :app:testUiTestUnitTest :app:assembleUiTest
+      - name: Remove signing key
+        if: always()
+        run: rm -f ~/.android/debug.keystore
+      - name: Verify APK signature and native library
+        run: |
+          apk=app/build/outputs/apk/uiTest/app-uiTest.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $A05_CERT_SHA256"
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libaxt_qwen.so'
+      - name: Publish APK to the branch's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="${GITHUB_REF_NAME//\//-}"
+          tag="apk-$branch"
+          file="A-XT-AI-$branch.apk"
+          cp app/build/outputs/apk/uiTest/app-uiTest.apk "$file"
+          notes="Tự build từ nhánh $GITHUB_REF_NAME, commit $GITHUB_SHA, lần chạy $GITHUB_RUN_NUMBER ($(date -u +%Y-%m-%dT%H:%MZ)). Ký khóa A05, cài đè được. Chưa kiểm thử trên điện thoại."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$file" --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            gh release create "$tag" "$file" --prerelease --target "$GITHUB_SHA" --title "APK tự build: $GITHUB_REF_NAME" --notes "$notes"
+          fi
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a05-apk-test-reports
+          path: app/build/test-results/testUiTestUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 14

@@ -252,3 +252,8 @@
 - Riêng tư: ML Kit mặc định gửi thống kê sử dụng ẩn danh về Google (Google Data Transport); manifest gỡ `TransportBackendDiscovery` (tools:node="remove") → không có nơi gửi, sự kiện bị bỏ trước khi lưu. Đã kiểm tra manifest gộp không còn backend.
 - APK tăng từ ~13,5 MB lên 27,9 MB (thư viện đọc chữ ML Kit ~11 MB + mô hình), lớn hơn ước tính 4 MB ban đầu.
 - Kiểm thử: app 98/98 PASS (bỏ qua có chủ đích: cần internet) chạy cùng cổng thật; ImageTextTest 2. APK v1.3-a05.17 native arm64, 27.882.895 byte, SHA-256 a769c24be5fdf05e97d3340d45ffb660aa2cb4641634600b530b2f59beb02dd6, chứng chỉ a420f913…3b1a (cài đè được). Chưa LIVE.
+
+### 17/12: Tín đồng ý lưu khóa ký A05 vào GitHub Secrets → workflow `a05-apk.yml` (DEVELOPMENT)
+- Máy chủ Claude không ghi được Secrets (proxy chặn đường dẫn GitHub Actions, HTTP 403) → Tín tự thêm secret `A05_KEYSTORE_B64` (base64 của tệp khóa, Claude gửi tệp .txt riêng cho Tín, KHÔNG đưa vào kho).
+- `.github/workflows/a05-apk.yml`: chạy khi đẩy lên `claude/ui-chatgpt-20261216` hoặc `ai/**` (bỏ qua thay đổi chỉ docs/md) hoặc bấm Run workflow; không chạy cho pull request. Giải mã khóa vào ~/.android/debug.keystore, kiểm tra chứng chỉ = a420f913…3b1a (sai thì dừng), build `-Pa05Native=true` + kiểm thử, xóa khóa, kiểm tra chữ ký + thư viện Qwen, đăng APK lên bản phát hành thử nghiệm `apk-<nhánh>` (tệp `A-XT-AI-<nhánh>.apk`, tải công khai không cần đăng nhập).
+- Đã thử bước kiểm tra khóa trên máy Claude: OK. Chưa chạy trên GitHub (chờ secret). Bước sau: app tải APK từ bản phát hành này để cài; AI dự án đẩy mã lên nhánh `ai/*` để build.
