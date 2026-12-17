@@ -423,3 +423,14 @@
 - GIT-VERIFIED A05.33: CI run 15 (commit a2b9e1b) apk/build/a05-native thành công; APK release 28.359.457 byte, SHA-256 a3c5061c15d0e4a7a5fb745fd9e1c12f52bb18903ffbb3cb491ea92719b04a0d (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.33, có libaxt_qwen.so. Chưa LIVE.
 - LIVE 22:58 (ảnh Tín, Cài đặt): app đã lên bản ≥ A05.31 (có nút Xóa, chữ Qwen3.5) → nút Xóa hiển thị đúng. Hai ô vẫn là bản cũ: Trò chuyện 1,19 GiB (Qwen3 1.7B), Lập trình 4,36 GiB (Qwen2.5-Coder 7B); chế độ GPT; Trực tiếp bật. Tín đã tải Qwen3.5-9B Q6_K nhưng chưa nhập. Đã hướng dẫn: Xóa ô Lập trình → Nhập 9B → Xóa ô Trò chuyện → chọn Offline → xóa .gguf trong Download.
 
+### 17/12: A05.34 — công cụ tự bật, mã có màu, mọi game web vào Xưởng game, Chơi thử cho khối HTML (TESTED, chưa LIVE)
+- 23:02 (ảnh Tín, Offline): AI trả lời mã Python pygame rắn săn mồi bằng chữ trắng. Tín: "Code ko có dạng màu chữ. Và sao ko build cho tôi chơi thử". 23:05: menu chưa có "Bật tất cả" (máy còn A05.32) + "Các công cụ nên auto bật".
+- Nguyên nhân không có Chơi thử: Xưởng game chỉ nhận câu toàn từ quen ("làm một game"); "làm game rắn săn mồi" có từ lạ nên đi vào chat thường → Qwen viết pygame (không chạy được trên điện thoại).
+- A05.34:
+  - Tô màu mã trong khối ``` (CodeHighlight: Python, Kotlin/Java/JS/C…, shell, HTML, CSS; tự đoán khi không ghi ngôn ngữ): từ khóa xanh dương, chuỗi xanh lá, số/hằng cam, chú thích xám nghiêng, hàm vàng, kiểu/thẻ xanh ngọc. Không dùng tím. Ngoại lệ cho quy tắc đen trắng theo yêu cầu Tín. Đã xem ảnh chụp Robolectric (chế độ tối) hiển thị đúng.
+  - Khối ```html có <script>/<canvas> → nút **Chơi thử** (chạy trong hộp cát WebView không mạng; lưu thành game html-<mã> để "AI sửa lỗi này" dùng được).
+  - GameStudio.wantsNewGame: "làm/tạo/viết… game/trò chơi …" (không Python/Kotlin…, không phải câu hỏi) → Xưởng game. Đang sửa game thì chỉ "game mới/khác" mới tạo game khác.
+  - Công cụ tự bật (UiPrefs.toolsAuto, mặc định bật): mở app → nếu đã có quyền Internet + Termux + đọc tệp thì bật hết không hỏi; chưa có thì hỏi một lần "Luôn bật tất cả công cụ?". Bấm Hủy, tắt một công cụ, hoặc "Tắt tất cả" → ghi nhớ, không tự bật nữa. Chuyển lại Offline thì tự hành tự bật lại.
+- Tệp: ui/CodeHighlight.kt (mới), ui/MarkdownView.kt (màu, Chơi thử, LocalPlayHtml), GameStudio.kt (wantsNewGame), MainActivity.kt (toolsAuto, toolsOnIfAllowed, allToolsOff, playHtml, định tuyến game), UiState.kt (toolsAuto), build.gradle.kts (a05.34), CodeHighlightTest (mới, 3), AutoUiTest (+2), TaskCenterTest/ScreenshotTest (toolsAuto=false để không hiện hộp thoại).
+- Kiểm thử: 171/171 JVM PASS (4 bỏ qua mạng thật); APK native build đạt, v1.3-a05.34.
+

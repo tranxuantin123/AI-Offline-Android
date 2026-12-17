@@ -189,6 +189,15 @@ private fun AppRoot(
     fun autoPossible() = autoAvailable && mode == AssistantMode.OFFLINE
     fun allToolsOn() = webOn && permissions.allows(AiPermission.INTERNET) && agentOn && permissions.allows(AiPermission.RUN_TERMUX) &&
         projectOn && projectAllowed() && (autoOn || !autoPossible())
+    fun allToolsOff() { autoOn = false; webOn = false; agentOn = false; projectOn = false; prefs.toolsAuto = false }
+    /** Turns every allowed tool on; false when a permission is still missing (then "Bật tất cả" asks once). */
+    fun toolsOnIfAllowed(): Boolean {
+        if (permissions.paused || !permissions.allows(AiPermission.INTERNET) || !permissions.allows(AiPermission.RUN_TERMUX) ||
+            !permissions.allows(AiPermission.READ_FILES)) return false
+        webOn = true; agentOn = true; projectOn = projectAllowed()
+        if (autoPossible()) autoOn = true
+        return true
+    }
     var githubToken by remember { mutableStateOf("") }
     val terminal = remember { TerminalState() }
     // Context (GitHub file, terminal result) the next message asks about; used once, then cleared.
@@ -317,6 +326,7 @@ private fun AppRoot(
         // GPT modes may cost money: ask unless the user turned off "Dùng API tính phí" confirmation.
         if (m == AssistantMode.OFFLINE || !permissions.mustConfirm(ConfirmAction.PAID_API)) mode = m
         else if (m != mode) consentMode = m
+        if (m == AssistantMode.OFFLINE && prefs.toolsAuto && autoAvailable && permissions.allows(AiPermission.INTERNET) && !permissions.paused) autoOn = true
     }
 
     fun show(conversation: Conversation?) {
@@ -701,6 +711,15 @@ private fun AppRoot(
             false, "Xưởng game · $slug" + took())
     }
 
+    /** A05.34: "Chơi thử" on any HTML code block in chat; kept as a game in the app so "AI sửa lỗi này" can fix it. */
+    fun playHtml(html: String) {
+        val slug = "html-" + Integer.toHexString(html.hashCode())
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { games.save(slug, html) } }
+            playing = slug to html
+        }
+    }
+
     fun startGame(request: String) {
         persist()
         runTurn {
@@ -765,6 +784,11 @@ private fun AppRoot(
             AutoPlan.newProject(question) || (detected == ChatIntentKind.NEW_PROJECT &&
                 ChatIntent.genericNew(question) && '?' !in question && !ChatIntent.fold(question).contains("khong"))
         } else detected == ChatIntentKind.NEW_PROJECT
+        if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null)) {
+            // A05.34: any request for a web game is built and checked in the app, then "Chơi thử".
+            startGame(question)
+            return
+        }
         if (!restore && !hasAttachment && createProject) {
             // "làm một game", "tự tạo dự án đi": the AI creates the project itself in Termux, no Kho mã steps.
             val earlier = messages.dropLast(1).filter { it.fromUser }.map { it.text }
@@ -841,6 +865,8 @@ private fun AppRoot(
     }
 
     LaunchedEffect(Unit) {
+        // A05.34: tools start on by themselves; the first time, one dialog grants what they need.
+        if (prefs.toolsAuto && !permissions.paused && !allToolsOn() && !toolsOnIfAllowed()) askAll = true
         val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
         githubToken = withContext(Dispatchers.IO) { githubBox.load() }
         conversations.clear(); conversations.addAll(loaded)
@@ -910,7 +936,10 @@ private fun AppRoot(
         Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
         when (screen) {
-            Screen.CHAT -> CompositionLocalProvider(LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL }) { ChatScreen(
+            Screen.CHAT -> CompositionLocalProvider(
+                LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL },
+                com.example.aioffline.ui.LocalPlayHtml provides { html: String -> playHtml(html) }
+            ) { ChatScreen(
                 messages = messages,
                 liveText = liveText,
                 responding = responding,
@@ -922,10 +951,10 @@ private fun AppRoot(
                 onStatus = { screen = Screen.SETTINGS },
                 autoAvailable = autoAvailable,
                 autoOn = autoEnabled(),
-                onToggleAuto = { if (autoOn) autoOn = false else askAuto = true },
+                onToggleAuto = { if (autoOn) { autoOn = false; prefs.toolsAuto = false } else askAuto = true },
                 allOn = allToolsOn(),
-                onToggleAll = { if (allToolsOn()) { autoOn = false; webOn = false; agentOn = false; projectOn = false } else askAll = true },
-                onAllOff = { autoOn = false; webOn = false; agentOn = false; projectOn = false },
+                onToggleAll = { if (allToolsOn()) allToolsOff() else if (toolsOnIfAllowed()) prefs.toolsAuto = true else askAll = true },
+                onAllOff = { allToolsOff() },
                 onTasks = { showTasks = true },
                 gameLabel = activeGame,
                 onClearGame = { activeGame = null },
@@ -936,13 +965,13 @@ private fun AppRoot(
                 },
                 webOn = webOn && permissions.allows(AiPermission.INTERNET),
                 onToggleWeb = {
-                    if (permissions.allows(AiPermission.INTERNET)) webOn = !webOn else askInternet = true
+                    if (permissions.allows(AiPermission.INTERNET)) { webOn = !webOn; if (!webOn) prefs.toolsAuto = false } else askInternet = true
                 },
                 agentOn = agentOn && permissions.allows(AiPermission.RUN_TERMUX),
                 agentAsks = permissions.mustConfirm(ConfirmAction.RUN_AI_COMMAND),
                 onToggleAgent = {
                     when {
-                        agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = false
+                        agentOn && permissions.allows(AiPermission.RUN_TERMUX) -> { agentOn = false; prefs.toolsAuto = false }
                         permissions.allows(AiPermission.RUN_TERMUX) -> agentOn = true
                         else -> askTerminal = true
                     }
@@ -952,7 +981,7 @@ private fun AppRoot(
                 projectAsks = permissions.mustConfirm(ConfirmAction.AI_EDIT_FILE),
                 onToggleProject = {
                     when {
-                        projectOn && projectAllowed() -> projectOn = false
+                        projectOn && projectAllowed() -> { projectOn = false; prefs.toolsAuto = false }
                         projectAllowed() -> projectOn = true
                         else -> askProject = true
                     }
@@ -1247,7 +1276,7 @@ private fun AppRoot(
         onDismiss = { askTerminal = false }
     )
     if (askAll) MonoDialog(
-        "Bật tất cả công cụ?",
+        "Luôn bật tất cả công cụ?",
         if (permissions.paused) "Mọi quyền đang tạm dừng. Vào Cài đặt → Quyền của AI để tiếp tục."
         else "AI tự chọn công cụ cho từng tin nhắn: lệnh → Terminal; mã, lỗi, dự án → AI đọc & sửa thư mục đang mở ở Kho mã; " +
             (if (autoPossible()) "câu hỏi khác → AI tự hành (Qwen trên máy, tra cứu, không tốn phí GPT)."
@@ -1260,6 +1289,7 @@ private fun AppRoot(
             if (!permissions.paused && !responding) {
                 permissions = permissions.copy(granted = permissions.granted + AiPermission.INTERNET + AiPermission.RUN_TERMUX + AiPermission.READ_FILES)
                 permissionStore.save(permissions)
+                prefs.toolsAuto = true
                 webOn = true; agentOn = true
                 projectOn = projectAllowed()
                 if (autoPossible()) {
@@ -1270,7 +1300,7 @@ private fun AppRoot(
                 }
             }
         },
-        onDismiss = { askAll = false }
+        onDismiss = { askAll = false; prefs.toolsAuto = false }
     )
     if (askWrite) MonoDialog(
         "Cho phép AI ghi và sửa mã?",

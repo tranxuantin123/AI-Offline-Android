@@ -82,6 +82,10 @@ internal class UiPrefs(context: Context) {
     var projectOn: Boolean
         get() = prefs.getBoolean("project_on", false)
         set(value) { prefs.edit().putBoolean("project_on", value).apply() }
+    /** A05.34 (Tín: "Các công cụ nên auto bật"): keep every tool on; false once the user turns tools off or declines. */
+    var toolsAuto: Boolean
+        get() = prefs.getBoolean("tools_auto", true)
+        set(value) { prefs.edit().putBoolean("tools_auto", value).apply() }
     var lastChat: String?
         get() = prefs.getString("last_chat", null)
         set(value) { prefs.edit().putString("last_chat", value).apply() }

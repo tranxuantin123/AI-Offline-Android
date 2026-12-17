@@ -32,6 +32,7 @@ class AutoUiTest {
         prefs.mode = AssistantMode.AUTO_GPT
         prefs.agentOn = true
         prefs.webOn = true
+        prefs.toolsAuto = false
         assertFalse(prefs.autoOn)
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithContentDescription("Công cụ").performClick()
@@ -60,6 +61,7 @@ class AutoUiTest {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val prefs = UiPrefs(app)
         prefs.mode = AssistantMode.OFFLINE
+        prefs.toolsAuto = false
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithContentDescription("Công cụ").performClick()
             compose.onNodeWithText("Bật tất cả công cụ").performClick()
@@ -72,7 +74,45 @@ class AutoUiTest {
             compose.onNodeWithContentDescription("Công cụ").performClick()
             compose.onNodeWithText("Tắt tất cả công cụ").performClick()
             compose.waitForIdle()
-            assertFalse(prefs.autoOn || prefs.webOn || prefs.agentOn || prefs.projectOn)
+            assertFalse(prefs.autoOn || prefs.webOn || prefs.agentOn || prefs.projectOn || prefs.toolsAuto)
+        }
+    }
+
+    // A05.34 (Tín: "Các công cụ nên auto bật"): first start asks once, then every start has all tools on.
+    @Test fun toolsTurnOnByThemselvesAfterOneConsent() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = UiPrefs(app)
+        assertTrue(prefs.toolsAuto)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Luôn bật tất cả công cụ?").assertExists()
+            compose.onNodeWithText("Bật tất cả").performClick()
+            compose.waitForIdle()
+            assertTrue(prefs.autoOn && prefs.webOn && prefs.agentOn && prefs.projectOn && prefs.toolsAuto)
+        }
+        prefs.webOn = false   // e.g. lost on an update; the next start turns it back on without asking
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.waitForIdle()
+            compose.onNodeWithText("Luôn bật tất cả công cụ?").assertDoesNotExist()
+            compose.onNodeWithText("AI tự chọn: Tự hành · Dự án · Terminal · Web").assertExists()
+            assertTrue(prefs.webOn)
+        }
+    }
+
+    @Test fun decliningTheAutoToolsDialogIsRemembered() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = UiPrefs(app)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Hủy").performClick()
+            compose.waitForIdle()
+            assertFalse(prefs.toolsAuto)
+            assertTrue(PermissionStore(app).load().granted.isEmpty())
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.waitForIdle()
+            compose.onNodeWithText("Luôn bật tất cả công cụ?").assertDoesNotExist()
         }
     }
 

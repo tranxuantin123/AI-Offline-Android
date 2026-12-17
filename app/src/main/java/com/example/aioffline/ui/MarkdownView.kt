@@ -31,6 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -106,11 +107,18 @@ private fun styled(text: String, codeBg: androidx.compose.ui.graphics.Color): An
 /** Set around the chat: shell code blocks get a "Chạy" button that opens the command in Terminal. */
 internal val LocalRunCommand = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+/** A05.34: set around the chat: an HTML page or game in a code block gets "Chơi thử" (runs in the offline sandbox). */
+internal val LocalPlayHtml = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
 internal fun CodeBlock(language: String, code: String) {
     val c = LocalChatColors.current
     val runCommand = LocalRunCommand.current
+    val playHtml = LocalPlayHtml.current
     val clipboard = LocalClipboardManager.current
+    val dark = c.codeBackground.luminance() < 0.5f
+    val colored = remember(language, code, dark) { CodeHighlight.annotate(language, code, if (dark) CodePalette.Dark else CodePalette.Light) }
+    val playable = remember(language, code) { playHtml != null && CodeHighlight.playable(language, code) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Column(
@@ -131,6 +139,15 @@ internal fun CodeBlock(language: String, code: String) {
                 Spacer(Modifier.width(6.dp))
                 Text("Chạy", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             }
+            if (playable && playHtml != null) Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { playHtml(code) }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Code, null, tint = c.text, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Chơi thử", style = MaterialTheme.typography.labelMedium, color = c.text)
+            }
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { clipboard.setText(AnnotatedString(code)); copied = true }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -142,7 +159,7 @@ internal fun CodeBlock(language: String, code: String) {
             }
         }
         Text(
-            code,
+            colored,
             fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, lineHeight = 20.sp, color = c.text,
             softWrap = false,
             modifier = Modifier.horizontalScroll(rememberScrollState()).padding(14.dp)

@@ -20,6 +20,20 @@ internal object GameStudio {
     fun isWebGame(request: String): Boolean = isGame(request) &&
         !Regex("""\b(python|kotlin|java|android|flutter|unity|godot|rust|c\+\+|cpp|pygame|apk)\b""").containsMatchIn(ChatIntent.fold(request))
 
+    private val makeGame = Regex("""\b(lam|tao|viet|xay dung|code|build|make|thiet ke)\b.*\b(game|games|tro choi|trochoi)\b""")
+    private val asking = Regex("""\b(nhu the nao|the nao|la gi|huong dan|cach nao|co nen|duoc khong|duoc ko)\b""")
+
+    /**
+     * A05.34: "làm game rắn săn mồi", "tạo trò chơi bắn gà"… (not only "làm một game") go to the studio. While a game is
+     * being edited, only "game mới/khác" starts another one; "làm game chạy nhanh hơn" changes the current game.
+     */
+    fun wantsNewGame(text: String, editing: Boolean = false): Boolean {
+        val s = ChatIntent.fold(text.trim())
+        if (s.isEmpty() || s.length > 300 || '\n' in s || '?' in s || asking.containsMatchIn(s)) return false
+        if (!makeGame.containsMatchIn(s) || !isWebGame(text)) return false
+        return !editing || Regex("""\b(game|tro choi) (moi|khac)\b""").containsMatchIn(s)
+    }
+
     private val skip = setOf("lam", "tao", "viet", "mot", "cai", "game", "tro", "choi", "cho", "toi", "minh", "di", "nhe",
         "giup", "hay", "tu", "xay", "dung", "nao", "do", "ve", "kieu", "dang", "con", "cua", "va", "voi")
 

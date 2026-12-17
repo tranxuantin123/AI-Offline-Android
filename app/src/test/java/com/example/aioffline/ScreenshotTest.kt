@@ -48,6 +48,7 @@ class ScreenshotTest {
     private fun seed(theme: ThemeMode) {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         UiPrefs(ctx).themeMode = theme
+        UiPrefs(ctx).toolsAuto = false
         ConversationStore(File(ctx.filesDir, "conversations.json")).save(listOf(
             Conversation("1", "Giải thích Markdown và bảng", 3, listOf(
                 StoredMessage("Cho mình ví dụ Markdown có bảng và code nhé", true),

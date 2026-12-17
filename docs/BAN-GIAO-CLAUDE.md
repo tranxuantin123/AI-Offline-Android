@@ -6,7 +6,8 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.33 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.34 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.34 (TESTED 171/171, chưa LIVE): công cụ tự bật khi mở app (hỏi một lần nếu thiếu quyền; Hủy/Tắt thì nhớ); mã trong chat có màu (không tím); khối HTML có nút Chơi thử; mọi yêu cầu "làm/tạo game …" (không Python…) vào Xưởng game.
 - A05.33 (TESTED 166/166, GIT-VERIFIED CI run 15 a2b9e1b sha a3c5061c…, chưa LIVE): các công cụ bật cùng lúc được (Tín yêu cầu). Menu + → "Bật tất cả công cụ"; ToolRouter chọn Terminal / dự án / tự hành / web theo từng tin nhắn; nhãn "AI tự chọn: … ✕". Tự hành vẫn chỉ Offline; lệnh và ghi tệp vẫn hỏi theo Quyền của AI. Python mã thoát 5 (không có test) = "CHƯA CÓ KIỂM THỬ", không còn FAIL.
 - A05.32 (TESTED 161/161, GIT-VERIFIED CI run 14 4cbce99 sha 2f50f55c…, chưa LIVE): nút **Xóa** cho từng ô mô hình (có xác nhận); một ô trống thì mô hình còn lại dùng cho mọi việc; xóa hết thì về Termux. Tín muốn dùng một Qwen: khuyên Qwen3.5-9B ở ô Lập trình, xóa ô Trò chuyện.
 - A05.31 (TESTED 159/159, GIT-VERIFIED CI run 13 1a6c972 sha 9d38a147…, chưa LIVE): app nhận thêm mô hình **Qwen3.5** (kiến trúc qwen35, trả lời không suy luận dài); hạn sinh chữ 3–10 phút theo độ dài. Khuyên Tín: Trò chuyện = Qwen3.5-4B Q4_K_M, Lập trình = Qwen3.5-9B Q4_K_M. Gemma 4 chưa hỗ trợ (khác mẫu lời nhắc).

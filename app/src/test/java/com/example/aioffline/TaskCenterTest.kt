@@ -32,6 +32,7 @@ class TaskCenterTest {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         PermissionStore(app).save(PermissionSettings(PermissionSettings.CODING_PRESET))
         UiPrefs(app).autoOn = true
+        UiPrefs(app).toolsAuto = false
     }
 
     @Test fun newMenuOpensAllFourSectionsAndRevealsNoTaskPayloadToSystem() {
