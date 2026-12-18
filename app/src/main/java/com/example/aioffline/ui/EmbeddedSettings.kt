@@ -36,6 +36,8 @@ internal fun EmbeddedSettings(
     }
     fun label(bytes: Long): String = if (bytes <= 0) "Chưa nhập"
         else String.format(Locale.US, "%.2f GiB", bytes / 1073741824.0)
+    /** A05.47: "Gemma 4 · 4.97 GiB". */
+    fun model(name: String, bytes: Long): String = if (bytes > 0 && name.isNotEmpty()) "$name · ${label(bytes)}" else label(bytes)
     var removing by remember { mutableStateOf<ModelSlot?>(null) }
     removing?.let { slot ->
         val name = if (slot == ModelSlot.CHAT) "trò chuyện" else "lập trình"
@@ -43,7 +45,7 @@ internal fun EmbeddedSettings(
         AlertDialog(
             onDismissRequest = { removing = null },
             containerColor = c.drawer,
-            title = { Text("Xóa Qwen $name?", style = MaterialTheme.typography.titleMedium, color = c.text) },
+            title = { Text("Xóa mô hình $name?", style = MaterialTheme.typography.titleMedium, color = c.text) },
             text = {
                 Text("Xóa bản sao trong app (${label(if (slot == ModelSlot.CHAT) status.chatBytes else status.coderBytes)}). Tệp gốc ngoài app không bị xóa. " +
                     if (other > 0) "Mô hình còn lại sẽ dùng cho cả trò chuyện và lập trình." else "Không còn mô hình nào: chat sẽ quay về Termux.",
@@ -61,9 +63,9 @@ internal fun EmbeddedSettings(
                 PillButton("Trực tiếp", primary = status.enabled, enabled = canChange && status.available && status.configured) { onEnable(true) }
                 PillButton("Termux", primary = !status.enabled, enabled = canChange) { onEnable(false) }
             }
-            Text("Nhập Qwen2.5, Qwen3 hoặc Qwen3.5 GGUF đơn (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM. Chỉ cần một mô hình: ô kia để trống thì app dùng nó cho mọi việc.",
+            Text("Nhập GGUF đơn Qwen2.5, Qwen3, Qwen3.5 hoặc Gemma 4 (tối đa 8 GiB). Sao chép vào app, không xóa bản gốc. Mỗi lần chỉ nạp một mô hình để giữ RAM. Chỉ cần một mô hình: ô kia để trống thì app dùng nó cho mọi việc.",
                 color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
-            Text("Qwen trò chuyện: ${label(status.chatBytes)}" + if (status.loaded == ModelSlot.CHAT) " • đã nạp" else "",
+            Text("Mô hình trò chuyện: ${model(status.chatModel, status.chatBytes)}" + if (status.loaded == ModelSlot.CHAT) " • đã nạp" else "",
                 color = c.text)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(if (status.chatBytes > 0) "Thay GGUF trò chuyện" else "Nhập GGUF trò chuyện", enabled = canChange && status.available) {
@@ -71,7 +73,7 @@ internal fun EmbeddedSettings(
                 }
                 if (status.chatBytes > 0) PillButton("Xóa", enabled = canChange) { removing = ModelSlot.CHAT }
             }
-            Text("Qwen lập trình (tùy chọn): ${label(status.coderBytes)}" + if (status.loaded == ModelSlot.CODER) " • đã nạp" else "",
+            Text("Mô hình lập trình (tùy chọn): ${model(status.coderModel, status.coderBytes)}" + if (status.loaded == ModelSlot.CODER) " • đã nạp" else "",
                 color = c.text)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(if (status.coderBytes > 0) "Thay GGUF lập trình" else "Nhập GGUF lập trình", enabled = canChange && status.available) {

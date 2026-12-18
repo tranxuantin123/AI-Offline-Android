@@ -862,3 +862,35 @@
   - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.46, có libaxt_qwen.so.
   - Sau lần chạy đủ bộ kiểm thử, fetch của SelfStudy được sửa để đọc tối đa 300 KB thay vì đọc hết trang rồi mới cắt. SelfStudyTest và LearnChatUiTest chạy lại đều qua (8/8), có đọc thật 17 trang MDN.
   - Chưa LIVE.
+
+### 18/12: A05.47 — AI trong app chạy được Gemma 4 (E4B)
+- Tín trả lời "Oke" khi Claude hỏi có làm bản nhận Gemma 4 E4B hay không. Claude hiểu là đồng ý.
+- Bộ máy trong app (libaxt_qwen.so, llama.cpp b9590) nay nạp được GGUF kiến trúc gemma4, ngoài Qwen2.5/Qwen3/Qwen3.5.
+  - Lời nhắc theo đúng mẫu chat của Gemma 4 trong llama.cpp (models/templates/google-gemma-4-31B-it.jinja):
+    - các lượt dùng <|turn>system / user / model … <turn|>;
+    - lượt trả lời có kênh suy nghĩ rỗng <|channel>thought\n<channel|>, để Gemma trả lời thẳng, giống khối think rỗng của Qwen3.
+  - Claude dựng mẫu chính thức bằng jinja2 và so với lời nhắc của app: khớp từng ký tự. Chuỗi đó nằm trong GemmaTest.
+  - Token BOS của Gemma do phần native thêm, đúng như mẫu (bos_token). Qwen không đổi gì.
+  - Tin nhắn có chữ giống token đặc biệt (<|turn>, <turn|>, <bos>, <|channel>…) bị tách ra, nên không mở hay đóng được lượt.
+  - llama.cpp b9590 đã coi <turn|> là token kết thúc của Gemma 4 và có lớp nhúng theo tầng của E2B/E4B.
+- Nhập mô hình: app đọc đầu tệp GGUF (general.architecture).
+  - Tệp app không chạy được (ví dụ tệp mmproj thị giác "clip", Llama…) bị từ chối ngay, trước khi chép mấy GB, kèm lời báo rõ.
+  - Cài đặt ghi tên mô hình trong từng ô: "Mô hình trò chuyện: Gemma 4 · 4.97 GiB".
+  - Dòng trạng thái ghi "Gemma 4 trong ứng dụng đã nạp".
+- Tải Gemma 4 E4B (Tín làm trên điện thoại):
+  - Kho chính thức ggml-org/gemma-4-E4B-it-GGUF (kho llama.cpp chỉ tới, docs/multimodal.md). Tệp Q4_K_M khoảng 5,3 GB; chỉ cần tệp chính, không cần tệp mmproj.
+  - Máy phát triển không vào được huggingface.co, nên tên tệp gemma-4-E4B-it-Q4_K_M.gguf lấy theo kết quả tìm kiếm, chưa tự kiểm.
+- Tệp:
+  - GgufInfo.kt (mới): đọc kiến trúc từ đầu tệp GGUF.
+  - EmbeddedModelGateway.kt: QwenArch nhận gemma4, có tên họ mô hình và lời nhắc theo kiến trúc; QwenPrompt.SYSTEM dùng chung; GemmaPrompt (mới).
+  - EmbeddedModels.kt: chặn tệp sai kiến trúc khi nhập, báo tên mô hình, dùng lời nhắc theo kiến trúc.
+  - cpp/qwen_jni.cpp: nhận gemma4, thêm BOS cho Gemma.
+  - ui/EmbeddedSettings.kt, UiState.kt: hiện tên mô hình.
+  - build.gradle.kts: a05.47.
+- Kiểm thử:
+  - GemmaTest (mới, 5): lời nhắc khớp mẫu chính thức; tin nhắn không mở/đóng được lượt; mã game giữ nguyên; kiến trúc được nhận; đọc kiến trúc từ GGUF (bỏ qua số, mảng, chuỗi; tệp cắt dở, tệp lạ, bản GGUF cũ); dòng trạng thái ghi tên mô hình.
+- Kết quả:
+  - TESTED: 248/248 JVM PASS (11 bỏ qua).
+  - APK uiTest dựng được với bộ máy native: libaxt_qwen.so build lại, có "gemma4".
+  - Chưa chạy được Gemma thật trên máy phát triển (không tải được mô hình). Chạy thật chỉ thử được trên điện thoại Tín.
+  - Chưa GIT-VERIFIED, chưa LIVE.

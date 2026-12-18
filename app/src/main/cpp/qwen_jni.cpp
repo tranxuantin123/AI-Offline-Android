@@ -66,7 +66,8 @@ Java_com_example_aioffline_QwenNative_load(JNIEnv *env, jobject, jstring path) {
         Model model(llama_model_load_from_file(name.c_str(), params), llama_model_free);
         if (!model || llama_model_has_encoder(model.get())) return 0;
         const auto arch = arch_of(model.get());
-        if (arch != "qwen2" && arch != "qwen3" && arch != "qwen35") return 0;   // keep in step with QwenArch
+        // A05.47: Gemma 4 too. Keep in step with QwenArch.
+        if (arch != "qwen2" && arch != "qwen3" && arch != "qwen35" && arch != "gemma4") return 0;
         return static_cast<jlong>(reinterpret_cast<intptr_t>(model.release()));
     } catch (...) { fail(env, "Qwen load failed"); return 0; }
 }
@@ -107,15 +108,20 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         std::string prompt(n, '\0');
         env->GetByteArrayRegion(input, 0, n, reinterpret_cast<jbyte *>(prompt.data()));
         if (env->ExceptionCheck()) return nullptr;
+        // A05.47: Gemma's prompt starts with its BOS token, as its chat template does; Qwen has none (unchanged).
+        const llama_token bos = arch_of(model) == "gemma4" ? llama_vocab_bos(vocab) : LLAMA_TOKEN_NULL;
+        const int lead = bos != LLAMA_TOKEN_NULL ? 1 : 0;
         const int wanted = llama_tokenize(vocab, prompt.data(), n, nullptr, 0, false, true);
         // A05.30: up to 2048 new tokens so one whole game file fits (chat keeps 512/768 from Kotlin).
         const int max_new = std::clamp<int>(limit, 1, 2048);
-        if (wanted >= 0 || wanted < -(CTX - max_new)) {
+        if (wanted >= 0 || -wanted + lead > CTX - max_new) {
             fail(env, "Prompt exceeds context", "java/lang/IllegalArgumentException"); return nullptr;
         }
-        std::vector<llama_token> tokens(-wanted);
-        const int count = llama_tokenize(vocab, prompt.data(), n, tokens.data(), tokens.size(), false, true);
-        if (count <= 0) { fail(env, "Tokenization failed"); return nullptr; }
+        std::vector<llama_token> tokens(-wanted + lead);
+        if (lead) tokens[0] = bos;
+        const int written = llama_tokenize(vocab, prompt.data(), n, tokens.data() + lead, tokens.size() - lead, false, true);
+        if (written <= 0) { fail(env, "Tokenization failed"); return nullptr; }
+        const int count = written + lead;
         // A05.42: no total time cap (the length is capped by max_new). Reading the prompt may take 5-15 minutes on a 9B model;
         // after that only a stall stops it: STALL seconds without a new token.
         Deadline deadline = Clock::now() + std::chrono::seconds(std::clamp(120 + count / 4, 300, 900));

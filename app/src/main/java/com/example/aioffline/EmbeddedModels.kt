@@ -79,7 +79,18 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         get() = prefs.getBoolean("enabled", false)
         set(value) { prefs.edit().putBoolean("enabled", value).apply() }
 
-    fun status() = EmbeddedStatus(QwenNative.available, enabled, file(ModelSlot.CHAT).length(), file(ModelSlot.CODER).length(), loaded)
+    fun status() = EmbeddedStatus(QwenNative.available, enabled, file(ModelSlot.CHAT).length(), file(ModelSlot.CODER).length(), loaded,
+        family(ModelSlot.CHAT), family(ModelSlot.CODER))
+
+    /** A05.47: which model is in a slot ("Qwen3.5", "Gemma 4"), read from the head of its file once per copy. */
+    private val families = java.util.concurrent.ConcurrentHashMap<ModelSlot, Pair<Long, String>>()
+    private fun family(slot: ModelSlot): String {
+        val f = file(slot)
+        if (!f.isFile) return ""
+        val stamp = f.length() * 31 + f.lastModified()
+        families[slot]?.takeIf { it.first == stamp }?.let { return it.second }
+        return GgufInfo.architecture(f)?.let(QwenArch::family).orEmpty().also { families[slot] = stamp to it }
+    }
 
     private fun release() {
         if (handle != 0L) QwenNative.unload(handle)
@@ -127,12 +138,24 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             var copied = 0L
             val input = provider.openInputStream(uri) ?: error("Không mở được tệp.")
             input.buffered().use { stream ->
-                val header = ByteArray(4)
-                java.io.DataInputStream(stream).readFully(header)
-                require(header.contentEquals(byteArrayOf(71, 71, 85, 70))) { "Tệp không có định dạng GGUF." }
+                // A05.47: the head says what model it is: a file the app cannot run (a vision part "mmproj", Llama…) is
+                // refused before gigabytes are copied.
+                val head = ByteArray(GgufInfo.HEAD)
+                var got = 0
+                while (got < head.size) {
+                    val n = stream.read(head, got, head.size - got)
+                    if (n < 0) break
+                    got += n
+                }
+                require(got >= 4 && head.copyOf(4).contentEquals(byteArrayOf(71, 71, 85, 70))) { "Tệp không có định dạng GGUF." }
+                GgufInfo.architecture(head, got)?.let { arch ->
+                    require(QwenArch.supported(arch)) {
+                        "Tệp này là mô hình «${arch.take(40)}». App chạy được ${QwenArch.NAMES} (GGUF đơn, không phải tệp mmproj)."
+                    }
+                }
                 tmp.outputStream().use { out ->
-                    out.write(header)
-                    copied = 4
+                    out.write(head, 0, got)
+                    copied = got.toLong()
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
                         val n = stream.read(buffer)
@@ -178,11 +201,11 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 release()
                 val modelFile = file(slot)
                 handle = QwenNative.load(modelFile.absolutePath)
-                if (handle == 0L) return ModelResult(error = "Không nạp được mô hình. Cần GGUF đơn Qwen2.5, Qwen3 hoặc Qwen3.5 và đủ RAM trống.")
+                if (handle == 0L) return ModelResult(error = "Không nạp được mô hình. Cần GGUF đơn ${QwenArch.NAMES} và đủ RAM trống.")
                 architecture = QwenNative.architecture(handle)
                 if (!QwenArch.supported(architecture)) {
                     release()
-                    return ModelResult(error = "Bản này chỉ hỗ trợ Qwen2.5, Qwen3 và Qwen3.5 dạng GGUF.")
+                    return ModelResult(error = "Bản này chỉ chạy ${QwenArch.NAMES} dạng GGUF.")
                 }
                 loaded = slot
             }
@@ -190,7 +213,6 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             // only if native reports context overflow (before decoding).
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
             val tokens = maxTokens?.coerceIn(64, 2048) ?: if (coding) 768 else 512
-            val qwen3 = QwenArch.skipsThinking(architecture)
             if (stopped || !active()) return ModelResult(error = STOPPED)
             // Show the answer as it is written; stop when "Dừng" was pressed.
             var nextCheck = 0L
@@ -205,9 +227,9 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 !stopped && interrupted == null && active()
             }
             val bytes = try {
-                QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
+                QwenNative.generate(handle, QwenArch.prompt(turns, architecture).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
             } catch (_: IllegalArgumentException) {
-                QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
+                QwenNative.generate(handle, QwenArch.prompt(turns.takeLast(1), architecture).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
             }
             if (!active()) return ModelResult(error = STOPPED)
             interrupted?.let {

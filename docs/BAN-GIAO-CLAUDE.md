@@ -6,7 +6,16 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.46 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.47 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.47 "AI trong app chạy được Gemma 4" (TESTED 248/248, chưa GIT-VERIFIED, chưa LIVE). Tín trả lời "Oke" khi được hỏi có làm hay không.
+  - Nạp được GGUF gemma4 (E4B). Lời nhắc khớp mẫu chat chính thức trong llama.cpp, kiểm bằng jinja2. Native thêm BOS. Qwen không đổi.
+  - Nhập tệp: đọc kiến trúc ở đầu tệp, từ chối ngay tệp không chạy được (mmproj, Llama…). Cài đặt ghi "Gemma 4 · … GiB".
+  - Tải: kho ggml-org/gemma-4-E4B-it-GGUF, tệp Q4_K_M ~5,3 GB (tên tệp chưa tự kiểm vì máy phát triển không vào được huggingface.co).
+  - Chưa chạy Gemma thật ở máy phát triển. Cần Tín thử trên điện thoại để so với Qwen3.5-9B.
+  - GPT sửa phần này: EmbeddedModelGateway.kt (QwenArch, GemmaPrompt), GgufInfo.kt, cpp/qwen_jni.cpp. Chạy GemmaTest, EmbeddedModelGatewayTest.
+  - Chi tiết: PROGRESS.md mục A05.47.
+
+## A05.46 (nhánh `claude/ui-chatgpt-20261216`)
 - A05.46 "AI tự học" (TESTED 243/243, GIT-VERIFIED CI run 30 f31307c sha 690234fe…, chưa LIVE). Tín: "H nân cấp ai tự huấn luyện và tìm hiểu trên internet để huấn luyện".
   - Không huấn luyện lại Qwen trên điện thoại (cần GPU). AI ghi **bài học** vào **Sổ kinh nghiệm** rồi đọc lại khi làm việc.
   - Nguồn bài học: lỗi AI tự gặp khi chạy thử game; điều Tín phải nhắc (chê game, chê ảnh vừa vẽ); điều Tín dặn ("nhớ là…", "lần sau…"); tự học trên mạng ("AI tự học" theo 17 trang MDN về game; "tự học về <chủ đề>" đọc MDN hoặc Wikipedia, AI tự viết ghi chú).
@@ -20,7 +29,7 @@
   1. Chat: "nhớ là game luôn có nút tạm dừng", rồi "làm game rắn săn mồi" (tin nhắn ghi "dùng 1 kinh nghiệm đã học").
   2. Cài đặt → Quyền của AI → bật Truy cập Internet. Chat: "AI tự học" (mỗi lần một bài), "tự học về Hà Nội".
   3. Chat: "bạn đã học được gì"; hoặc Bộ nhớ → Sổ kinh nghiệm để xem và xóa.
-- Đề xuất nhận Gemma 4 E4B đổi tên thành A05.47, vẫn chờ Tín quyết.
+- Đề xuất nhận Gemma 4 E4B: đã làm ở A05.47.
 - A05.45 (TESTED 229/229, GIT-VERIFIED CI run 29 01bcc9f sha 6cab2b71…, chưa LIVE). Tín 09:55 gửi ảnh Xưởng vẽ "con chó" ra khối đỏ + hình vàng, tên SPRITES.anh: "Nó vẽ cái gì vậy".
   - Qwen nhỏ đặt hình kém; tên "anh" vì "chó" bỏ dấu thành "cho" và bị lọc như từ đệm (đã sửa: lọc từ khi còn dấu).
   - Thêm **thư viện mẫu vẽ**: 61 mẫu (50 mới kiểu chibi + 11 ảnh mẫu cũ), 142 kiểu, đổi màu theo lời ("con mèo màu đen"). Vẽ ngay, không cần AI.

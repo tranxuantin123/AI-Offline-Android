@@ -26,8 +26,11 @@ internal data class ConnectionState(
     }
 
     fun summary(mode: AssistantMode): String = when {
-        mode != AssistantMode.GPT && embedded.enabled && embedded.available && embedded.loaded != null -> "Qwen trong ứng dụng đã nạp"
-        mode != AssistantMode.GPT && embedded.enabled && embedded.available && embedded.configured -> "Qwen đã nhập — nạp khi trò chuyện"
+        // A05.47: the model's own name (Qwen3.5, Gemma 4) when it is known.
+        mode != AssistantMode.GPT && embedded.enabled && embedded.available && embedded.loaded != null ->
+            "${(if (embedded.loaded == ModelSlot.CODER) embedded.coderModel else embedded.chatModel).ifEmpty { "Qwen" }} trong ứng dụng đã nạp"
+        mode != AssistantMode.GPT && embedded.enabled && embedded.available && embedded.configured ->
+            "${embedded.chatModel.ifEmpty { embedded.coderModel }.ifEmpty { "Qwen" }} đã nhập — nạp khi trò chuyện"
         mode != AssistantMode.GPT && embedded.enabled && !embedded.available -> "APK chưa có bộ máy Qwen trực tiếp"
         mode != AssistantMode.GPT && embedded.enabled && !embedded.configured -> "Chưa nhập mô hình GGUF"
         !checked -> "Đang kiểm tra kết nối…"
