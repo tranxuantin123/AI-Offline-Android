@@ -749,3 +749,4 @@
   - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
   - APK native dựng được; libaxt_qwen.so có bộ chọn chữ mới.
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ (máy phát triển không có mô hình).
+- GIT-VERIFIED A05.44: CI run 28 (commit 795374c) apk/build/a05-native thành công. APK release 28.556.065 byte, SHA-256 76d483fe552275af09c00f22bfdeef34cb8f290d19481b5120e3269299026e0c (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.44, có libaxt_qwen.so (có bộ chọn chữ mới). Chưa LIVE.

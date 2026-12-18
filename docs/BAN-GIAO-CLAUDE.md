@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.44 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.44 (TESTED 222/222, chưa GIT-VERIFIED, chưa LIVE). Tín 09:26 gửi ảnh AI vẽ "mèo" ra hình tròn đỏ: "Này đâu phải con mèo", "thoát ra xưởng ai ko vẽ nữa sữa lại".
+- A05.44 (TESTED 222/222, GIT-VERIFIED CI run 28 795374c sha 76d483fe…, chưa LIVE). Tín 09:26 gửi ảnh AI vẽ "mèo" ra hình tròn đỏ: "Này đâu phải con mèo", "thoát ra xưởng ai ko vẽ nữa sữa lại".
   - Qwen đã chép hình mẫu trong lời nhắc. Đã bỏ hình mẫu; AI phải ghi tên và vẽ đủ bộ phận (tai, mắt, ria, đuôi…).
   - Khi vẽ, Qwen chọn chữ có ngẫu nhiên (temperature 0,7) nên Vẽ lại ra ảnh khác. Việc khác vẫn chọn cố định.
   - Việc vẽ thuộc về app: rời Xưởng, rời app hay tắt màn hình vẫn vẽ tiếp (có dịch vụ nền). Quay lại thấy ảnh đã lưu, có nút Vẽ lại (thay ảnh) và Sửa.
