@@ -46,9 +46,11 @@ internal object SvgArt {
         return if (end < 0) text.substring(start) else text.substring(start, end + 6)
     }
 
-    /** ARGB pixels [size]×[size] (0 = transparent), or null when there is no svg. */
+    private val comment = Regex("<!--[\\s\\S]*?(?:-->|$)")
+
+    /** ARGB pixels [size]×[size] (0 = transparent), or null when there is no svg. Comments (A05.44: the part names) are skipped. */
     fun render(text: String, size: Int = SIZE): IntArray? {
-        val svg = source(text) ?: return null
+        val svg = source(text)?.replace(comment, "") ?: return null
         val out = IntArray(size * size)
         val gradients = HashMap<String, Int>()
         // Gradients first (a shape may use one defined after it): each becomes its middle stop colour.

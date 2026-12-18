@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "llama.h"
+#include "axt_sampler.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -87,7 +88,8 @@ Java_com_example_aioffline_QwenNative_cancel(JNIEnv *, jobject) { g_cancel.store
 /** listener (may be null): QwenListener.onText(byte[] textSoFar) -> false to stop. Called on this thread only. */
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handle,
-                                               jbyteArray input, jint threads, jint limit, jobject listener) {
+                                               jbyteArray input, jint threads, jint limit, jfloat temperature,
+                                               jobject listener) {
     try {
         g_cancel.store(false);
         jmethodID on_text = nullptr;
@@ -127,7 +129,9 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         cp.abort_callback_data = &deadline;
         Context ctx(llama_init_from_model(model, cp), llama_free);
         if (!ctx) { fail(env, "Could not allocate context"); return nullptr; }
-        Sampler sampler(llama_sampler_init_greedy(), llama_sampler_free);
+        // A05.44: a drawing samples with some chance (temperature > 0), so "Vẽ lại" gives another picture;
+        // everything else stays greedy (axt_sampler.h).
+        Sampler sampler(axt_make_sampler(temperature), llama_sampler_free);
         if (!sampler) { fail(env, "Could not allocate sampler"); return nullptr; }
         for (int offset = 0; offset < count; offset += BATCH) {
             int length = std::min(BATCH, count - offset);

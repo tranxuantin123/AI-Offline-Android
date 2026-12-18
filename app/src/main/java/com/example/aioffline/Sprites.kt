@@ -168,26 +168,36 @@ internal object Sprites {
 
     /**
      * A05.43: a 100×100 picture as SVG shapes (20–30 shapes are a few hundred tokens; a grid of 10 000 characters would not fit).
-     * The colours are the palette's, so the picture keeps them; the example shows the form, not what to draw.
+     * The colours are the palette's, so the picture keeps them.
+     * A05.44 (Tín: "này đâu phải con mèo"): no example picture any more (Qwen copied the example's red circle instead of
+     * drawing a cat). The AI first names the parts that make the thing what it is, then draws each part under its name.
      */
-    fun svgPrompt(request: String): String =
-        "Vẽ \"${request.take(120)}\" thành ảnh SVG 100x100 cho game 2D, kiểu hoạt hình: hình to ở giữa, chiếm gần hết khung, nhìn là nhận ra; " +
-            "màu phẳng tươi, viền đen #0b1220 dày 3–4, mảng sáng phía trên bên trái, mảng tối phía dưới bên phải; nền trong suốt (không vẽ nền).\n" +
-            "Chỉ dùng circle, ellipse, rect, polygon, path, line với fill, stroke, stroke-width; vẽ phần sau trước, phần trước sau; " +
-            "không chữ, không gradient, không ảnh ngoài; tối đa 30 hình.\n" +
-            "Màu nên dùng: #ef4444 đỏ, #b91c1c đỏ sẫm, #f97316 cam, #facc15 vàng, #fef08a vàng nhạt, #22c55e xanh lá, #15803d lá đậm, " +
-            "#38bdf8 xanh trời, #1d4ed8 xanh dương, #94a3b8 xám, #475569 xám đậm, #a16207 nâu, #fde68a da, #f9a8d4 hồng, #ffffff trắng.\n" +
-            "Trả lời đúng MỘT khối ```svg, không giải thích. Mẫu cách viết (không chép):\n```svg\n" +
-            "<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"50\" cy=\"56\" r=\"36\" fill=\"#ef4444\"/>" +
-            "<circle cx=\"38\" cy=\"44\" r=\"8\" fill=\"#fca5a5\"/><circle cx=\"50\" cy=\"56\" r=\"36\" fill=\"none\" stroke=\"#0b1220\" stroke-width=\"4\"/></svg>\n```"
+    fun svgPrompt(request: String): String {
+        val what = request.trim().take(120)
+        return "Vẽ \"$what\" bằng SVG 100x100 làm ảnh cho game 2D, kiểu hoạt hình dễ thương, nhìn là biết ngay đó là $what.\n" +
+            "Cách vẽ:\n" +
+            "- Trước hết nghĩ xem $what có những bộ phận nào làm nó khác vật khác (con vật: đầu, tai, mắt, mũi, miệng, ria, thân, chân, đuôi; " +
+            "đồ vật, cây cối, xe cộ: các phần chính và chi tiết riêng), rồi vẽ đủ các bộ phận đó với màu thật của chúng.\n" +
+            "- Mỗi bộ phận là một hay vài hình, có ghi chú tên ngay trước nó, ví dụ <!-- tai trái -->.\n" +
+            "- Vẽ phần ở sau trước, phần ở trước sau; mắt, mũi, miệng vẽ cuối cùng.\n" +
+            "- Khung viewBox=\"0 0 100 100\": x tính từ trái sang phải, y từ trên xuống dưới. Hình ở giữa, chiếm gần hết khung; " +
+            "con vật thì đầu to, mắt to cho dễ thương. Nền trong suốt, không vẽ nền.\n" +
+            "- Màu phẳng tươi, viền #0b1220 (stroke-width từ 2 đến 4), mảng sáng phía trên bên trái, mảng tối phía dưới bên phải.\n" +
+            "- Chỉ dùng circle, ellipse, rect, polygon, path, line; không chữ, không gradient, không ảnh ngoài; khoảng 12 đến 40 hình.\n" +
+            "Màu nên dùng: #ef4444 đỏ, #b91c1c đỏ sẫm, #fca5a5 hồng nhạt, #f97316 cam, #c2410c cam đậm, #fdba74 cam nhạt, #facc15 vàng, " +
+            "#fef08a vàng nhạt, #22c55e xanh lá, #15803d lá đậm, #38bdf8 xanh trời, #1d4ed8 xanh dương, #94a3b8 xám, #475569 xám đậm, " +
+            "#a16207 nâu, #78350f nâu đậm, #fde68a da, #f9a8d4 hồng, #ffffff trắng, #0b1220 đen.\n" +
+            "Trả lời đúng MỘT khối ```svg, bắt đầu bằng <svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> " +
+            "và kết thúc bằng </svg>, không giải thích."
+    }
 
     private val svgShape = Regex("<(circle|ellipse|rect|polygon|polyline|path|line)\\b", RegexOption.IGNORE_CASE)
 
     /** A05.43: how many shapes of the picture are written so far (shown while the AI draws). */
     fun shapeCount(svg: String): Int = svgShape.findAll(svg).count()
 
-    /** Output tokens for an SVG picture. */
-    fun svgTokens(): Int = 1200
+    /** Output tokens for an SVG picture (A05.44: 1500, the part names take some). */
+    fun svgTokens(): Int = 1500
 
     /**
      * A05.43: the picture in an AI reply: SVG shapes become 100×100 pixels; a 16×16 grid of colour characters (a model that

@@ -279,6 +279,10 @@ class SpritesTest {
         assertTrue(Sprites.replyHint("a".repeat(300)).endsWith("…»"))
         val prompt = Sprites.svgPrompt("con mèo cam")
         assertTrue(prompt.contains("con mèo cam") && prompt.contains("100x100") && prompt.contains("```svg"))
+        // A05.44 (Tín: "này đâu phải con mèo"): Qwen copied the example's red circle. No picture to copy any more; the AI names
+        // the parts (ears, eyes, tail…) and draws each one under its name.
+        listOf("<circle", "<ellipse", "<rect", "<path", "<polygon", "<line").forEach { assertFalse(it, prompt.contains(it)) }
+        assertTrue(prompt.contains("bộ phận") && prompt.contains("<!-- tai trái -->") && prompt.contains("y từ trên xuống dưới"))
         assertTrue(Sprites.svgTokens() in 600..2048)
         // Every colour the prompt names is a palette colour (the picture keeps it exactly).
         Regex("#[0-9a-f]{6}").findAll(prompt).forEach { m -> assertTrue(m.value, Sprites.parseColor(m.value) in Sprites.PALETTE) }

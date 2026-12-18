@@ -119,6 +119,10 @@ class SvgArtTest {
         assertEquals(half.substringAfter("```svg\n"), SvgArt.source(half))
         assertNull(SvgArt.render("không có ảnh", 10)); assertNull(SvgArt.source("không"))
         assertNull(SvgArt.frame(svg(""), 10))                                // nothing drawn
+        // A05.44: the AI names each part in a comment; a comment is never drawn, even one with a shape in it or one not closed yet.
+        val named = svg("<!-- đầu --><rect width=\"5\" height=\"5\" fill=\"#ef4444\"/><!-- <rect width=\"10\" height=\"10\"/> --><!-- tai <circle cx")
+        assertEquals(25, drawn(SvgArt.render(named, 10)!!))
+        assertEquals(1, Sprites.shapeCount(named.replace(Regex("<!--[\\s\\S]*?(-->|$)"), "")))
     }
 
     @Test fun pixelsTakeTheNearestPaletteColour() {

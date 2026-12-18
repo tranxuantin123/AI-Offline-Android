@@ -6,7 +6,16 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.43 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.44 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.44 (TESTED 222/222, chưa GIT-VERIFIED, chưa LIVE). Tín 09:26 gửi ảnh AI vẽ "mèo" ra hình tròn đỏ: "Này đâu phải con mèo", "thoát ra xưởng ai ko vẽ nữa sữa lại".
+  - Qwen đã chép hình mẫu trong lời nhắc. Đã bỏ hình mẫu; AI phải ghi tên và vẽ đủ bộ phận (tai, mắt, ria, đuôi…).
+  - Khi vẽ, Qwen chọn chữ có ngẫu nhiên (temperature 0,7) nên Vẽ lại ra ảnh khác. Việc khác vẫn chọn cố định.
+  - Việc vẽ thuộc về app: rời Xưởng, rời app hay tắt màn hình vẫn vẽ tiếp (có dịch vụ nền). Quay lại thấy ảnh đã lưu, có nút Vẽ lại (thay ảnh) và Sửa.
+  - Chi tiết: PROGRESS.md mục A05.44.
+- Gợi ý cho Tín thử A05.44:
+  1. Xưởng → AI vẽ "con mèo cam" → Vẽ, rồi sang tab Chat.
+  2. Đợi vài phút, quay lại Xưởng.
+  3. Chưa giống mèo thì bấm Vẽ lại.
 - A05.43 (TESTED 221/221, GIT-VERIFIED CI run 27 4effc5e sha 9f8755b6…, chưa LIVE). Tín gửi ảnh Xưởng → AI vẽ "vẽ con mèo cam" báo "Mô hình chưa sẵn sàng." và nhắn "Nân lên 100x100".
   - Lỗi báo sai: AI đã trả lời, nhưng app luôn kèm lỗi mặc định. Giờ chỉ báo lỗi khi AI không trả lời; không ra ảnh thì hiện "AI viết: «…»".
   - Ảnh 100×100: AI vẽ bằng SVG, app tự đổi thành điểm ảnh (SvgArt.kt), bảng 32 màu, ảnh hiện dần khi AI viết.

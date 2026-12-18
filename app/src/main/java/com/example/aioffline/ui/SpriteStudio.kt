@@ -170,6 +170,57 @@ internal class SpriteDraft(sprite: Sprite, val isNew: Boolean) {
 internal data class AiDrawing(val text: String?, val error: String?)
 
 /**
+ * A05.44 (Tín: "thoát ra xưởng AI không vẽ nữa"): what the Xưởng keeps while another tab is shown; it belongs to the app,
+ * not to the Xưởng screen. Leaving the Xưởng (another tab, Back) does not stop the AI's drawing: coming back shows how far it
+ * got, or the picture, already saved. "Vẽ lại" with the same request draws again in place of the picture just made (same name).
+ * The picture being edited by hand stays open too, with its unsaved changes.
+ */
+internal class StudioState {
+    /** The picture open in the editor (null: the library). */
+    var draft by mutableStateOf<SpriteDraft?>(null)
+    var open by mutableStateOf(false)
+    var request by mutableStateOf("")
+    var size by mutableIntStateOf(SvgArt.SIZE)
+    var live by mutableStateOf("")
+    var running by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    /** The picture just drawn (saved), and the request it was drawn for. */
+    var result by mutableStateOf<Sprite?>(null)
+    var resultFor by mutableStateOf("")
+    private var job: kotlinx.coroutines.Job? = null
+
+    /** The same request again after a picture: draw it again in place of that picture. */
+    val redraw: Boolean get() = result != null && request.trim() == resultFor
+
+    fun start(
+        scope: kotlinx.coroutines.CoroutineScope,
+        existing: suspend () -> Set<String>,
+        draw: suspend (String, Int, (String) -> Unit) -> AiDrawing,
+        save: suspend (Sprite) -> Unit
+    ) {
+        val what = request.trim()
+        if (running || what.isEmpty()) return
+        val replace = if (redraw) result?.name else null
+        val n = size
+        live = ""; error = null; result = null; running = true
+        job = scope.launch {
+            try {
+                val r = draw(what, n) { live = it }
+                val name = replace ?: Sprites.nameFrom(what, existing())
+                val sprite = r.text?.let { Sprites.fromReply(it, name, what.take(60)) }
+                if (sprite != null) { save(sprite); result = sprite; resultFor = what }
+                else error = r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                error = "Đã dừng."
+                throw e
+            } finally { running = false; job = null }
+        }
+    }
+
+    fun stop() { job?.cancel() }
+}
+
+/**
  * A05.41 "Xưởng": the pictures (draw by hand, or ask the AI) and the games made in the app.
  * Games draw a picture as SPRITES.<name>; the studio shows that name under each one.
  */
@@ -179,7 +230,8 @@ internal fun StudioScreen(
     games: List<String>,
     onSave: (Sprite, String?) -> Unit,
     onDelete: (String) -> Unit,
-    onDraw: suspend (String, Int, (String) -> Unit) -> AiDrawing,
+    studio: StudioState,
+    onStartDrawing: () -> Unit,
     onPlay: (String) -> Unit,
     onEditGame: (String) -> Unit,
     openSprite: String? = null,
@@ -187,26 +239,24 @@ internal fun StudioScreen(
 ) {
     val c = LocalChatColors.current
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var draft by remember { mutableStateOf<SpriteDraft?>(null) }
     // A05.42: "Sửa trong Xưởng" under a picture in the chat opens that picture here.
     LaunchedEffect(openSprite, sprites) {
         val s = openSprite?.let { name -> sprites.firstOrNull { it.name == name } } ?: return@LaunchedEffect
         page = 0
-        draft = SpriteDraft(s, isNew = false)
+        studio.draft = SpriteDraft(s, isNew = false)
         onOpened()
     }
     var askNew by remember { mutableStateOf(false) }
-    var askAi by remember { mutableStateOf(false) }
     val names = sprites.map { it.name }.toSet()
 
-    BackHandler(enabled = draft != null) { draft = null }
+    BackHandler(enabled = studio.draft != null) { studio.draft = null }
 
-    val open = draft
+    val open = studio.draft
     if (open != null) {
         SpriteEditor(open, names,
-            onSave = { s -> onSave(s, open.originalName.takeIf { !open.isNew && it != s.name }); draft = null },
-            onDelete = { onDelete(open.originalName); draft = null },
-            onClose = { draft = null })
+            onSave = { s -> onSave(s, open.originalName.takeIf { !open.isNew && it != s.name }); studio.draft = null },
+            onDelete = { onDelete(open.originalName); studio.draft = null },
+            onClose = { studio.draft = null })
         return
     }
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
@@ -220,19 +270,18 @@ internal fun StudioScreen(
         if (page == 0) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Ảnh pixel cho game · ${sprites.size}", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
-                PillButton("AI vẽ") { askAi = !askAi }
+                PillButton(if (studio.running) "AI đang vẽ…" else "AI vẽ") { studio.open = !studio.open }
                 Spacer(Modifier.width(8.dp))
                 PillButton("Vẽ mới", primary = true) { askNew = true }
             }
-            if (askAi) AiDrawPanel(names, onDraw,
-                onResult = { s -> askAi = false; onSave(s, null); draft = SpriteDraft(s, isNew = false) },
-                onClose = { askAi = false })
+            if (studio.open) AiDrawPanel(studio, onStartDrawing,
+                onEdit = { name -> sprites.firstOrNull { it.name == name }?.let { studio.draft = SpriteDraft(it, isNew = false) } })
             if (sprites.isEmpty()) Text("Chưa có ảnh. Bấm Vẽ mới hoặc AI vẽ.", color = c.textSecondary, modifier = Modifier.padding(16.dp))
             LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 items(sprites, key = { it.name }) { s ->
                     Column(
                         Modifier.padding(6.dp).clip(RoundedCornerShape(14.dp)).background(c.composer)
-                            .clickable { draft = SpriteDraft(s, isNew = false) }.padding(8.dp),
+                            .clickable { studio.draft = SpriteDraft(s, isNew = false) }.padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         SpriteThumb(s.frames.first(), s.size, s.palette, Modifier.size(64.dp))
@@ -262,7 +311,7 @@ internal fun StudioScreen(
             }
         }
     }
-    if (askNew) NewSpriteDialog(names, onCreate = { s -> askNew = false; draft = SpriteDraft(s, isNew = true) }, onDismiss = { askNew = false })
+    if (askNew) NewSpriteDialog(names, onCreate = { s -> askNew = false; studio.draft = SpriteDraft(s, isNew = true) }, onDismiss = { askNew = false })
 }
 
 @Composable
@@ -509,54 +558,48 @@ private fun NewSpriteDialog(existing: Set<String>, onCreate: (Sprite) -> Unit, o
 /**
  * "AI vẽ": A05.43: a 100×100 picture the AI writes as SVG shapes (each finished shape shows at once), or the A05.41
  * 16×16 grid of colour characters. When nothing can be drawn from the reply, what the AI wrote is shown (not a wrong error).
+ * A05.44: the drawing goes on when the Xưởng is left; the finished picture (already saved) shows here, with Vẽ lại and Sửa.
  */
 @Composable
-private fun AiDrawPanel(existing: Set<String>, onDraw: suspend (String, Int, (String) -> Unit) -> AiDrawing, onResult: (Sprite) -> Unit, onClose: () -> Unit) {
+private fun AiDrawPanel(d: StudioState, onStart: () -> Unit, onEdit: (String) -> Unit) {
     val c = LocalChatColors.current
-    val scope = rememberCoroutineScope()
-    var request by rememberSaveable { mutableStateOf("") }
-    var size by rememberSaveable { mutableIntStateOf(SvgArt.SIZE) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var drawing by remember { mutableStateOf(false) }
-    var live by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(c.composer).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("AI vẽ ảnh ${size}×$size", style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
-            Segment("100×100", size == SvgArt.SIZE) { if (!drawing) size = SvgArt.SIZE }
+            Text("AI vẽ ảnh ${d.size}×${d.size}", style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+            Segment("100×100", d.size == SvgArt.SIZE) { if (!d.running) d.size = SvgArt.SIZE }
             Spacer(Modifier.width(6.dp))
-            Segment("16×16", size == 16) { if (!drawing) size = 16 }
+            Segment("16×16", d.size == 16) { if (!d.running) d.size = 16 }
         }
-        OutlinedTextField(request, { request = it.take(120); error = null }, label = { Text("Vẽ gì? Ví dụ: con mèo cam") },
-            enabled = !drawing, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-        if (drawing) {
-            val svg = SvgArt.source(live)
+        OutlinedTextField(d.request, { d.request = it.take(120); d.error = null }, label = { Text("Vẽ gì? Ví dụ: con mèo cam") },
+            enabled = !d.running, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        if (d.running) {
+            val svg = SvgArt.source(d.live)
             val status = when {
                 svg != null -> "AI đang vẽ… ${Sprites.shapeCount(svg)} hình"
-                size == 16 -> "AI đang vẽ… " + live.lines().count { r -> val t = r.trim(); t.length >= 8 && t.all { it in ".0123456789abcdefABCDEF -_" } }.coerceAtMost(16) + "/16 dòng"
+                d.size == 16 -> "AI đang vẽ… " + d.live.lines().count { r -> val t = r.trim(); t.length >= 8 && t.all { it in ".0123456789abcdefABCDEF -_" } }.coerceAtMost(16) + "/16 dòng"
                 else -> "AI đang nghĩ…"
             }
-            Text(status, color = c.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-            val preview = remember(live) {
-                if (svg != null) SvgArt.frame(svg, minPixels = 1)?.let { it to SvgArt.SIZE } else Sprites.parseDrawing(live)?.let { it to 16 }
+            Text("$status Có thể rời Xưởng, AI vẫn vẽ tiếp.", color = c.textSecondary, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp))
+            val preview = remember(d.live) {
+                if (svg != null) SvgArt.frame(svg, minPixels = 1)?.let { it to SvgArt.SIZE } else Sprites.parseDrawing(d.live)?.let { it to 16 }
             }
             preview?.let { (f, n) -> SpriteThumb(f, n, Sprites.PALETTE, Modifier.padding(top = 8.dp).size(120.dp).testTag("ai-draw-preview")) }
         }
-        error?.let { Text(it, color = com.example.aioffline.StatusLight.RED.color(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+        val done = d.result.takeIf { !d.running }
+        if (done != null) {
+            Text("Đã vẽ xong, đã lưu: SPRITES.${done.name}." + if (d.redraw) " Chưa giống thì bấm Vẽ lại (thay ảnh này)." else "",
+                color = c.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            SpriteThumb(done.frames.first(), done.size, done.palette, Modifier.padding(top = 8.dp).size(120.dp).testTag("ai-draw-result"))
+        }
+        d.error?.let { Text(it, color = com.example.aioffline.StatusLight.RED.color(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
         Row(Modifier.padding(top = 8.dp)) {
-            PillButton(if (drawing) "Đang vẽ…" else "Vẽ", primary = true, enabled = !drawing && request.isNotBlank()) {
-                live = ""; error = null; drawing = true
-                job = scope.launch {
-                    try {
-                        val r = onDraw(request.trim(), size) { live = it }
-                        val sprite = r.text?.let { Sprites.fromReply(it, Sprites.nameFrom(request, existing), request.trim().take(60)) }
-                        if (sprite != null) onResult(sprite)
-                        else error = r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))
-                    } finally { drawing = false }
-                }
-            }
+            PillButton(if (d.running) "Đang vẽ…" else if (d.redraw) "Vẽ lại" else "Vẽ", primary = true, enabled = !d.running && d.request.isNotBlank()) { onStart() }
             Spacer(Modifier.width(8.dp))
-            PillButton(if (drawing) "Dừng" else "Đóng") { if (drawing) job?.cancel() else onClose() }
+            if (done != null) { PillButton("Sửa") { onEdit(done.name) }; Spacer(Modifier.width(8.dp)) }
+            PillButton(if (d.running) "Dừng" else "Đóng") {
+                if (d.running) d.stop() else { d.open = false; d.result = null; d.error = null }
+            }
         }
     }
 }

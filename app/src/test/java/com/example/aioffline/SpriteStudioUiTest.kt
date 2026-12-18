@@ -45,6 +45,12 @@ class SpriteStudioUiTest {
             compose.onNodeWithText("Trong game: SPRITES.anh · 16×16").assertExists()
             compose.onNodeWithTag("color-5").performClick()
             compose.onNodeWithTag("pixel-canvas").performTouchInput { click(Offset(width * 0.5f / 16, height * 0.5f / 16)) }
+            // A05.44: another tab and back: the picture is still open, with what was drawn (not saved yet).
+            compose.onNodeWithText("Chat").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Xưởng").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Trong game: SPRITES.anh · 16×16").assertExists()
             compose.onNodeWithText("Lưu").performClick()
             compose.waitUntil(5_000) { compose.onAllNodes(hasText("Ảnh pixel cho game · 13")).fetchSemanticsNodes().isNotEmpty() }
             val saved = SpriteStore(File(app.filesDir, "sprites")).load("anh")!!

@@ -18,7 +18,8 @@ internal object QwenNative {
     }
     external fun load(path: String): Long
     external fun architecture(handle: Long): String
-    external fun generate(handle: Long, prompt: ByteArray, threads: Int, tokens: Int, listener: QwenListener?): ByteArray
+    /** [temperature] 0: greedy (the same question, the same answer); above 0 (A05.44, drawings): some chance in each token. */
+    external fun generate(handle: Long, prompt: ByteArray, threads: Int, tokens: Int, temperature: Float, listener: QwenListener?): ByteArray
     external fun unload(handle: Long)
     /** Stops the running generate() at the next token (or during prompt reading); it returns what was written. */
     external fun cancel()
@@ -160,7 +161,8 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         inferWhile(coding, turns, onPartial, active = { true })
 
     /** [maxTokens]: a longer answer than chat (A05.30 Xưởng game writes a whole file; the native limit is 2048). */
-    fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean, maxTokens: Int? = null): ModelResult {
+    fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean, maxTokens: Int? = null,
+                   temperature: Float = 0f): ModelResult {
         if (!QwenNative.available) return ModelResult(error = "APK chưa có bộ máy Qwen trực tiếp; chọn lại Termux trong Cài đặt.")
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
         stopped = false
@@ -203,9 +205,9 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 !stopped && interrupted == null && active()
             }
             val bytes = try {
-                QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
+                QwenNative.generate(handle, QwenPrompt.build(turns, qwen3).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
             } catch (_: IllegalArgumentException) {
-                QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens, listener)
+                QwenNative.generate(handle, QwenPrompt.build(turns.takeLast(1), qwen3).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
             }
             if (!active()) return ModelResult(error = STOPPED)
             interrupted?.let {

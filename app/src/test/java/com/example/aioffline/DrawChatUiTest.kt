@@ -74,7 +74,7 @@ class DrawChatUiTest {
 
     @Test fun drawingAskedInTheChatIsMadeInTheStudio() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
-        FakeGateway { body -> if ("ảnh SVG" in body) cat else "Tra loi" }.use { gateway ->
+        FakeGateway { body -> if ("bằng SVG" in body) cat else "Tra loi" }.use { gateway ->
             assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
             val app = app()
             try {
@@ -92,7 +92,7 @@ class DrawChatUiTest {
                     compose.onNodeWithText("lưu vào Xưởng", substring = true).assertExists()
                     compose.onNodeWithTag("sprite-block").assertExists()
                     assertEquals(1, gateway.asked.size)
-                    assertTrue(gateway.asked[0].contains("ảnh SVG 100x100") && gateway.asked[0].contains("con mèo cam"))
+                    assertTrue(gateway.asked[0].contains("bằng SVG 100x100") && gateway.asked[0].contains("con mèo cam"))
                     val saved = SpriteStore(File(app.filesDir, "sprites")).load("meo_cam")
                     assertNotNull(saved)
                     assertEquals(100, saved!!.size)
@@ -110,7 +110,7 @@ class DrawChatUiTest {
     @Test fun aPictureForAGameIsPutInThatGame() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         val edit = "EDIT 2-2\n```html\nlet diem=0;var tao=SPRITES.qua_tao;document.addEventListener('keydown',e=>diem++);\n```"
-        FakeGateway { body -> if ("ảnh SVG" in body) apple else edit }.use { gateway ->
+        FakeGateway { body -> if ("bằng SVG" in body) apple else edit }.use { gateway ->
             assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
             val app = app()
             GameStore(File(app.filesDir, "games")).save("ran-san-moi", snake)
@@ -156,6 +156,48 @@ class DrawChatUiTest {
                     waitFor("AI viết: «Xin lỗi")
                     assertTrue(compose.onAllNodes(hasText("Mô hình chưa sẵn sàng", substring = true)).fetchSemanticsNodes().isEmpty())
                     assertEquals(2, gateway.asked.size)
+                }
+            } finally { FakeAndroidKeyStore.uninstall() }
+        }
+    }
+
+    /**
+     * A05.44 (Tín: "thoát ra xưởng AI không vẽ nữa"): the Xưởng's drawing goes on while another tab is shown, and the picture is
+     * there on return. "Vẽ lại" draws again in place of it (same name); "Sửa" opens it.
+     */
+    @Test fun theStudioDrawingGoesOnOutsideTheStudio() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        FakeGateway { body -> gate.await(20, TimeUnit.SECONDS); if ("bằng SVG" in body) cat else "Tra loi" }.use { gateway ->
+            assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
+            val app = app()
+            val store = SpriteStore(File(app.filesDir, "sprites"))
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    compose.onNodeWithText("Xưởng").performClick()
+                    compose.waitForIdle()
+                    compose.onNodeWithText("AI vẽ").performClick()
+                    compose.onNode(hasSetTextAction()).performTextInput("con mèo cam")
+                    compose.onNodeWithText("Vẽ").performClick()
+                    waitFor("Có thể rời Xưởng")
+                    // Leave the Xưởng while the AI draws; the answer comes while the chat is shown.
+                    compose.onNodeWithText("Chat").performClick()
+                    compose.waitForIdle()
+                    gate.countDown()
+                    compose.waitUntil(20_000) { ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS); store.load("meo_cam") != null }
+                    compose.onNodeWithText("Xưởng").performClick()
+                    waitFor("Đã vẽ xong, đã lưu: SPRITES.meo_cam")
+                    compose.onNodeWithTag("ai-draw-result").assertExists()
+                    // Vẽ lại: in place of this picture (no meo_cam_2).
+                    compose.onNodeWithText("Vẽ lại").performClick()
+                    waitFor("Đã vẽ xong, đã lưu: SPRITES.meo_cam")
+                    assertEquals(2, gateway.asked.size)
+                    assertNull(store.load("meo_cam_2"))
+                    assertEquals(6, store.load("meo_cam")!!.frames[0][55 * 100 + 50])
+                    // Sửa opens it in the editor.
+                    compose.onNodeWithText("Sửa").performClick()
+                    compose.waitForIdle()
+                    compose.onNodeWithText("Trong game: SPRITES.meo_cam · 100×100").assertExists()
                 }
             } finally { FakeAndroidKeyStore.uninstall() }
         }

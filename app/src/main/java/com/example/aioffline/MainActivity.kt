@@ -225,6 +225,8 @@ private fun AppRoot(
     var art by remember { mutableStateOf<List<Sprite>>(emptyList()) }
     /** A05.42: the picture "Sửa trong Xưởng" asked for, opened by the Xưởng once it is on screen. */
     var studioOpen by remember { mutableStateOf<String?>(null) }
+    /** A05.44: the Xưởng's "AI vẽ" and the picture being edited live here, so leaving the Xưởng does not stop or lose them. */
+    val studio = remember { com.example.aioffline.ui.StudioState() }
     var gameList by remember { mutableStateOf<List<String>>(emptyList()) }
     fun reloadArt() { scope.launch { art = withContext(Dispatchers.IO) { runCatching { spriteStore.seed(); spriteStore.list() }.getOrDefault(emptyList()) } } }
     LaunchedEffect(Unit) { reloadArt() }
@@ -748,17 +750,23 @@ private fun AppRoot(
         val tokens = if (svg) Sprites.svgTokens() else Sprites.drawTokens()
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
         fun answer(r: ModelResult) = com.example.aioffline.ui.AiDrawing(r.text, r.error.takeIf { r.text.isNullOrBlank() })
-        return when {
-            embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
-                answer(runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, tokens) }
-                    .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") })
+        val inApp = embedded.enabled && embedded.status().configured
+        if (!inApp && mode == AssistantMode.OFFLINE)
+            return com.example.aioffline.ui.AiDrawing(null, "AI vẽ cần Qwen chạy trong ứng dụng: Cài đặt → Qwen trong ứng dụng → nhập tệp GGUF → chọn Trực tiếp.")
+        // A05.44: a drawing takes minutes; the app keeps working while it is in the background (a notification with Dừng).
+        val service = if (activeService[0] == null) AutoTaskService.start(appContext) { job?.cancel() } else null
+        try {
+            return withContext(Dispatchers.IO) {
+                if (inApp) {
+                    // Some chance in each token (A05.44): "Vẽ lại" gives another picture, not the same one again.
+                    answer(runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, tokens, temperature = 0.7f) }
+                        .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") })
+                } else {
+                    answer(runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
+                        .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") })
+                }
             }
-            mode != AssistantMode.OFFLINE -> withContext(Dispatchers.IO) {
-                answer(runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
-                    .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") })
-            }
-            else -> com.example.aioffline.ui.AiDrawing(null, "AI vẽ cần Qwen chạy trong ứng dụng: Cài đặt → Qwen trong ứng dụng → nhập tệp GGUF → chọn Trực tiếp.")
-        }
+        } finally { AutoTaskService.finish(appContext, service) }
     }
 
     /**
@@ -1382,7 +1390,13 @@ private fun AppRoot(
                         }
                     },
                     onDelete = { name -> scope.launch { withContext(Dispatchers.IO) { spriteStore.delete(name) }; reloadArt() } },
-                    onDraw = { request, size, onPartial -> drawSprite(request, size, onPartial) },
+                    studio = studio,
+                    onStartDrawing = {
+                        studio.start(scope,
+                            existing = { withContext(Dispatchers.IO) { runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet()) } },
+                            draw = { request, size, onPartial -> drawSprite(request, size, onPartial) },
+                            save = { sprite -> withContext(Dispatchers.IO) { spriteStore.save(sprite) }; reloadArt() })
+                    },
                     onPlay = { slug -> scope.launch { withContext(Dispatchers.IO) { games.load(slug) }?.let { playing = slug to it } } },
                     // The chat's "Sửa game" label turns on: the next message changes this game.
                     onEditGame = { slug -> activeGame = slug; screen = Screen.CHAT },

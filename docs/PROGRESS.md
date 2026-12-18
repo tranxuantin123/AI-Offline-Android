@@ -699,3 +699,53 @@
   - APK native dựng được, có libaxt_qwen.so.
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ SVG.
 - GIT-VERIFIED A05.43: CI run 27 (commit 4effc5e) apk/build/a05-native thành công. APK release 28.556.065 byte, SHA-256 9f8755b6646fe09ec6405a9c0d97df252ce15f5f78af34ec66a1243ac4bc1c89 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.43, có libaxt_qwen.so. Chưa LIVE.
+
+### 18/12: A05.44 — AI vẽ đúng vật, vẽ tiếp khi rời Xưởng
+- Ảnh chụp của Tín (09:26) sau khi cài A05.43: AI vẽ "mèo" ra một hình tròn đỏ có viền và đốm sáng. Tín: "Này đâu phải con mèo", "Hiện tại thoát ra xưởng ai ko vẽ nữa sữa lại".
+- Nguyên nhân 1: lời nhắc A05.43 có một hình mẫu (hình tròn đỏ có viền, đốm sáng). Qwen chép nguyên hình mẫu đó thay vì vẽ mèo.
+  - Sửa: bỏ hình mẫu. Lời nhắc bảo AI:
+    - nghĩ xem vật có bộ phận gì (con vật: đầu, tai, mắt, mũi, miệng, ria, thân, chân, đuôi);
+    - vẽ đủ bộ phận với màu thật, mỗi bộ phận có ghi chú tên (<!-- tai trái -->);
+    - vẽ phần sau trước, mắt mũi cuối;
+    - y tính từ trên xuống; con vật đầu to, mắt to; 12–40 hình.
+  - Tối đa 1500 token. App bỏ qua ghi chú khi đổi ra điểm ảnh.
+- Nguyên nhân 2: Qwen trong app luôn chọn chữ chắc nhất, nên vẽ lại cùng một yêu cầu ra y hệt ảnh cũ.
+  - Sửa: riêng khi vẽ, Qwen chọn chữ có ngẫu nhiên (temperature 0,7, top-k 40, min-p 0,05), nên Vẽ lại ra ảnh khác. Chat, lập trình, game vẫn chọn cố định như cũ.
+  - Mã C++ ở axt_sampler.h.
+- Nguyên nhân 3: phần AI vẽ nằm trong màn hình Xưởng, nên rời Xưởng là việc vẽ bị hủy.
+  - Sửa: việc vẽ (StudioState) thuộc về app.
+    - Sang tab khác hay bấm Back, AI vẫn vẽ tiếp. Quay lại Xưởng thấy tiến độ, hoặc ảnh đã vẽ xong và đã lưu.
+    - Khi vẽ, app bật dịch vụ nền (thông báo "A XT AI đang làm việc", có nút Dừng), nên rời app hay tắt màn hình vẫn vẽ tiếp. Vẽ trong Chat cũng vậy.
+  - Ảnh đang vẽ tay dở cũng không mất khi sang tab khác.
+- Khung AI vẽ:
+  - Vẽ xong, ảnh hiện ngay trong khung (không tự mở trình vẽ), kèm nút Vẽ lại và Sửa.
+  - Vẽ lại cùng yêu cầu thì thay ảnh vừa vẽ, giữ tên (không sinh meo_cam_2, meo_cam_3).
+  - Bấm Dừng thì ghi "Đã dừng.".
+- Tệp:
+  - cpp/axt_sampler.h (mới); cpp/qwen_jni.cpp nhận thêm tham số temperature.
+  - EmbeddedModels.kt: QwenNative.generate(…, temperature, …), inferWhile(…, temperature = 0).
+  - Sprites.kt: svgPrompt mới, svgTokens 1500.
+  - SvgArt.kt: bỏ ghi chú.
+  - ui/SpriteStudio.kt: StudioState, khung AI vẽ mới.
+  - MainActivity.kt:
+    - StudioState ở gốc app;
+    - drawSprite bật dịch vụ nền và dùng temperature 0,7.
+  - build.gradle.kts: a05.44.
+- Kiểm thử:
+  - SpritesTest: lời nhắc không còn hình nào để chép, có "bộ phận" và ghi chú tên.
+  - SvgArtTest: ghi chú không bị vẽ, kể cả ghi chú có hình bên trong hoặc chưa đóng.
+  - DrawChatUiTest thêm 1 (tổng 4):
+    - đang vẽ thì sang tab Chat, AI trả lời lúc đang ở Chat;
+    - quay lại Xưởng thấy "Đã vẽ xong, đã lưu: SPRITES.meo_cam";
+    - Vẽ lại thay đúng ảnh đó (không có meo_cam_2);
+    - Sửa mở trình vẽ.
+  - SpriteStudioUiTest: đang vẽ tay, sang Chat rồi quay lại, ảnh vẫn mở, lưu được nét đã vẽ.
+  - Bộ chọn chữ (axt_sampler.h) chạy thử với llama.cpp đúng bản của app, dựng trên máy phát triển:
+    - temperature 0,7: 40 lần ra 6 chữ khác nhau, đều trong nhóm chữ có khả năng;
+    - temperature 0: luôn cùng một chữ;
+    - NaN: chọn cố định; 50: bị giới hạn, vẫn hợp lệ.
+- Kết quả:
+  - TESTED: 222/222 JVM PASS (10 bỏ qua).
+  - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
+  - APK native dựng được; libaxt_qwen.so có bộ chọn chữ mới.
+  - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ (máy phát triển không có mô hình).
