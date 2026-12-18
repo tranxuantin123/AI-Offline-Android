@@ -7,8 +7,9 @@ internal sealed class DrawAsk {
     /**
      * "vẽ con mèo cam": the AI draws it in the chat and keeps it in the Xưởng. [forGame]: "… cho game", "… trong game".
      * [rest]: the message without the drawing ("làm game bắn máy bay, vẽ máy bay" → "làm game bắn máy bay,").
+     * [aiOnly] (A05.45): "AI tự vẽ con chó": the AI draws it, not the template library.
      */
-    data class Draw(val subject: String, val forGame: Boolean, val rest: String = "") : DrawAsk()
+    data class Draw(val subject: String, val forGame: Boolean, val rest: String = "", val aiOnly: Boolean = false) : DrawAsk()
     /** "làm đồ họa cho game", "game xấu quá": the game is redrawn with the Xưởng's pictures. */
     object GameArt : DrawAsk()
     /** "dùng tính năng vẽ", "mở xưởng": nothing named to draw, so the Xưởng opens. */
@@ -25,6 +26,8 @@ internal object DrawIntent {
     private fun words(alternatives: String) = Regex("(?<![$L])(?:$alternatives)(?![$L])")
 
     private val draw = words("vẽ")
+    /** A05.45: the AI draws it itself, not from the template library. */
+    private val selfDraw = words("tự vẽ|tự tay vẽ|tự nghĩ ra|không dùng mẫu|ko dùng mẫu|đừng dùng mẫu|không theo mẫu")
     /** Typed without accents: only a message that starts with "ve …" ("ve con meo"). */
     private val plainDraw = Regex("^((hay|ban|ai|em|giup (toi|minh)|cho (toi|minh)) )*ve (?=[a-z])")
     private val picture = words("sprites?|ảnh pixel|hình pixel|pixel art|ảnh 8-bit|hình 8-bit")
@@ -63,7 +66,7 @@ internal object DrawIntent {
         if (drawn) {
             val d = drawing(t)
             return when {
-                d != null -> DrawAsk.Draw(d.first, forGame, d.second)
+                d != null -> DrawAsk.Draw(d.first, forGame, d.second, selfDraw.containsMatchIn(t))
                 forGame && !otherGame.containsMatchIn(t) -> DrawAsk.GameArt
                 else -> DrawAsk.Open
             }

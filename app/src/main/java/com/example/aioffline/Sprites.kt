@@ -65,7 +65,9 @@ internal object Sprites {
 
     /** A name games can use as SPRITES.<name>: "Con mèo đen!" → "con_meo_den", unique among [existing]. */
     fun nameFrom(text: String, existing: Set<String> = emptySet()): String {
-        val words = ChatIntent.fold(text).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in NAME_SKIP }
+        // A05.45: the words are skipped with their accents ("vẽ con chó" was named "anh": "chó" without accents is "cho", "for").
+        val words = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFC).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.isNotEmpty() && it !in NAME_SKIP }.map { ChatIntent.fold(it).replace(Regex("[^a-z0-9]"), "") }.filter { it.isNotEmpty() }
         var base = words.joinToString("_").take(20).trim('_').ifEmpty { "anh" }
         if (!base[0].isLetter()) base = "anh_$base"
         if (base !in existing) return base
@@ -73,7 +75,9 @@ internal object Sprites {
         while ("${base}_$i" in existing) i++
         return "${base}_$i"
     }
-    private val NAME_SKIP = setOf("ve", "cho", "toi", "minh", "mot", "con", "cai", "chiec", "hinh", "anh", "pixel", "sprite", "giup", "hay", "nhe", "di")
+    private val NAME_SKIP = setOf("vẽ", "ve", "cho", "tôi", "toi", "mình", "minh", "một", "mot", "con", "cái", "cai", "chiếc", "chiec",
+        "chú", "hình", "hinh", "ảnh", "anh", "pixel", "sprite", "giúp", "giup", "hãy", "hay", "nhé", "nhe", "đi", "di", "màu", "mau",
+        "quả", "trái", "thật", "rất", "dễ", "thương", "đáng", "yêu", "xinh", "đẹp", "nha", "với", "ạ", "giùm", "hộ", "tự", "ai")
 
     // ---- Editing (pure, so the editor and the tests share them) ----
 
@@ -430,6 +434,9 @@ internal object Sprites {
             """<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><polygon points="40,68 50,68 48,90 40,90" fill="#1e3a8a" stroke="#0b1220" stroke-width="3"/><polygon points="50,68 60,68 60,90 52,90" fill="#1e3a8a" stroke="#0b1220" stroke-width="3"/><rect x="34" y="86" width="16" height="8" rx="2" fill="#78350f" stroke="#0b1220" stroke-width="3"/><rect x="52" y="86" width="16" height="8" rx="2" fill="#78350f" stroke="#0b1220" stroke-width="3"/><polygon points="34,46 30,66 36,68 38,54" fill="#fde68a" stroke="#0b1220" stroke-width="3"/><polygon points="66,46 70,66 64,68 62,54" fill="#fde68a" stroke="#0b1220" stroke-width="3"/><rect x="34" y="42" width="32" height="28" rx="4" fill="#38bdf8" stroke="#0b1220" stroke-width="4"/><rect x="54" y="44" width="10" height="24" fill="#0e7490"/><rect x="34" y="62" width="32" height="8" fill="#1e3a8a" stroke="#0b1220" stroke-width="3"/><rect x="32" y="8" width="36" height="34" rx="6" fill="#fde68a" stroke="#0b1220" stroke-width="4"/><path d="M30 22 L30 12 C30 6 36 4 50 4 C64 4 70 6 70 12 L70 18 L58 16 L44 18 Z" fill="#78350f" stroke="#0b1220" stroke-width="3"/><rect x="56" y="24" width="5" height="7" fill="#0b1220"/><rect x="40" y="24" width="5" height="7" fill="#0b1220"/><rect x="44" y="35" width="12" height="3" fill="#c2410c"/></svg>"""
         ))
     )
+
+    /** A05.45: the starters' SVG frames (name, note, frames): the template library draws them too. */
+    val starterSvg: List<Triple<String, String, List<String>>> get() = HD.map { Triple(it.name, it.note, it.frames) }
 
     val starters: List<Sprite> by lazy {
         HD.map { s -> Sprite(s.name, SvgArt.SIZE, s.frames.map { f -> SvgArt.frame(f, minPixels = 1) ?: blank(SvgArt.SIZE) }, s.note) }

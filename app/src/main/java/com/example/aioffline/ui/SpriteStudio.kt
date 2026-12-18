@@ -169,6 +169,9 @@ internal class SpriteDraft(sprite: Sprite, val isNew: Boolean) {
 /** What the AI answered when asked to draw: its text, or why it could not. */
 internal data class AiDrawing(val text: String?, val error: String?)
 
+/** A05.45: what the AI is asked to draw: [request] at [size]; [prompt] in place of the usual one (the AI changing a template). */
+internal class DrawJob(val request: String, val size: Int, val prompt: String? = null, val tokens: Int? = null)
+
 /**
  * A05.44 (Tín: "thoát ra xưởng AI không vẽ nữa"): what the Xưởng keeps while another tab is shown; it belongs to the app,
  * not to the Xưởng screen. Leaving the Xưởng (another tab, Back) does not stop the AI's drawing: coming back shows how far it
@@ -187,28 +190,70 @@ internal class StudioState {
     /** The picture just drawn (saved), and the request it was drawn for. */
     var result by mutableStateOf<Sprite?>(null)
     var resultFor by mutableStateOf("")
+    /** A05.45: how the picture was made ("Vẽ từ mẫu có sẵn …", "AI sửa từ mẫu …", "AI tự vẽ."). */
+    var how by mutableStateOf("")
+    /** The template of the picture (null: the AI drew it alone), and which of its looks. */
+    var mau by mutableStateOf<String?>(null)
+    var look by mutableIntStateOf(0)
+    /** While drawing: the AI is changing a template (not drawing alone). */
+    var adapting by mutableStateOf(false)
     private var job: kotlinx.coroutines.Job? = null
 
     /** The same request again after a picture: draw it again in place of that picture. */
     val redraw: Boolean get() = result != null && request.trim() == resultFor
 
+    /**
+     * A05.45: a request the template library knows is drawn from it at once ("Vẽ lại": its next look); asking more than the
+     * template has, the AI changes the template; otherwise, or with [aiOnly] ("AI tự vẽ"), the AI draws alone.
+     */
     fun start(
         scope: kotlinx.coroutines.CoroutineScope,
         existing: suspend () -> Set<String>,
-        draw: suspend (String, Int, (String) -> Unit) -> AiDrawing,
-        save: suspend (Sprite) -> Unit
+        draw: suspend (DrawJob, (String) -> Unit) -> AiDrawing,
+        save: suspend (Sprite) -> Unit,
+        aiOnly: Boolean = false
     ) {
         val what = request.trim()
         if (running || what.isEmpty()) return
-        val replace = if (redraw) result?.name else null
+        val again = redraw
+        val replace = if (again) result?.name else null
         val n = size
-        live = ""; error = null; result = null; running = true
+        val pick = if (aiOnly) null else com.example.aioffline.MauVe.find(what)
+        val nextLook = if (again && pick != null && mau == pick.mau.key) look + 1 else 0
+        live = ""; error = null; result = null; how = ""; running = true; adapting = pick != null && pick.extra.isNotEmpty()
         job = scope.launch {
             try {
-                val r = draw(what, n) { live = it }
                 val name = replace ?: Sprites.nameFrom(what, existing())
-                val sprite = r.text?.let { Sprites.fromReply(it, name, what.take(60)) }
-                if (sprite != null) { save(sprite); result = sprite; resultFor = what }
+                val note = what.take(60)
+                fun done(sprite: Sprite, from: String?, text: String) { result = sprite; resultFor = what; mau = from; look = nextLook; how = text }
+                // Drawing the template's pixels takes a moment: not on the screen's thread.
+                suspend fun <T> work(block: () -> T): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { block() }
+                if (pick != null && pick.extra.isEmpty()) {
+                    val sprite = work { com.example.aioffline.MauVe.sprite(pick, nextLook, name, note, n) }
+                    save(sprite)
+                    done(sprite, pick.mau.key, "Vẽ từ mẫu có sẵn: ${com.example.aioffline.MauVe.label(pick)}" +
+                        (if (pick.looks > 1) " (kiểu ${Math.floorMod(nextLook, pick.looks) + 1}/${pick.looks})." else "."))
+                    return@launch
+                }
+                if (pick != null) {
+                    val prompt = com.example.aioffline.MauVe.adaptPrompt(pick, what, nextLook)
+                    val r = draw(DrawJob(what, SvgArt.SIZE, prompt, com.example.aioffline.MauVe.ADAPT_TOKENS)) { live = it }
+                    val changed = r.text?.let { work { com.example.aioffline.MauVe.adapted(it, pick, nextLook, name, note, n) } }
+                    if (changed != null) {
+                        save(changed)
+                        done(changed, pick.mau.key, "AI sửa từ mẫu «${pick.mau.note}»: thêm «${pick.extra}».")
+                    } else {
+                        // The template, without what the AI could not add: a picture all the same, and the user knows.
+                        val plain = work { com.example.aioffline.MauVe.sprite(pick, nextLook, name, note, n) }
+                        save(plain)
+                        done(plain, pick.mau.key, "AI chưa thêm được «${pick.extra}»" + (r.error?.let { " ($it)" } ?: "") +
+                            ", đã vẽ từ mẫu có sẵn: ${com.example.aioffline.MauVe.label(pick)}. Có thể bấm Sửa để vẽ thêm.")
+                    }
+                    return@launch
+                }
+                val r = draw(DrawJob(what, n)) { live = it }
+                val sprite = r.text?.let { work { Sprites.fromReply(it, name, note) } }
+                if (sprite != null) { save(sprite); done(sprite, null, "AI tự vẽ.") }
                 else error = r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 error = "Đã dừng."
@@ -231,7 +276,7 @@ internal fun StudioScreen(
     onSave: (Sprite, String?) -> Unit,
     onDelete: (String) -> Unit,
     studio: StudioState,
-    onStartDrawing: () -> Unit,
+    onStartDrawing: (aiOnly: Boolean) -> Unit,
     onPlay: (String) -> Unit,
     onEditGame: (String) -> Unit,
     openSprite: String? = null,
@@ -561,7 +606,8 @@ private fun NewSpriteDialog(existing: Set<String>, onCreate: (Sprite) -> Unit, o
  * A05.44: the drawing goes on when the Xưởng is left; the finished picture (already saved) shows here, with Vẽ lại and Sửa.
  */
 @Composable
-private fun AiDrawPanel(d: StudioState, onStart: () -> Unit, onEdit: (String) -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun AiDrawPanel(d: StudioState, onStart: (aiOnly: Boolean) -> Unit, onEdit: (String) -> Unit) {
     val c = LocalChatColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(c.composer).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -575,8 +621,9 @@ private fun AiDrawPanel(d: StudioState, onStart: () -> Unit, onEdit: (String) ->
         if (d.running) {
             val svg = SvgArt.source(d.live)
             val status = when {
-                svg != null -> "AI đang vẽ… ${Sprites.shapeCount(svg)} hình"
+                svg != null -> (if (d.adapting) "AI đang sửa mẫu… " else "AI đang vẽ… ") + "${Sprites.shapeCount(svg)} hình"
                 d.size == 16 -> "AI đang vẽ… " + d.live.lines().count { r -> val t = r.trim(); t.length >= 8 && t.all { it in ".0123456789abcdefABCDEF -_" } }.coerceAtMost(16) + "/16 dòng"
+                d.adapting -> "AI đang đọc mẫu…"
                 else -> "AI đang nghĩ…"
             }
             Text("$status Có thể rời Xưởng, AI vẫn vẽ tiếp.", color = c.textSecondary, style = MaterialTheme.typography.bodySmall,
@@ -587,16 +634,27 @@ private fun AiDrawPanel(d: StudioState, onStart: () -> Unit, onEdit: (String) ->
             preview?.let { (f, n) -> SpriteThumb(f, n, Sprites.PALETTE, Modifier.padding(top = 8.dp).size(120.dp).testTag("ai-draw-preview")) }
         }
         val done = d.result.takeIf { !d.running }
+        if (done == null && !d.running && d.error == null) {
+            // A05.45: what is drawn at once, so the user knows before asking.
+            Text("Có sẵn ${com.example.aioffline.MauVe.all.size} mẫu vẽ ngay: ${com.example.aioffline.MauVe.sample()}… Thứ khác thì AI tự vẽ.",
+                color = c.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        }
         if (done != null) {
-            Text("Đã vẽ xong, đã lưu: SPRITES.${done.name}." + if (d.redraw) " Chưa giống thì bấm Vẽ lại (thay ảnh này)." else "",
+            val next = when {
+                !d.redraw -> ""
+                d.mau != null -> " Bấm Vẽ lại để đổi kiểu, hoặc AI tự vẽ."
+                else -> " Chưa giống thì bấm Vẽ lại (thay ảnh này)."
+            }
+            Text(d.how.ifEmpty { "Đã vẽ xong." } + " Đã lưu: SPRITES.${done.name}." + next,
                 color = c.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             SpriteThumb(done.frames.first(), done.size, done.palette, Modifier.padding(top = 8.dp).size(120.dp).testTag("ai-draw-result"))
         }
         d.error?.let { Text(it, color = com.example.aioffline.StatusLight.RED.color(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-        Row(Modifier.padding(top = 8.dp)) {
-            PillButton(if (d.running) "Đang vẽ…" else if (d.redraw) "Vẽ lại" else "Vẽ", primary = true, enabled = !d.running && d.request.isNotBlank()) { onStart() }
-            Spacer(Modifier.width(8.dp))
-            if (done != null) { PillButton("Sửa") { onEdit(done.name) }; Spacer(Modifier.width(8.dp)) }
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(if (d.running) "Đang vẽ…" else if (d.redraw) "Vẽ lại" else "Vẽ", primary = true, enabled = !d.running && d.request.isNotBlank()) { onStart(false) }
+            // A05.45: the picture came from a template; the AI can still draw it alone.
+            if (done != null && d.mau != null && d.redraw) PillButton("AI tự vẽ") { onStart(true) }
+            if (done != null) PillButton("Sửa") { onEdit(done.name) }
             PillButton(if (d.running) "Dừng" else "Đóng") {
                 if (d.running) d.stop() else { d.open = false; d.result = null; d.error = null }
             }

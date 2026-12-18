@@ -108,6 +108,31 @@ internal object SvgArt {
         return out.takeIf { f -> f.count { it != 0 } >= minPixels }
     }
 
+    /**
+     * A05.45: a picture drawn for 100×100 made small (16, 32, 64): drawn 4× bigger, then each pixel takes the colour most of
+     * its area has (the outline on a tie, so the shape keeps its edge; thin inner lines go). Null when there is no svg.
+     */
+    fun frameSmall(text: String, size: Int, palette: List<Int> = Sprites.PALETTE): IntArray? {
+        val k = 4
+        val wide = size * k
+        val big = quantize(render(text, wide) ?: return null, palette)
+        val counts = IntArray(palette.size)
+        return IntArray(size * size) { i ->
+            counts.fill(0)
+            val x = (i % size) * k
+            val y = (i / size) * k
+            var opaque = 0
+            for (dy in 0 until k) for (dx in 0 until k) {
+                val c = big[(y + dy) * wide + x + dx]
+                if (c != 0) { opaque++; counts[c]++ }
+            }
+            if (opaque * 2 < k * k) 0 else {
+                val most = counts.indices.maxByOrNull { counts[it] } ?: 0
+                if (counts.size > 1 && counts[1] == counts[most]) 1 else most
+            }
+        }
+    }
+
     fun quantize(argb: IntArray, palette: List<Int>): IntArray {
         val cache = HashMap<Int, Int>()
         return IntArray(argb.size) { i ->

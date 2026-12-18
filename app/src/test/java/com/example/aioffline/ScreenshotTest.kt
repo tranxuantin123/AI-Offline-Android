@@ -120,6 +120,11 @@ class ScreenshotTest {
             compose.onNodeWithContentDescription("Thư viện ảnh").performClick()
             compose.onNodeWithText("AI vẽ").performClick()
             shot("15-xuong-ai-ve-$suffix")
+            // A05.45: the template library draws at once.
+            compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("vẽ con chó màu đen")
+            compose.onNodeWithText("Vẽ").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Vẽ từ mẫu có sẵn", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            shot("15b-xuong-mau-$suffix")
             compose.onNodeWithText("Game").performClick()
             shot("16-xuong-game-$suffix")
             compose.onNodeWithText("Chat").performClick()

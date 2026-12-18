@@ -750,3 +750,50 @@
   - APK native dựng được; libaxt_qwen.so có bộ chọn chữ mới.
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ (máy phát triển không có mô hình).
 - GIT-VERIFIED A05.44: CI run 28 (commit 795374c) apk/build/a05-native thành công. APK release 28.556.065 byte, SHA-256 76d483fe552275af09c00f22bfdeef34cb8f290d19481b5120e3269299026e0c (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.44, có libaxt_qwen.so (có bộ chọn chữ mới). Chưa LIVE.
+
+### 18/12: A05.45 — Thư viện mẫu vẽ (Tín: "Nó vẽ cái gì vậy")
+- Ảnh chụp của Tín (09:55) sau khi cài A05.44: Xưởng → AI vẽ "vẽ con chó" ra một khối đỏ, một hình bầu dục vàng và vài nét đen, lưu tên SPRITES.anh. Tín: "Nó vẽ cái gì vậy".
+- Nguyên nhân:
+  - Qwen trên điện thoại có nghĩ ra bộ phận (đầu đỏ má hồng, thân vàng, đuôi…) nhưng đặt vị trí và cỡ hình kém, nên không ra con chó. Sửa lời nhắc thêm nữa không khắc phục được: mô hình nhỏ không giỏi tọa độ.
+  - Tên "anh": app bỏ dấu trước khi bỏ từ đệm, nên "chó" thành "cho" và bị bỏ như chữ "cho". Không còn chữ nào nên app dùng tên mặc định "anh" (ảnh).
+- Cách làm mới: **thư viện mẫu vẽ** trong app, không cần AI, không cần mạng.
+  - 50 mẫu mới vẽ tay bằng SVG kiểu chibi (đầu to, mắt to, có viền và bóng), 142 kiểu; cộng 11 ảnh mẫu cũ của Xưởng = 61 mẫu.
+    - Con vật (27): chó, mèo, thỏ, gấu, gấu trúc, heo, cáo, sói, hổ, sư tử, khỉ, chuột, bò, cừu, voi, gà, vịt, cá, ếch, rùa, rắn, khủng long, rồng, ong, bướm, chim cánh cụt, cú.
+    - Đồ vật (19): cây, hoa, nấm, nhà, kiếm, khiên, rương, chìa khóa, bình thuốc, mây, mặt trời, mặt trăng, kim cương, vương miện, lửa, xe, bụi cây, cà rốt, dâu tây.
+    - Nhân vật (4): slime, ma, robot, người tuyết.
+  - Đổi màu theo lời: "con mèo màu đen", "con chó trắng"… (15 họ màu). Thú màu tối có viền mắt trắng để vẫn thấy mắt.
+  - Mẫu được viết bằng tools/mau-ve/gen_mau.py, sinh ra MauVeData.kt. Thêm mẫu: sửa gen_mau.py, chạy `python3 tools/mau-ve/gen_mau.py`, rồi chạy MauVeTest. Không sửa tay MauVeData.kt.
+- Xưởng → AI vẽ:
+  - Có mẫu: vẽ ngay từ mẫu, không chờ AI, ghi rõ "Vẽ từ mẫu có sẵn: chú chó ngồi (kiểu 1/4)".
+  - Vẽ lại: đổi sang kiểu khác của mẫu, thay đúng ảnh vừa vẽ (không sinh cho_2).
+  - Nút **AI tự vẽ**: bỏ mẫu, để Qwen tự vẽ như A05.44.
+  - Yêu cầu vượt quá mẫu ("con chó đội mũ đỏ"): Qwen sửa SVG của mẫu (thêm mũ). Nếu Qwen làm hỏng (mất hình hoặc mất nửa ảnh) thì giữ ảnh mẫu và báo "AI chưa thêm được «đội mũ đỏ»".
+  - Không có mẫu ("con kỳ lân"): AI tự vẽ như cũ.
+  - Lúc chưa nhập gì, khung gợi ý "Có sẵn 61 mẫu vẽ ngay: chó, mèo, thỏ…".
+- Chat:
+  - "vẽ con mèo cam": vẽ từ mẫu, lưu vào Xưởng, kèm lời "Muốn AI tự vẽ thì nhắn: *AI tự vẽ mèo cam*".
+  - Nhắn lại cùng câu: dùng lại ảnh có sẵn ("Xưởng đã có **meo_cam**"), không vẽ trùng.
+  - Câu có "tự vẽ / không dùng mẫu" thì AI tự vẽ.
+  - "vẽ quả táo cho game rắn săn mồi": dùng ảnh mẫu SPRITES.tao rồi sửa game như A05.42.
+- Ảnh 16×16 từ mẫu: thu nhỏ bằng cách lấy màu nhiều nhất trong từng ô (viền thắng khi bằng phiếu), nên vẫn nhận ra hình.
+- Tên ảnh: giữ dấu khi lọc từ đệm, "vẽ con chó" → SPRITES.cho; "con chó màu đen" → SPRITES.cho_den.
+- Lưu ý với quyết định cũ của Tín ("Ko đc ai phải tự biết mà viết chứ", A05.39, về nút game): dùng mẫu là lựa chọn của Claude để ảnh đẹp ngay trên điện thoại. App luôn ghi rõ ảnh nào "từ mẫu", ảnh nào "AI tự vẽ", và giữ nút/lệnh AI tự vẽ. Tín muốn AI luôn tự vẽ thì đảo lại được.
+- Tệp:
+  - tools/mau-ve/gen_mau.py (mới): bộ sinh mẫu, có trang xem thử preview.html.
+  - MauVeData.kt (mới, sinh tự động), MauVe.kt (mới): tìm mẫu theo lời, màu, kiểu, lời nhắc AI sửa mẫu, kiểm tra kết quả AI.
+  - SvgArt.kt: frameSmall (thu nhỏ 16×16).
+  - Sprites.kt: nameFrom giữ dấu; starterSvg.
+  - DrawIntent.kt: nhận "tự vẽ / không dùng mẫu".
+  - ui/SpriteStudio.kt: khung AI vẽ dùng mẫu, nút AI tự vẽ, gợi ý mẫu.
+  - MainActivity.kt: drawInChat dùng mẫu, dùng lại ảnh có sẵn, AI sửa mẫu.
+  - build.gradle.kts: a05.45.
+- Kiểm thử:
+  - MauVeTest (mới, 6): cả 61 mẫu chỉ dùng màu trong bảng, có viền, góc trong suốt, đủ điểm ảnh; tìm đúng mẫu và màu; viền mắt trắng trên thú tối; 16×16 đọc được; AI thêm mũ đỏ thì ảnh có mũ đỏ, AI làm hỏng thì giữ mẫu; tên giữ dấu. Ghi bảng tổng hợp app/build/sprite-check/mau.png và mau16.png (đã xem: 61 mẫu đều đúng hình).
+  - DrawChatUiTest (5): "vẽ con mèo cam" ra từ mẫu, không hỏi AI; gửi lại thì dùng lại ảnh; "AI tự vẽ con mèo cam" thì AI vẽ meo_cam_2; chó đội mũ thì AI sửa mẫu; mèo cầm kiếm mà AI hỏng thì giữ mẫu.
+  - SpriteStudioUiTest: không có Qwen vẫn vẽ "con chó" từ mẫu (kiểu 1/4), Vẽ lại ra kiểu 2/4 khác ảnh cũ, AI tự vẽ và "con kỳ lân" báo cần Qwen.
+  - ScreenshotTest: thêm 15b-xuong-mau (con chó màu đen từ mẫu).
+- Kết quả:
+  - TESTED: 229/229 JVM PASS (10 bỏ qua). APK uiTest dựng được.
+  - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
+  - Ảnh chụp màn hình sáng/tối đã xem.
+  - Chưa GIT-VERIFIED, chưa LIVE.

@@ -744,10 +744,11 @@ private fun AppRoot(
      * (a 100×100 picture), 16 for the grid of colour characters. The error is kept only when there is no reply: ModelResult
      * always carries one ("Mô hình chưa sẵn sàng." by default), which showed even when the AI had drawn.
      */
-    suspend fun drawSprite(request: String, size: Int, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
-        val svg = size > 16
-        val prompt = if (svg) Sprites.svgPrompt(request) else Sprites.drawPrompt(request)
-        val tokens = if (svg) Sprites.svgTokens() else Sprites.drawTokens()
+    suspend fun drawSprite(draw: com.example.aioffline.ui.DrawJob, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
+        val svg = draw.size > 16
+        // A05.45: changing a template comes with its own prompt (the template's SVG in it).
+        val prompt = draw.prompt ?: if (svg) Sprites.svgPrompt(draw.request) else Sprites.drawPrompt(draw.request)
+        val tokens = draw.tokens ?: if (svg) Sprites.svgTokens() else Sprites.drawTokens()
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
         fun answer(r: ModelResult) = com.example.aioffline.ui.AiDrawing(r.text, r.error.takeIf { r.text.isNullOrBlank() })
         val inApp = embedded.enabled && embedded.status().configured
@@ -862,31 +863,62 @@ private fun AppRoot(
             ?: recentGame(12) ?: runCatching { games.newest() }.getOrNull()
     }
 
-    /** A05.42: the AI draws [subject] in the chat (the picture fills in as it writes) and keeps it in the Xưởng. */
-    suspend fun drawInChat(subject: String): Sprite? {
+    /**
+     * A05.42: the AI draws [subject] in the chat (the picture fills in as it writes) and keeps it in the Xưởng.
+     * A05.45: a subject the template library knows is drawn from it at once (the message says so); asking more than the
+     * template has, the AI changes it; "AI tự vẽ …" ([aiOnly]) or anything else, the AI draws alone.
+     */
+    suspend fun drawInChat(subject: String, aiOnly: Boolean = false): Sprite? {
         val label = subject.take(60)
         val number = turn.get()
+        val pick = if (aiOnly) null else MauVe.find(subject)
+        suspend fun keep(sprite: Sprite, text: String): Sprite {
+            withContext(Dispatchers.IO) { spriteStore.save(sprite) }
+            art = listOf(sprite) + art.filter { it.name != sprite.name }
+            messages += ChatMessage(nextMessageId++, "$text\n\n```sprite\n${Sprites.write(sprite).trimEnd()}\n```", false, "Xưởng đồ họa" + took())
+            persist()
+            return sprite
+        }
+        val taken = withContext(Dispatchers.IO) { runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet()) }
+        val name = Sprites.nameFrom(subject, taken)
+        if (pick != null && pick.extra.isEmpty()) {
+            val made = withContext(Dispatchers.Default) { MauVe.sprite(pick, 0, name, label) }
+            // The same picture already in the Xưởng ("quả táo" is the starter SPRITES.tao): that one, not a copy.
+            val same = withContext(Dispatchers.IO) { runCatching { spriteStore.load(Sprites.nameFrom(subject)) }.getOrNull() }
+                ?.takeIf { s -> s.size == made.size && s.frames.size == made.frames.size && s.frames.indices.all { s.frames[it].contentEquals(made.frames[it]) } }
+            if (same != null) {
+                art = listOf(same) + art.filter { it.name != same.name }
+                messages += ChatMessage(nextMessageId++, "Xưởng đã có **$label** (vẽ từ mẫu): `SPRITES.${same.name}`.\n\n```sprite\n${Sprites.write(same).trimEnd()}\n```",
+                    false, "Xưởng đồ họa" + took())
+                persist()
+                return same
+            }
+            return keep(made, "Đã vẽ **$label** từ mẫu có sẵn (${MauVe.label(pick)}), lưu vào Xưởng: `SPRITES.$name`. " +
+                "Muốn AI tự vẽ thì nhắn: *AI tự vẽ $label*.")
+        }
         // A05.43: a 100×100 picture written as SVG; the chat block shows each shape as it comes.
-        val r = drawSprite(subject, SvgArt.SIZE) { raw ->
+        val job = if (pick != null) com.example.aioffline.ui.DrawJob(subject, SvgArt.SIZE, MauVe.adaptPrompt(pick, subject, 0), MauVe.ADAPT_TOKENS)
+            else com.example.aioffline.ui.DrawJob(subject, SvgArt.SIZE)
+        val doing = if (pick != null) "AI đang sửa mẫu ${pick.mau.note} thành **$label**…" else "Đang vẽ **$label**…"
+        val r = drawSprite(job) { raw ->
             val sofar = (SvgArt.source(raw) ?: Sprites.liveRows(raw)).replace("```", "")
-            if (turn.get() == number) liveText.value = "Đang vẽ **$label**…\n\n```sprite\n$sofar\n```"
+            if (turn.get() == number) liveText.value = "$doing\n\n```sprite\n$sofar\n```"
         }
         if (turn.get() != number) return null
         liveText.value = ""
-        val sprite = withContext(Dispatchers.IO) {
-            val taken = runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet())
-            r.text?.let { Sprites.fromReply(it, Sprites.nameFrom(subject, taken), label) }?.also { spriteStore.save(it) }
+        if (pick != null) {
+            val changed = withContext(Dispatchers.Default) { r.text?.let { MauVe.adapted(it, pick, 0, name, label) } }
+            return if (changed != null) keep(changed, "AI sửa từ mẫu ${pick.mau.note} thành **$label**, lưu vào Xưởng: `SPRITES.$name`.")
+            else keep(withContext(Dispatchers.Default) { MauVe.sprite(pick, 0, name, label) }, "AI chưa thêm được «${pick.extra}»" + (r.error?.let { " ($it)" } ?: "") +
+                ", đã vẽ từ mẫu có sẵn (${MauVe.label(pick)}), lưu vào Xưởng: `SPRITES.$name`. Có thể sửa tay: tab **Xưởng**.")
         }
+        val sprite = withContext(Dispatchers.Default) { r.text?.let { Sprites.fromReply(it, name, label) } }
         if (sprite == null) {
             messages += ChatMessage(nextMessageId++, (r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))) +
                 "\n\nCũng có thể tự vẽ: tab **Xưởng** → **Vẽ mới**.", false, "Xưởng đồ họa")
             return null
         }
-        art = listOf(sprite) + art.filter { it.name != sprite.name }
-        messages += ChatMessage(nextMessageId++, "Đã vẽ **$label**, lưu vào Xưởng: `SPRITES.${sprite.name}`.\n\n```sprite\n${Sprites.write(sprite).trimEnd()}\n```",
-            false, "Xưởng đồ họa" + took())
-        persist()
-        return sprite
+        return keep(sprite, "Đã vẽ **$label**, lưu vào Xưởng: `SPRITES.${sprite.name}`.")
     }
 
     /**
@@ -899,7 +931,7 @@ private fun AppRoot(
         val target = if (newGame || !(ask.forGame || activeGame != null)) null else artTarget(question)
         persist()
         runTurn {
-            val sprite = drawInChat(ask.subject) ?: return@runTurn
+            val sprite = drawInChat(ask.subject, ask.aiOnly) ?: return@runTurn
             val html = target?.let { withContext(Dispatchers.IO) { games.load(it) } }
             when {
                 newGame -> buildNewGame(question, listOf(sprite))
@@ -1391,11 +1423,12 @@ private fun AppRoot(
                     },
                     onDelete = { name -> scope.launch { withContext(Dispatchers.IO) { spriteStore.delete(name) }; reloadArt() } },
                     studio = studio,
-                    onStartDrawing = {
+                    onStartDrawing = { aiOnly ->
                         studio.start(scope,
                             existing = { withContext(Dispatchers.IO) { runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet()) } },
-                            draw = { request, size, onPartial -> drawSprite(request, size, onPartial) },
-                            save = { sprite -> withContext(Dispatchers.IO) { spriteStore.save(sprite) }; reloadArt() })
+                            draw = { job, onPartial -> drawSprite(job, onPartial) },
+                            save = { sprite -> withContext(Dispatchers.IO) { spriteStore.save(sprite) }; reloadArt() },
+                            aiOnly = aiOnly)
                     },
                     onPlay = { slug -> scope.launch { withContext(Dispatchers.IO) { games.load(slug) }?.let { playing = slug to it } } },
                     // The chat's "Sửa game" label turns on: the next message changes this game.

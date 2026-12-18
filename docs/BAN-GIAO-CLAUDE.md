@@ -6,7 +6,19 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.44 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.45 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.45 (TESTED 229/229, chưa GIT-VERIFIED, chưa LIVE). Tín 09:55 gửi ảnh Xưởng vẽ "con chó" ra khối đỏ + hình vàng, tên SPRITES.anh: "Nó vẽ cái gì vậy".
+  - Qwen nhỏ đặt hình kém; tên "anh" vì "chó" bỏ dấu thành "cho" và bị lọc như từ đệm (đã sửa: lọc từ khi còn dấu).
+  - Thêm **thư viện mẫu vẽ**: 61 mẫu (50 mới kiểu chibi + 11 ảnh mẫu cũ), 142 kiểu, đổi màu theo lời ("con mèo màu đen"). Vẽ ngay, không cần AI.
+  - Vẽ lại đổi kiểu; nút **AI tự vẽ** để Qwen tự vẽ; yêu cầu thêm ("chó đội mũ") thì Qwen sửa mẫu, hỏng thì giữ mẫu; không có mẫu thì AI tự vẽ.
+  - Chat dùng mẫu, nhắn lại thì dùng lại ảnh có sẵn; "AI tự vẽ …" thì AI vẽ.
+  - Dùng mẫu là lựa chọn của Claude (khác tinh thần "AI phải tự biết" ở A05.39). App ghi rõ "từ mẫu" / "AI tự vẽ"; Tín muốn thì đảo lại được.
+  - GPT thêm mẫu: sửa tools/mau-ve/gen_mau.py, chạy nó (sinh MauVeData.kt), chạy MauVeTest. Không sửa tay MauVeData.kt.
+  - Chi tiết: PROGRESS.md mục A05.45.
+- Gợi ý cho Tín thử A05.45:
+  1. Xưởng → AI vẽ "con chó" → Vẽ lại vài lần → bấm AI tự vẽ để so.
+  2. Xưởng → AI vẽ "con mèo màu đen".
+  3. Chat: "vẽ con chó đội mũ".
 - A05.44 (TESTED 222/222, GIT-VERIFIED CI run 28 795374c sha 76d483fe…, chưa LIVE). Tín 09:26 gửi ảnh AI vẽ "mèo" ra hình tròn đỏ: "Này đâu phải con mèo", "thoát ra xưởng ai ko vẽ nữa sữa lại".
   - Qwen đã chép hình mẫu trong lời nhắc. Đã bỏ hình mẫu; AI phải ghi tên và vẽ đủ bộ phận (tai, mắt, ria, đuôi…).
   - Khi vẽ, Qwen chọn chữ có ngẫu nhiên (temperature 0,7) nên Vẽ lại ra ảnh khác. Việc khác vẫn chọn cố định.
