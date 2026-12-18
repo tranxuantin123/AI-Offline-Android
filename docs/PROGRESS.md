@@ -798,3 +798,9 @@
   - Ảnh chụp màn hình sáng/tối đã xem.
   - Chưa GIT-VERIFIED, chưa LIVE.
 - GIT-VERIFIED A05.45: CI run 29 (commit 01bcc9f) apk/build/a05-native thành công. APK release 28.621.601 byte, SHA-256 6cab2b7102b0c4083060a81d3e0e204cd943724ff24387819b3b130519b1f2ae (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.45, có libaxt_qwen.so. Chưa LIVE.
+- Tín hỏi "Có mô hình ai nào tốt hơn ko" (18/12, sau A05.45). Claude tra cứu (12/2026):
+  - Qwen3.6 chỉ có 27B và 35B-A3B (cần ≥17 GB RAM), không vừa máy Tín (~15 GB, trống ~9–10 GB).
+  - Gemma 4 E4B: ngang Qwen3.5-9B khi viết mã (bài thử nhỏ, chưa chắc chắn), trả lời gọn hơn nên nhanh hơn trên điện thoại. llama.cpp ghim trong app đã có kiến trúc gemma4; app còn thiếu kiểu lời nhắc của Gemma (đang dựng ChatML của Qwen). Máy phát triển không tải được mô hình nên chỉ thử thật được trên máy Tín.
+  - Mô hình 2–3B mới (Nanbeige4.3-3B, MiniCPM5-2B) điểm cao so với cỡ nhưng khó hơn 9B khi viết game.
+  - Không mô hình nhỏ nào đặt hình theo tọa độ tốt; thư viện mẫu A05.45 là cách xử lý chuyện vẽ.
+  - Đề xuất: giữ Qwen3.5-9B. Chờ Tín quyết có làm A05.46 cho app nhận Gemma 4 E4B để thử so hay không. GPT qua cổng vẫn là lựa chọn tốt nhất cho việc khó (tốn tiền theo key của Tín).

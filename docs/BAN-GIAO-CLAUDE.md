@@ -15,6 +15,7 @@
   - Dùng mẫu là lựa chọn của Claude (khác tinh thần "AI phải tự biết" ở A05.39). App ghi rõ "từ mẫu" / "AI tự vẽ"; Tín muốn thì đảo lại được.
   - GPT thêm mẫu: sửa tools/mau-ve/gen_mau.py, chạy nó (sinh MauVeData.kt), chạy MauVeTest. Không sửa tay MauVeData.kt.
   - Chi tiết: PROGRESS.md mục A05.45.
+- Tín hỏi mô hình tốt hơn (18/12): chưa có bản nào hơn rõ Qwen3.5-9B mà vừa máy. Chờ Tín quyết có làm A05.46 nhận Gemma 4 E4B không. Chi tiết: PROGRESS.md cuối mục A05.45.
 - Gợi ý cho Tín thử A05.45:
   1. Xưởng → AI vẽ "con chó" → Vẽ lại vài lần → bấm AI tự vẽ để so.
   2. Xưởng → AI vẽ "con mèo màu đen".
