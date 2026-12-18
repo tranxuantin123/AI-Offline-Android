@@ -113,6 +113,8 @@ android {
             // Robolectric downloads android-all itself; Maven Central answers GitHub runners with 429, so use Google's mirror (same as .github/ci).
             test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             test.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+            // A05.47: a failing test shows its message and stack in the CI log (the reports cannot be fetched from here).
+            test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
             if (project.hasProperty("screenshots")) test.systemProperty("screenshot.dir", "${project.rootDir}/build/screenshots")
             else test.exclude("**/ScreenshotTest*")
         }

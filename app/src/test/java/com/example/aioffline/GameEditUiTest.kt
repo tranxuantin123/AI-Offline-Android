@@ -47,9 +47,15 @@ class GameEditUiTest {
             compose.onNodeWithText("Mã game", substring = true).assertExists()
             compose.onNodeWithText("let diem=0;", substring = true).assertExists()
             // Leaving with ✕: a remark about the game still goes to the studio (here: no Qwen, so it says what it needs).
-            compose.onNodeWithText("Sửa game: ran-san-moi").performClick()
+            // A05.47: CI run 31 once found the chip still there right after the click (not seen elsewhere, even on one CPU):
+            // the click waits for an enabled chip, the check waits for it to go, and a failure says what was on screen.
+            val chip = androidx.compose.ui.test.hasText("Sửa game: ran-san-moi")
+            compose.waitUntil(10_000) { compose.onAllNodes(chip and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(chip).performClick()
             compose.waitForIdle()
-            assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Sửa game: ran-san-moi")).fetchSemanticsNodes().isEmpty())
+            val gone = runCatching { compose.waitUntil(10_000) { compose.onAllNodes(chip).fetchSemanticsNodes().isEmpty() } }.isSuccess
+            assertTrue("the chip is still there: " + compose.onAllNodes(chip).fetchSemanticsNodes().joinToString {
+                "${it.boundsInRoot} ${it.config}" }, gone)
             compose.onNode(hasSetTextAction()).performTextInput("ko có nút duy chuyển")
             compose.onNodeWithContentDescription("Gửi").performClick()
             compose.waitForIdle()

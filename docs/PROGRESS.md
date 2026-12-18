@@ -894,3 +894,9 @@
   - APK uiTest dựng được với bộ máy native: libaxt_qwen.so build lại, có "gemma4".
   - Chưa chạy được Gemma thật trên máy phát triển (không tải được mô hình). Chạy thật chỉ thử được trên điện thoại Tín.
   - Chưa GIT-VERIFIED, chưa LIVE.
+- CI run 31 (commit fd59d5d): apk và a05-native thành công, APK release đúng (versionName 1.3-a05.47, chứng chỉ a420f913…, có libaxt_qwen.so). Job "build" thất bại ở bước "A05 UI build" (testUiTestUnitTest không native): GameEditUiTest.reopenedChatKeepsEditingTheGameAndSendsItsCode, dòng 56 (sau khi bấm ✕, nhãn "Sửa game" vẫn còn).
+  - Cùng test đó qua ở job a05-native của run 31 và ở run 30.
+  - Trên máy phát triển, test này qua 4 lần riêng lẻ, 1 lần chạy cả bộ đúng lệnh CI, 1 lần ép chạy trên 1 CPU. Không tái hiện được. Không thấy chỗ nào trong app đặt lại nhãn sau khi bấm ✕.
+  - Claude coi đây là test chập chờn trên máy CI, không liên quan Gemma.
+  - Đã sửa test: chờ nhãn bật được rồi mới bấm, chờ tối đa 10 giây cho nhãn biến mất; nếu vẫn lỗi thì in vị trí và trạng thái nhãn.
+  - build.gradle.kts: CI in đầy đủ thông báo lỗi của test, vì từ máy phát triển không tải được báo cáo test của CI (host blob bị chặn).
