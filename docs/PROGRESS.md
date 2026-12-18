@@ -653,7 +653,7 @@
 - Ảnh 100×100:
   - AI vẽ bằng SVG (circle, ellipse, rect, polygon, path…; tối đa 1200 token) thay vì lưới ký tự. Lưới 100×100 là 10.000 ký tự, Qwen trên máy không viết nổi.
   - App tự đổi SVG thành điểm ảnh (SvgArt.kt, Kotlin thuần, không làm mịn cạnh) và lấy màu gần nhất trong bảng 32 màu.
-  - Khi AI đang viết, ảnh hiện dần từng hình, cả trong Chat lẫn trong Xưởng.
+  - Khi AI đang viết, ảnh hiện dần từng hình, cả trong Chat lẫn trong Xưởng. Bấm Dừng giữa chừng thì khối ảnh ghi "Vẽ dở, đã dừng".
   - Xưởng → AI vẽ: mặc định 100×100, vẫn chọn được 16×16 kiểu cũ. Chat "vẽ …" vẽ 100×100.
   - Bảng màu 32: 16 màu cũ giữ nguyên, thêm 16 màu sáng/tối. Ảnh cũ tự nhận bảng 32 màu, nhìn không đổi.
   - 12 ảnh mẫu vẽ lại ở 100×100 (17 khung), giữ tên cũ nên game cũ vẫn chạy.

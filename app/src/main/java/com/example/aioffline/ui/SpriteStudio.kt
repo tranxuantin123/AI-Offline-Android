@@ -310,9 +310,10 @@ internal fun SpriteBlock(code: String, live: Boolean) {
             Text(
                 when {
                     saved && picture != null -> "SPRITES.${picture.name} · ${picture.size}×${picture.size}" + if (picture.frames.size > 1) " · ${picture.frames.size} khung" else ""
-                    svg -> "AI đang vẽ… ${Sprites.shapeCount(code)} hình"
+                    // A stopped drawing stays in the chat as it was: say so, not "drawing" for ever.
+                    svg -> (if (live) "AI đang vẽ… " else "Vẽ dở, đã dừng · ") + "${Sprites.shapeCount(code)} hình"
                     picture == null -> if (live) "AI đang vẽ…" else "Ảnh pixel"
-                    else -> "AI đang vẽ… ${picture.note} dòng"
+                    else -> (if (live) "AI đang vẽ… " else "Vẽ dở, đã dừng · ") + "${picture.note} dòng"
                 },
                 style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f)
             )
