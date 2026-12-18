@@ -176,7 +176,7 @@ internal object Sprites {
      * A05.44 (Tín: "này đâu phải con mèo"): no example picture any more (Qwen copied the example's red circle instead of
      * drawing a cat). The AI first names the parts that make the thing what it is, then draws each part under its name.
      */
-    fun svgPrompt(request: String): String {
+    fun svgPrompt(request: String, lessons: String = ""): String {
         val what = request.trim().take(120)
         return "Vẽ \"$what\" bằng SVG 100x100 làm ảnh cho game 2D, kiểu hoạt hình dễ thương, nhìn là biết ngay đó là $what.\n" +
             "Cách vẽ:\n" +
@@ -191,6 +191,7 @@ internal object Sprites {
             "Màu nên dùng: #ef4444 đỏ, #b91c1c đỏ sẫm, #fca5a5 hồng nhạt, #f97316 cam, #c2410c cam đậm, #fdba74 cam nhạt, #facc15 vàng, " +
             "#fef08a vàng nhạt, #22c55e xanh lá, #15803d lá đậm, #38bdf8 xanh trời, #1d4ed8 xanh dương, #94a3b8 xám, #475569 xám đậm, " +
             "#a16207 nâu, #78350f nâu đậm, #fde68a da, #f9a8d4 hồng, #ffffff trắng, #0b1220 đen.\n" +
+            (if (lessons.isBlank()) "" else lessons.trim() + "\n") +
             "Trả lời đúng MỘT khối ```svg, bắt đầu bằng <svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"> " +
             "và kết thúc bằng </svg>, không giải thích."
     }

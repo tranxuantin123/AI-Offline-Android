@@ -60,6 +60,7 @@ class DrawIntentTest {
         assertEquals(DrawAsk.Open, DrawIntent.detect("xưởng đồ họa"))
         assertEquals(DrawAsk.Open, DrawIntent.detect("vẽ đi"))
         assertEquals(DrawAsk.Open, DrawIntent.detect("AI có vẽ được không?"))
+        assertEquals(DrawAsk.Open, DrawIntent.detect("vẽ gì đó đi"))
     }
 
     @Test fun otherMessagesAreLeftAlone() {
@@ -69,6 +70,10 @@ class DrawIntentTest {
         assertNull(DrawIntent.detect("vẽ con mèo bằng canvas"))
         assertNull(DrawIntent.detect("cách vẽ con mèo"))
         assertNull(DrawIntent.detect("kể về con mèo"))
+        // A05.46: a question about the picture just drawn (Tín, 09:55).
+        assertNull(DrawIntent.detect("Nó vẽ cái gì vậy"))
+        assertNull(DrawIntent.detect("bạn vẽ gì thế?"))
+        assertNull(DrawIntent.detect("vẽ ra cái quái gì vậy trời"))
         assertNull(DrawIntent.detect("ke ve con meo"))
         assertNull(DrawIntent.detect("đi xuống dưới"))
         assertNull(DrawIntent.detect("làm game rắn săn mồi"))

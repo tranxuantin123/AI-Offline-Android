@@ -49,6 +49,15 @@ class ScreenshotTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         UiPrefs(ctx).themeMode = theme
         UiPrefs(ctx).toolsAuto = false
+        // A05.46: a few lessons for the Sổ kinh nghiệm.
+        File(ctx.filesDir, "lessons.json").delete()
+        LessonBook(File(ctx.filesDir, "lessons.json")).apply {
+            add(LessonKind.GAME, LessonFrom.WEB, "Gắn touchstart cho từng nút để đổi hướng ngay khi chạm.", "mdn:mobile_touch",
+                "MDN · Điều khiển cảm ứng cho game", SelfStudy.site(SelfStudy.PAGES[0]))
+            add(LessonKind.GAME, LessonFrom.CHECK, GameStudio.NO_BUTTONS)
+            add(LessonKind.DRAW, LessonFrom.USER, "Ảnh «chú mèo ngồi màu cam» (vẽ từ mẫu): Này đâu phải con mèo")
+            add(LessonKind.GAME, LessonFrom.RULE, "Game luôn có nút tạm dừng")
+        }
         ConversationStore(File(ctx.filesDir, "conversations.json")).save(listOf(
             Conversation("1", "Giải thích Markdown và bảng", 3, listOf(
                 StoredMessage("Cho mình ví dụ Markdown có bảng và code nhé", true),
@@ -108,6 +117,8 @@ class ScreenshotTest {
             compose.onNodeWithContentDescription("Mở thanh bên").performClick()
             compose.onNodeWithText("Bộ nhớ").performClick()
             shot("11-bo-nho-$suffix")
+            compose.onNodeWithText("Gắn touchstart cho từng nút", substring = true).performScrollTo()
+            shot("11b-so-kinh-nghiem-$suffix")
             // A05.41 Xưởng: pictures, the editor, the AI panel, the games.
             compose.onNodeWithText("Xưởng").performClick()
             compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("chim")).fetchSemanticsNodes().isNotEmpty() }

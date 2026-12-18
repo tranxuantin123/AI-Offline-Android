@@ -6,7 +6,21 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.45 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.46 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.46 "AI tự học" (TESTED 243/243, chưa GIT-VERIFIED, chưa LIVE). Tín: "H nân cấp ai tự huấn luyện và tìm hiểu trên internet để huấn luyện".
+  - Không huấn luyện lại Qwen trên điện thoại (cần GPU). AI ghi **bài học** vào **Sổ kinh nghiệm** rồi đọc lại khi làm việc.
+  - Nguồn bài học: lỗi AI tự gặp khi chạy thử game; điều Tín phải nhắc (chê game, chê ảnh vừa vẽ); điều Tín dặn ("nhớ là…", "lần sau…"); tự học trên mạng ("AI tự học" theo 17 trang MDN về game; "tự học về <chủ đề>" đọc MDN hoặc Wikipedia, AI tự viết ghi chú).
+  - Bài học hợp việc được chèn vào lời nhắc khi làm game mới, sửa game, vẽ hoặc chat. Xem và xóa ở Bộ nhớ → Sổ kinh nghiệm, hoặc chat "bạn đã học được gì".
+  - Sổ chỉ lưu trong app; không ghi bí mật (mật khẩu/token/key). Tự học cần quyền Truy cập Internet.
+  - Sửa kèm: "Nó vẽ cái gì vậy" không còn bị hiểu là lệnh vẽ.
+  - Wikipedia chặn (HTTP 429) IP đám mây của máy phát triển; trên điện thoại Tín chưa kiểm chứng.
+  - GPT sửa phần này: Lessons.kt, SelfStudy.kt. Chạy LessonsTest, SelfStudyTest, LearnChatUiTest.
+  - Chi tiết: PROGRESS.md mục A05.46.
+- Gợi ý cho Tín thử A05.46:
+  1. Chat: "nhớ là game luôn có nút tạm dừng", rồi "làm game rắn săn mồi" (tin nhắn ghi "dùng 1 kinh nghiệm đã học").
+  2. Cài đặt → Quyền của AI → bật Truy cập Internet. Chat: "AI tự học" (mỗi lần một bài), "tự học về Hà Nội".
+  3. Chat: "bạn đã học được gì"; hoặc Bộ nhớ → Sổ kinh nghiệm để xem và xóa.
+- Đề xuất nhận Gemma 4 E4B đổi tên thành A05.47, vẫn chờ Tín quyết.
 - A05.45 (TESTED 229/229, GIT-VERIFIED CI run 29 01bcc9f sha 6cab2b71…, chưa LIVE). Tín 09:55 gửi ảnh Xưởng vẽ "con chó" ra khối đỏ + hình vàng, tên SPRITES.anh: "Nó vẽ cái gì vậy".
   - Qwen nhỏ đặt hình kém; tên "anh" vì "chó" bỏ dấu thành "cho" và bị lọc như từ đệm (đã sửa: lọc từ khi còn dấu).
   - Thêm **thư viện mẫu vẽ**: 61 mẫu (50 mới kiểu chibi + 11 ảnh mẫu cũ), 142 kiểu, đổi màu theo lời ("con mèo màu đen"). Vẽ ngay, không cần AI.
@@ -15,7 +29,7 @@
   - Dùng mẫu là lựa chọn của Claude (khác tinh thần "AI phải tự biết" ở A05.39). App ghi rõ "từ mẫu" / "AI tự vẽ"; Tín muốn thì đảo lại được.
   - GPT thêm mẫu: sửa tools/mau-ve/gen_mau.py, chạy nó (sinh MauVeData.kt), chạy MauVeTest. Không sửa tay MauVeData.kt.
   - Chi tiết: PROGRESS.md mục A05.45.
-- Tín hỏi mô hình tốt hơn (18/12): chưa có bản nào hơn rõ Qwen3.5-9B mà vừa máy. Chờ Tín quyết có làm A05.46 nhận Gemma 4 E4B không. Chi tiết: PROGRESS.md cuối mục A05.45.
+- Tín hỏi mô hình tốt hơn (18/12): chưa có bản nào hơn rõ Qwen3.5-9B mà vừa máy. Chờ Tín quyết có làm bản nhận Gemma 4 E4B không (nay là A05.47). Chi tiết: PROGRESS.md cuối mục A05.45.
 - Gợi ý cho Tín thử A05.45:
   1. Xưởng → AI vẽ "con chó" → Vẽ lại vài lần → bấm AI tự vẽ để so.
   2. Xưởng → AI vẽ "con mèo màu đen".

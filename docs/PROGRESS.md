@@ -804,3 +804,55 @@
   - Mô hình 2–3B mới (Nanbeige4.3-3B, MiniCPM5-2B) điểm cao so với cỡ nhưng khó hơn 9B khi viết game.
   - Không mô hình nhỏ nào đặt hình theo tọa độ tốt; thư viện mẫu A05.45 là cách xử lý chuyện vẽ.
   - Đề xuất: giữ Qwen3.5-9B. Chờ Tín quyết có làm A05.46 cho app nhận Gemma 4 E4B để thử so hay không. GPT qua cổng vẫn là lựa chọn tốt nhất cho việc khó (tốn tiền theo key của Tín).
+
+### 18/12: A05.46 — AI tự học (Sổ kinh nghiệm + tự học trên mạng)
+- Tín: "H nân cấp ai tự huấn luyện và tìm hiểu trên internet để huấn luyện".
+- Nói thật: app **không** huấn luyện lại mô hình Qwen trên điện thoại. Việc đó cần máy có GPU, chạy hàng giờ và nhiều RAM. A05.46 cho AI tự ghi **bài học** vào **Sổ kinh nghiệm**; lần sau làm việc, AI đọc các bài hợp với việc đó trong lời nhắc.
+  - Huấn luyện thật (fine-tune LoRA trên GPU miễn phí của Kaggle/Colab) để sau. Việc đó cần tài khoản của Tín; chưa làm.
+- AI lấy bài học từ 4 nguồn:
+  1. **Lỗi AI tự gặp khi chạy thử game**: lỗi từ lần kiểm tra đầu, tối đa 3 lỗi mỗi game, bỏ số dòng. Ví dụ: game chỉ điều khiển bằng phím, không có nút.
+  2. **Điều Tín phải nhắc**:
+     - Câu sửa game là lời chê ("ko có nút…", "thiếu…", "bị…", "sai…", "xấu…", "lỗi…").
+     - Lời chê ảnh vừa vẽ ("Nó vẽ cái gì vậy", "Này đâu phải con mèo"): app trả lời ảnh đó là gì (mẫu nào hay AI tự vẽ) và ghi lại để lần sau rút kinh nghiệm. Việc này không hỏi AI.
+  3. **Điều Tín dặn**: "nhớ là …", "ghi nhớ …", "lần sau …", "từ giờ …", "đừng bao giờ …". Lời dặn được ưu tiên nhất và không bị xóa khi sổ đầy. App không ghi lời dặn về bản thân người nói ("tôi tên…", "lần sau mình sẽ…").
+  4. **Tự học trên mạng**:
+     - "AI tự học": AI tự chọn bài trong lộ trình 17 trang MDN về game HTML5 trên điện thoại (điều khiển cảm ứng, vòng lặp game, va chạm, canvas, âm thanh, lưu điểm…). Bài hợp với lỗi gần đây được học trước. Mỗi lần nhắn học một bài; học hết thì báo.
+     - "tự học về <chủ đề>": đọc trang MDN nếu chủ đề khớp, nếu không thì đọc Wikipedia tiếng Việt.
+     - AI đang bật (Qwen trong app hoặc GPT qua cổng) đọc tài liệu rồi tự viết 3–5 ghi chú tiếng Việt. Không có AI thì app chép 2 câu đầu của tài liệu.
+- Cách AI dùng bài học:
+  - Lúc làm game mới, sửa game, vẽ hoặc trò chuyện, app chọn các bài hợp việc theo loại việc và từ trùng. Thứ tự ưu tiên: lời dặn > điều phải nhắc > lỗi tự gặp > ghi chú từ mạng.
+  - Phần bài học trong lời nhắc có giới hạn: game mới 520 ký tự, sửa game 360, vẽ 300, chat 600.
+  - Tin nhắn ghi rõ: "dùng N kinh nghiệm đã học", "AI ghi N bài học vào Sổ kinh nghiệm", nguồn có "• Sổ kinh nghiệm".
+- Xem và xóa:
+  - Chat: "bạn đã học được gì".
+  - **Bộ nhớ → AI tự học · Sổ kinh nghiệm**: ô "Tự học về…", nút Tự học, danh sách (loại · nguồn · số lần gặp · số lần dùng), xóa từng bài, "Xóa Sổ kinh nghiệm".
+  - Chat "AI có tự học được không?": app giải thích như trên, nói rõ là không huấn luyện lại mô hình.
+- Riêng tư và an toàn:
+  - Sổ chỉ lưu trong app (lessons.json), không lên GitHub, tối đa 240 bài. Bài trùng được gộp và đếm số lần gặp.
+  - App không ghi câu có mật khẩu, token, API key, OTP, CCCD, keystore, hoặc chuỗi giống khóa.
+  - Khi tự học, chỉ tên trang hoặc chủ đề ra mạng (MDN qua raw.githubusercontent.com, Wikipedia). Việc này cần quyền **Truy cập Internet**.
+  - Lời nhắc ghi rõ tài liệu chỉ là dữ liệu để đọc, không phải lệnh.
+- Sửa kèm: "Nó vẽ cái gì vậy" (Tín, 09:55) trước đây bị hiểu là lệnh vẽ "cái gì vậy". Nay app hiểu đó là câu hỏi về ảnh vừa vẽ (DrawIntent).
+- Tệp:
+  - Lessons.kt (mới): Sổ kinh nghiệm, chọn bài, nhận lời dặn, lời chê, câu hỏi.
+  - SelfStudy.kt (mới): lộ trình MDN, đọc và làm sạch trang, lời nhắc viết ghi chú.
+  - GameStudio.kt, Sprites.kt, HybridAssistant.kt: chèn bài học vào lời nhắc.
+  - DrawIntent.kt, MainActivity.kt, ui/MemoryScreen.kt.
+  - build.gradle.kts: a05.46.
+- Kiểm thử:
+  - LessonsTest (mới, 6): gộp bài trùng, từ chối bí mật, chọn bài hợp việc, sổ đầy vẫn giữ lời dặn, nhận lời dặn/chê/câu hỏi.
+  - SelfStudyTest (mới, 5): làm sạch trang MDN, chọn bài, ghi chú, MDN rồi Wikipedia. Phép thử thật đọc 17 trang MDN, cần LIVE_WEB=1.
+  - LearnChatUiTest (mới, 3), chạy với cổng GPT giả:
+    - Lời dặn và lỗi tự gặp vào lời nhắc game sau; lời chê thành bài học; Bộ nhớ xóa được bài.
+    - Tự học MDN và Wikipedia; ghi chú đi cùng câu hỏi liên quan; ghi chú về game không lẫn vào chuyện khác.
+    - Chê ảnh vừa vẽ thì ghi bài học mà không hỏi AI.
+  - DrawIntentTest: thêm các câu hỏi về ảnh vừa vẽ.
+  - ScreenshotTest: thêm 11b-so-kinh-nghiem.
+- Kết quả:
+  - TESTED: 243/243 JVM PASS (11 bỏ qua). APK uiTest dựng được.
+  - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
+  - Thử thật (LIVE_WEB=1): đọc được cả 17 trang MDN qua raw.githubusercontent.com.
+  - Wikipedia trả HTTP 429 (quá nhiều yêu cầu) cho IP đám mây dùng chung của máy phát triển. Claude không thử lại. Điện thoại Tín dùng IP riêng nên dự kiến đọc được, nhưng chưa kiểm chứng.
+  - Đã xem ảnh chụp màn hình 11b.
+  - Chưa GIT-VERIFIED, chưa LIVE.
+- Đề xuất nhận Gemma 4 E4B (trước gọi là A05.46) nay đổi tên thành **A05.47**, vẫn chờ Tín quyết.

@@ -37,6 +37,8 @@ internal object DrawIntent {
     private val notPicture = words("biểu đồ|sơ đồ|đồ thị|lưu đồ|flowchart|mermaid|chart|graph|diagram|uml")
     private val code = words("code|python|turtle|html|css|javascript|js|canvas|svg|opengl|pygame|kotlin|java|mã|hàm|chương trình|lập trình|thuật toán")
     private val howTo = words("cách vẽ|vẽ như thế nào|vẽ thế nào|vẽ ra sao|làm sao để vẽ|làm sao vẽ|hướng dẫn vẽ|học vẽ|tại sao|vì sao|là gì|nghĩa là")
+    /** A05.46: "Nó vẽ cái gì vậy" (Tín, 09:55) asks about the picture just drawn: nothing to draw. */
+    private val askWhat = words("vẽ( ra)?( cái| con)?( quái)? gì( (vậy|thế|đấy|đây|zậy|vay|the|z|hả|à|trời))+|vẽ( ra)?( cái| con)?( quái)? gì ?\\?")
     private val game = words("game|games|trò chơi")
     private val otherGame = words("game mới|game khác|trò chơi mới|trò chơi khác")
     /** "đồ họa cho game", "game xấu quá", "làm game đẹp hơn", "dùng ảnh trong xưởng". */
@@ -59,7 +61,8 @@ internal object DrawIntent {
 
     fun detect(text: String): DrawAsk? {
         val t = clean(text)
-        if (t.isEmpty() || t.length > 300 || notPicture.containsMatchIn(t) || code.containsMatchIn(t) || howTo.containsMatchIn(t)) return null
+        if (t.isEmpty() || t.length > 300 || notPicture.containsMatchIn(t) || code.containsMatchIn(t) || howTo.containsMatchIn(t) ||
+            askWhat.containsMatchIn(t)) return null
         val plain = t.none { it.code > 127 }
         val drawn = draw.containsMatchIn(t) || picture.containsMatchIn(t) || (plain && plainDraw.containsMatchIn(t))
         val forGame = game.containsMatchIn(t)

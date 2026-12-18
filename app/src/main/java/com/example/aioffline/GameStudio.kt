@@ -140,9 +140,12 @@ internal object GameStudio {
         "rồi khối ```html chứa các dòng mới thay cho các dòng đó, không ghi số dòng. Chèn sau dòng n: EDIT n-n, chép lại dòng n rồi viết thêm. " +
         "Có thể nhiều EDIT, không giải thích."
 
-    /** [art] (A05.41): the studio's pictures the game may draw (Sprites.promptList), empty when there are none. */
-    fun createPrompt(request: String, art: String = ""): String =
-        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n${extra(art)}$ANSWER"
+    /**
+     * [art] (A05.41): the studio's pictures the game may draw (Sprites.promptList), empty when there are none.
+     * [lessons] (A05.46): what the AI learnt from earlier games (LessonBook.prompt), empty when nothing.
+     */
+    fun createPrompt(request: String, art: String = "", lessons: String = ""): String =
+        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n${extra(art)}${extra(lessons)}$ANSWER"
 
     private fun extra(art: String) = if (art.isBlank()) "" else art.trim() + "\n"
 
@@ -153,8 +156,8 @@ internal object GameStudio {
         "Trò chơi \"${request.take(80)}\" khi chạy thử có lỗi:\n" + errors.take(4).joinToString("\n") { "- " + it.take(220) } +
             "\nSửa các lỗi đó, giữ nguyên trò chơi. $EDITS\n$RULES\n${extra(art)}```\n${numbered(html)}\n```"
 
-    fun editPrompt(change: String, html: String, art: String = ""): String =
-        "Đây là trò chơi hiện tại (mỗi dòng có số). Sửa theo yêu cầu: \"${change.take(200)}\". $EDITS\n$RULES\n$LOOK\n${extra(art)}```\n${numbered(html)}\n```"
+    fun editPrompt(change: String, html: String, art: String = "", lessons: String = ""): String =
+        "Đây là trò chơi hiện tại (mỗi dòng có số). Sửa theo yêu cầu: \"${change.take(200)}\". $EDITS\n$RULES\n$LOOK\n${extra(art)}${extra(lessons)}```\n${numbered(html)}\n```"
 
     /** The old way, kept for when the edits do not fit the file: the whole file again. */
     fun improvePrompt(change: String, html: String, art: String = ""): String =
@@ -238,7 +241,11 @@ internal object GameStudio {
         }
     }
 
-    const val NO_BUTTONS = "Game điều khiển bằng phím nhưng không có nút: điện thoại không có bàn phím, cần 4 nút <button> ◀ ▲ ▼ ▶ hiện ngay dưới canvas."
+    /** A05.46: the lesson an error of the check teaches; no line number (the same mistake in another game is the same lesson). */
+    fun lesson(error: String): String =
+        error.replace(Regex("^dòng \\d+: "), "Lỗi JavaScript: ").replace(Regex("\\s+"), " ").trim().take(200)
+
+    const val NO_BUTTONS ="Game điều khiển bằng phím nhưng không có nút: điện thoại không có bàn phím, cần 4 nút <button> ◀ ▲ ▼ ▶ hiện ngay dưới canvas."
     private val steers = Regex("Arrow(Up|Down|Left|Right)|\\b(keyCode|which)\\b")
 
     /**

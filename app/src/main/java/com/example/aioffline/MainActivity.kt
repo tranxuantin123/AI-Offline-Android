@@ -230,6 +230,17 @@ private fun AppRoot(
     var gameList by remember { mutableStateOf<List<String>>(emptyList()) }
     fun reloadArt() { scope.launch { art = withContext(Dispatchers.IO) { runCatching { spriteStore.seed(); spriteStore.list() }.getOrDefault(emptyList()) } } }
     LaunchedEffect(Unit) { reloadArt() }
+    /** A05.46 "AI tự học": the Sổ kinh nghiệm (the game check's findings, the user's reminders and rules, notes from the web). */
+    val lessons = remember { LessonBook(java.io.File(appContext.filesDir, "lessons.json")) }
+    var lessonList by remember { mutableStateOf<List<Lesson>>(emptyList()) }
+    fun reloadLessons() { scope.launch { lessonList = withContext(Dispatchers.IO) { runCatching { lessons.all() }.getOrDefault(emptyList()) } } }
+    LaunchedEffect(Unit) { reloadLessons() }
+    /** Keeps a lesson (off the main thread); null when there was nothing to keep. */
+    suspend fun learn(kind: LessonKind, from: LessonFrom, text: String): Lesson? =
+        withContext(Dispatchers.IO) { runCatching { lessons.add(kind, from, text) }.getOrNull() }.also { if (it != null) reloadLessons() }
+    /** The lessons that fit this work, for its prompt (empty when none). */
+    suspend fun lessonsFor(kind: LessonKind, about: String, budget: Int): String =
+        withContext(Dispatchers.IO) { runCatching { lessons.prompt(setOf(kind), about, budget) }.getOrDefault("") }.also { if (it.isNotEmpty()) reloadLessons() }
     val speaker = remember { Speaker(appContext) }
     val notebook = remember { ProjectNotebook(appContext) }
     val night = remember { NightQueue(appContext) }
@@ -747,7 +758,7 @@ private fun AppRoot(
     suspend fun drawSprite(draw: com.example.aioffline.ui.DrawJob, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
         val svg = draw.size > 16
         // A05.45: changing a template comes with its own prompt (the template's SVG in it).
-        val prompt = draw.prompt ?: if (svg) Sprites.svgPrompt(draw.request) else Sprites.drawPrompt(draw.request)
+        val prompt = draw.prompt ?: if (svg) Sprites.svgPrompt(draw.request, lessonsFor(LessonKind.DRAW, draw.request, 300)) else Sprites.drawPrompt(draw.request)
         val tokens = draw.tokens ?: if (svg) Sprites.svgTokens() else Sprites.drawTokens()
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
         fun answer(r: ModelResult) = com.example.aioffline.ui.AiDrawing(r.text, r.error.takeIf { r.text.isNullOrBlank() })
@@ -799,9 +810,11 @@ private fun AppRoot(
         var html = revision.html
         var edits = revision.edits
         var errors: List<String> = emptyList()
+        var firstErrors: List<String> = emptyList()
         for (attempt in 0..GameStudio.MAX_FIXES) {
             // A05.41: the pictures the game names are put in for the run (the saved file stays short).
             errors = GameStudio.problems(html, art.map { it.name }.toSet()).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, Sprites.inject(html, art)) }
+            if (attempt == 0) firstErrors = errors.filterNot { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }
             // The page not loading at all is the app's sandbox, not the AI's code: don't spend a fix round on it.
             if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES ||
                 errors.all { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }) break
@@ -817,7 +830,10 @@ private fun AppRoot(
         withContext(Dispatchers.IO) { games.save(slug, code) }
         activeGame = slug
         liveText.value = ""
-        val check = if (errors.isEmpty()) "chạy thử không thấy lỗi" else "còn lỗi: ${errors.first()}"
+        // A05.46: what the check found in the AI's own work is a lesson for its next games.
+        val learnt = firstErrors.take(3).mapNotNull { learn(LessonKind.GAME, LessonFrom.CHECK, GameStudio.lesson(it)) }
+        val check = (if (errors.isEmpty()) "chạy thử không thấy lỗi" else "còn lỗi: ${errors.first()}") +
+            (if (learnt.isEmpty()) "" else " · AI ghi ${learnt.size} bài học vào Sổ kinh nghiệm")
         val how = if (previous != null && edits > 0) ", sửa $edits chỗ" else ""
         // A05.40: short replies (Tín: "bố cục tin nhắn chưa được tốt"); how to go on is said once, with the first version.
         val next = if (previous == null) "\nNhắn tiếp để sửa, ví dụ: *cho rắn chạy chậm hơn*. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện." else ""
@@ -842,11 +858,14 @@ private fun AppRoot(
     suspend fun buildNewGame(request: String, drawn: List<Sprite> = emptyList()) {
         // A05.40: "làm game khác" names no game: a kind not made yet, not the snake again.
         val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
-        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux). " +
-            "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
+        // A05.46: what the AI learnt from earlier games (its mistakes, the user's reminders and rules, notes from the web).
+        val learnt = lessonsFor(LessonKind.GAME, "$request $what", 520)
+        val used = learnt.lines().count { it.startsWith("- ") }
+        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux)" +
+            (if (used > 0) ", dùng $used kinh nghiệm đã học" else "") + ". Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
         // A05.42: the Xưởng's pictures that fit the game ("rắn săn mồi" → apple…) are named as the ones to use.
         val prefer = drawn + Sprites.relevant("$request $what", art).take(4)
-        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer)), null)
+        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer), learnt), null)
     }
 
     fun startGame(request: String) {
@@ -985,7 +1004,12 @@ private fun AppRoot(
         }
         persist()
         val names = if (Sprites.wantsArt(change) || "SPRITES" in html) Sprites.promptNames(art) else ""
-        runTurn { buildGame(change, slug, GameStudio.editPrompt(change, html, names), html) }
+        runTurn {
+            val learnt = lessonsFor(LessonKind.GAME, change, 360)
+            // A05.46 (Tín had to say "ko có nút duy chuyển"): what the user had to ask for, the next games do by themselves.
+            if (LearnIntent.complaint(change)) learn(LessonKind.GAME, LessonFrom.USER, change)
+            buildGame(change, slug, GameStudio.editPrompt(change, html, names, learnt), html)
+        }
     }
 
     /** Creates a project from [request] in the Termux home folder; asks for the file permission first if needed. */
@@ -1005,6 +1029,105 @@ private fun AppRoot(
             val task = if (autoEnabled()) AutoPlan.projectTask(request) else ChatIntent.newProjectTask(request)
             runProject(task, mode, startAt = "~")
         }
+    }
+
+    fun workOf(kind: LessonKind) = when (kind) {
+        LessonKind.GAME -> "làm game"; LessonKind.DRAW -> "vẽ"; LessonKind.CODE -> "lập trình"; LessonKind.CHAT -> "trò chuyện"
+    }
+
+    /** A05.46: reads about [topic] on the web (null: what fits its mistakes, else the next page of its course) and keeps notes. */
+    suspend fun study(topic: String?) {
+        if (!permissions.allows(AiPermission.INTERNET) || permissions.paused) {
+            messages += ChatMessage(nextMessageId++, "AI tự học cần quyền **Truy cập Internet**: Cài đặt → Quyền của AI → bật Truy cập Internet, rồi nhắn lại.",
+                false, "AI tự học")
+            return
+        }
+        val page = withContext(Dispatchers.IO) { runCatching { if (topic == null) SelfStudy.next(lessons) else SelfStudy.pageFor(topic) }.getOrNull() }
+        if (topic == null && page == null) {
+            messages += ChatMessage(nextMessageId++, "AI đã học hết các bài về làm game trên điện thoại. Nhắn *tự học về <chủ đề>* để học thêm.", false, "AI tự học")
+            return
+        }
+        val what = topic ?: page!!.title
+        messages += ChatMessage(nextMessageId++, "AI tự học: **$what**. Đang đọc ${if (page != null) "MDN (tài liệu web cho game)" else "Wikipedia"}…", false, "AI tự học")
+        persist()
+        // A page of the course is read on MDN only; a topic of the user's goes to Wikipedia when MDN has no page for it.
+        val sources = withContext(Dispatchers.IO) { SelfStudy.gather(topic, page) }
+        if (sources.isEmpty()) {
+            messages += ChatMessage(nextMessageId++, "Chưa đọc được tài liệu về «$what» (mất mạng hoặc không có trang phù hợp). Thử chủ đề khác hoặc lúc khác.",
+                false, "AI tự học")
+            return
+        }
+        val fromPage = page != null && sources.first().url == SelfStudy.site(page)
+        val kind = if (fromPage) LessonKind.GAME else LearnIntent.kindOf(what)
+        // The AI writes the notes itself; with no AI on, a few sentences of the page are kept instead.
+        val written = writeGame(SelfStudy.notesPrompt(what, sources, kind == LessonKind.GAME), 500)?.text?.let { SelfStudy.parseNotes(it) }.orEmpty()
+        liveText.value = ""
+        val notes = written.ifEmpty { SelfStudy.fallbackNotes(sources) }
+        val key = if (fromPage) SelfStudy.key(page!!) else SelfStudy.topicKey(what)
+        val kept = withContext(Dispatchers.IO) {
+            notes.mapNotNull { runCatching { lessons.add(kind, LessonFrom.WEB, it, key, sources.first().title, sources.first().url) }.getOrNull() }
+        }
+        reloadLessons()
+        val links = "Nguồn: " + sources.joinToString(" · ") { "[${it.title.replace("]", "")}](${it.url})" }
+        if (kept.isEmpty()) {
+            messages += ChatMessage(nextMessageId++, "Đã đọc về «$what» nhưng chưa rút ra được ghi chú nào.\n\n$links", false, "AI tự học" + took())
+            return
+        }
+        val how = if (written.isEmpty()) " (chưa có AI để tóm tắt nên chép vài câu của tài liệu)" else ""
+        messages += ChatMessage(nextMessageId++, "Đã tự học **$what**, ghi ${kept.size} ghi chú vào Sổ kinh nghiệm$how:\n" +
+            kept.joinToString("\n") { "- " + it.text } + "\n\n$links\n\nAI dùng các ghi chú này khi ${workOf(kind)}" +
+            (if (kind == LessonKind.CHAT) " về chủ đề này" else "") + "." + (if (topic == null) " Nhắn *AI tự học* để học bài tiếp." else ""),
+            false, "AI tự học" + took())
+    }
+
+    val learnHow = "AI tự học bằng **Sổ kinh nghiệm** (trên điện thoại, không tốn phí):\n" +
+        "- Lỗi AI tự gặp khi chạy thử game được ghi lại để lần sau tránh.\n" +
+        "- Điều bạn phải nhắc (*thiếu nút…*, *vẽ không giống…*) và điều bạn dặn (*nhớ là …*, *lần sau …*): lần sau AI tự làm theo.\n" +
+        "- Nhắn *tự học về <chủ đề>* hoặc *AI tự học*: AI đọc tài liệu trên mạng (MDN, Wikipedia) rồi tự viết ghi chú.\n" +
+        "Mô hình Qwen không được huấn luyện lại trên điện thoại (việc đó cần máy có GPU). Mỗi lần làm việc, AI đọc các bài học hợp với việc đó. " +
+        "Xem hoặc xóa ở **Bộ nhớ → Sổ kinh nghiệm**."
+
+    /** A05.46: a message that teaches the AI, asks it to study or to show what it learnt, or finds fault with the picture just drawn. */
+    fun learnFromChat(question: String): Boolean {
+        fun say(text: String) { messages += ChatMessage(nextMessageId++, text, false, "AI tự học"); persist() }
+        when (val ask = LearnIntent.detect(question)) {
+            LearnAsk.Explain -> { say(learnHow); return true }
+            LearnAsk.Show -> {
+                val all = runCatching { lessons.all() }.getOrDefault(emptyList())
+                say(if (all.isEmpty()) "Sổ kinh nghiệm chưa có bài học. AI tự ghi khi chạy thử game gặp lỗi, khi bạn nhắc hoặc dặn (*nhớ là …*), " +
+                    "hoặc khi bạn nhắn *AI tự học*."
+                else "Sổ kinh nghiệm có ${all.size} bài học (mới nhất trước):\n" +
+                    all.take(8).joinToString("\n") { "- ${it.kind.title} · ${it.from.title}: ${it.text}" } + (if (all.size > 8) "\n- …" else "") +
+                    "\n\nXem đủ và xóa ở **Bộ nhớ → Sổ kinh nghiệm**.")
+                return true
+            }
+            is LearnAsk.Remember -> {
+                if (LessonBook.secret(ask.rule)) {
+                    say("Không ghi mật khẩu, mã khóa hay thông tin bí mật vào Sổ kinh nghiệm.")
+                    return true
+                }
+                scope.launch { learn(ask.kind, LessonFrom.RULE, ask.rule) }
+                say("Đã ghi vào Sổ kinh nghiệm: «${ask.rule}». Từ giờ AI làm theo khi ${workOf(ask.kind)}.")
+                return true
+            }
+            is LearnAsk.Study -> {
+                persist()
+                runTurn { study(ask.topic) }
+                return true
+            }
+            null -> Unit
+        }
+        // The picture just drawn found wanting (Tín: "này đâu phải con mèo", "nó vẽ cái gì vậy").
+        val last = messages.dropLast(1).lastOrNull { !it.fromUser } ?: return false
+        if (!last.source.startsWith("Xưởng đồ họa") || !LearnIntent.complaint(question) || DrawIntent.detect(question) != null) return false
+        val name = Regex("SPRITES\\.([a-z0-9_]+)").find(last.text)?.groupValues?.get(1) ?: return false
+        val label = Regex("\\*\\*([^*\\n]{1,40})\\*\\*").find(last.text)?.groupValues?.get(1) ?: name.replace('_', ' ')
+        val fromTemplate = "từ mẫu" in last.text
+        scope.launch { learn(LessonKind.DRAW, LessonFrom.USER, "Ảnh «$label»" + (if (fromTemplate) " (vẽ từ mẫu)" else "") + ": " + question.trim().take(150)) }
+        say("Ảnh vừa rồi là **$label** (`SPRITES.$name`, ${if (fromTemplate) "vẽ từ mẫu có sẵn" else "AI tự vẽ"}). " +
+            "Mình đã ghi lời nhận xét vào Sổ kinh nghiệm để lần sau vẽ kỹ hơn. Muốn đổi: mở **Xưởng** → AI vẽ → **Vẽ lại**" +
+            (if (fromTemplate) ", hoặc nhắn *AI tự vẽ $label*." else ", hoặc tả rõ hơn (màu, dáng, chi tiết)."))
+        return true
     }
 
     fun send(question: String, restore: Boolean = false, queued: Boolean = false) {
@@ -1031,6 +1154,8 @@ private fun AppRoot(
             AutoPlan.newProject(question) || (detected == ChatIntentKind.NEW_PROJECT &&
                 ChatIntent.genericNew(question) && '?' !in question && !ChatIntent.fold(question).contains("khong"))
         } else detected == ChatIntentKind.NEW_PROJECT
+        // A05.46 "AI tự học": teaching the AI, asking it to study, showing what it learnt, finding fault with a picture.
+        if (!restore && !hasAttachment && learnFromChat(question)) return
         if (!restore && !hasAttachment && GameStudio.wantsPlay(question)) {
             // A05.34 "chạy thử": open the game being edited, or the newest playable reply; a pygame reply is rebuilt for the web.
             val slug = activeGame
@@ -1131,10 +1256,13 @@ private fun AppRoot(
             }
             val results = research?.results ?: if (useWeb) withContext(Dispatchers.IO) { WebLookup().search(fixed) } else emptyList()
             val prompt = filePrompt ?: research?.prompt(fixed) ?: if (useWeb && results.isNotEmpty()) WebLookup.buildPrompt(fixed, results) else null
+            // A05.46: the user's rules for the chat and the notes the AI wrote when it studied this topic.
+            val notes = if (filePrompt == null) lessonsFor(LessonKind.CHAT, fixed, 600).ifEmpty { null } else null
             var reply = withContext(Dispatchers.IO) {
-                runCatching { HybridAssistant(engine, models(client, coding = lookup is Lookup.Reference || QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, partial(), prompt) }
+                runCatching { HybridAssistant(engine, models(client, coding = lookup is Lookup.Reference || QwenPrompt.isCoding(fixed))).reply(fixed, history, selectedMode, partial(), prompt, notes) }
                     .getOrElse { AssistantReply("Mình gặp lỗi đọc, lưu hoặc kết nối. Hãy thử lại.", "Cục bộ") }
             }
+            if (notes != null && reply.source != "Bộ nhớ" && reply.source != "Cục bộ") reply = reply.copy(source = reply.source + " • Sổ kinh nghiệm")
             if (results.isNotEmpty() && reply.source != "Bộ nhớ") {
                 val base = when {
                     reply.source != "Cục bộ" -> reply
@@ -1440,7 +1568,15 @@ private fun AppRoot(
             Screen.MEMORY -> MemoryScreen(
                 memoryQuery = { command -> withContext(Dispatchers.IO) { runCatching { engine.handleMemory(command) }.getOrNull() } },
                 onTeach = { teaching = true },
-                onMenu = { scope.launch { drawerState.open() } }
+                onMenu = { scope.launch { drawerState.open() } },
+                lessons = lessonList,
+                onRemoveLesson = { id -> scope.launch { withContext(Dispatchers.IO) { runCatching { lessons.remove(id) } }; reloadLessons() } },
+                onClearLessons = { scope.launch { withContext(Dispatchers.IO) { runCatching { lessons.clear() } }; reloadLessons() } },
+                // A05.46: studying is a chat turn (its notes and sources show there).
+                onStudy = { topic ->
+                    screen = Screen.CHAT
+                    submit(if (topic.isNullOrBlank()) "AI tự học" else "Tự học về ${topic.trim()}")
+                }
             )
             Screen.SETTINGS -> SettingsScreen(
                 themeMode = themeMode,
