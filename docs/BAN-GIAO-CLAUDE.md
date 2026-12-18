@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.45 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.45 (TESTED 229/229, chưa GIT-VERIFIED, chưa LIVE). Tín 09:55 gửi ảnh Xưởng vẽ "con chó" ra khối đỏ + hình vàng, tên SPRITES.anh: "Nó vẽ cái gì vậy".
+- A05.45 (TESTED 229/229, GIT-VERIFIED CI run 29 01bcc9f sha 6cab2b71…, chưa LIVE). Tín 09:55 gửi ảnh Xưởng vẽ "con chó" ra khối đỏ + hình vàng, tên SPRITES.anh: "Nó vẽ cái gì vậy".
   - Qwen nhỏ đặt hình kém; tên "anh" vì "chó" bỏ dấu thành "cho" và bị lọc như từ đệm (đã sửa: lọc từ khi còn dấu).
   - Thêm **thư viện mẫu vẽ**: 61 mẫu (50 mới kiểu chibi + 11 ảnh mẫu cũ), 142 kiểu, đổi màu theo lời ("con mèo màu đen"). Vẽ ngay, không cần AI.
   - Vẽ lại đổi kiểu; nút **AI tự vẽ** để Qwen tự vẽ; yêu cầu thêm ("chó đội mũ") thì Qwen sửa mẫu, hỏng thì giữ mẫu; không có mẫu thì AI tự vẽ.

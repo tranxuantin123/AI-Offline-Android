@@ -797,3 +797,4 @@
   - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
   - Ảnh chụp màn hình sáng/tối đã xem.
   - Chưa GIT-VERIFIED, chưa LIVE.
+- GIT-VERIFIED A05.45: CI run 29 (commit 01bcc9f) apk/build/a05-native thành công. APK release 28.621.601 byte, SHA-256 6cab2b7102b0c4083060a81d3e0e204cd943724ff24387819b3b130519b1f2ae (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.45, có libaxt_qwen.so. Chưa LIVE.
