@@ -33,11 +33,14 @@ import java.util.concurrent.TimeUnit
 class DrawChatUiTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val apple = listOf(
-        "................", ".......1........", "......199.......", "....11111111....", "...1555555551...", "..152555555551..",
-        "..155555555551..", "..155555555551..", "..155555555551..", "..15555555555f1.", "..155555555551..", "...1555555551...",
-        "...155555ff51...", "....11111111....", "................", "................"
-    ).joinToString("\n", "```\n", "\n```")
+    /** A05.43: the AI answers a drawing with SVG shapes (a 100×100 picture). */
+    private val cat = "```svg\n<svg viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\">" +
+        "<polygon points=\"22,40 30,10 46,30\" fill=\"#f97316\" stroke=\"#0b1220\" stroke-width=\"3\"/>" +
+        "<polygon points=\"78,40 70,10 54,30\" fill=\"#f97316\" stroke=\"#0b1220\" stroke-width=\"3\"/>" +
+        "<circle cx=\"50\" cy=\"55\" r=\"34\" fill=\"#f97316\" stroke=\"#0b1220\" stroke-width=\"4\"/>" +
+        "<circle cx=\"38\" cy=\"50\" r=\"5\" fill=\"#0b1220\"/><circle cx=\"62\" cy=\"50\" r=\"5\" fill=\"#0b1220\"/></svg>\n```"
+    private val apple = "```svg\n<svg viewBox=\"0 0 100 100\"><circle cx=\"50\" cy=\"58\" r=\"34\" fill=\"#ef4444\" stroke=\"#0b1220\" stroke-width=\"4\"/>" +
+        "<rect x=\"47\" y=\"12\" width=\"6\" height=\"16\" fill=\"#a16207\"/></svg>\n```"
 
     private val snake = "<!DOCTYPE html><html><body><canvas id=c></canvas><button id=up>▲</button><script>\n" +
         "let diem=0;document.addEventListener('keydown',e=>diem++);\n</script></body></html>"
@@ -71,7 +74,7 @@ class DrawChatUiTest {
 
     @Test fun drawingAskedInTheChatIsMadeInTheStudio() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
-        FakeGateway { body -> if ("Vẽ ảnh pixel" in body) apple else "Tra loi" }.use { gateway ->
+        FakeGateway { body -> if ("ảnh SVG" in body) cat else "Tra loi" }.use { gateway ->
             assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
             val app = app()
             try {
@@ -85,18 +88,20 @@ class DrawChatUiTest {
                     compose.onNodeWithText("chạm AI vẽ", substring = true).assertExists()
                     // "vẽ con mèo cam": drawn in the chat, kept in the Xưởng under a name games can use.
                     send("vẽ con mèo cam")
-                    waitFor("SPRITES.meo_cam · 16×16")
+                    waitFor("SPRITES.meo_cam · 100×100")
                     compose.onNodeWithText("lưu vào Xưởng", substring = true).assertExists()
                     compose.onNodeWithTag("sprite-block").assertExists()
                     assertEquals(1, gateway.asked.size)
-                    assertTrue(gateway.asked[0].contains("Vẽ ảnh pixel 16x16") && gateway.asked[0].contains("con mèo cam"))
+                    assertTrue(gateway.asked[0].contains("ảnh SVG 100x100") && gateway.asked[0].contains("con mèo cam"))
                     val saved = SpriteStore(File(app.filesDir, "sprites")).load("meo_cam")
                     assertNotNull(saved)
-                    assertEquals(5, saved!!.frames[0][4 * 16 + 4])
+                    assertEquals(100, saved!!.size)
+                    assertEquals(6, saved.frames[0][55 * 100 + 50])            // orange
+                    assertEquals(1, saved.frames[0][50 * 100 + 38])            // an eye
                     // "Sửa trong Xưởng" opens it in the editor.
                     compose.onNodeWithText("Sửa trong Xưởng").performClick()
                     compose.waitForIdle()
-                    compose.onNodeWithText("Trong game: SPRITES.meo_cam · 16×16").assertExists()
+                    compose.onNodeWithText("Trong game: SPRITES.meo_cam · 100×100").assertExists()
                 }
             } finally { FakeAndroidKeyStore.uninstall() }
         }
@@ -105,7 +110,7 @@ class DrawChatUiTest {
     @Test fun aPictureForAGameIsPutInThatGame() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         val edit = "EDIT 2-2\n```html\nlet diem=0;var tao=SPRITES.qua_tao;document.addEventListener('keydown',e=>diem++);\n```"
-        FakeGateway { body -> if ("Vẽ ảnh pixel" in body) apple else edit }.use { gateway ->
+        FakeGateway { body -> if ("ảnh SVG" in body) apple else edit }.use { gateway ->
             assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
             val app = app()
             GameStore(File(app.filesDir, "games")).save("ran-san-moi", snake)
@@ -120,6 +125,37 @@ class DrawChatUiTest {
                     assertTrue(GameStore(File(app.filesDir, "games")).load("ran-san-moi")!!.contains("SPRITES.qua_tao"))
                     assertEquals(setOf("ran-san-moi"), GameStore(File(app.filesDir, "games")).list())
                     compose.onNodeWithText("Sửa game: ran-san-moi").assertExists()
+                }
+            } finally { FakeAndroidKeyStore.uninstall() }
+        }
+    }
+
+    /**
+     * A05.43, Tín's screenshot: "vẽ con mèo cam" in the Xưởng showed "Mô hình chưa sẵn sàng." although the AI had answered
+     * (every ModelResult carries that text). Now: when no picture comes out, the app says so and shows what the AI wrote.
+     */
+    @Test fun noPictureSaysWhatTheAiWroteNotAWrongError() {
+        assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
+        FakeGateway { "Xin lỗi, tôi chỉ là mô hình ngôn ngữ." }.use { gateway ->
+            assumeTrue("port 18787 is taken (a real gateway runs here)", gateway.ok)
+            val app = app()
+            try {
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    send("vẽ con mèo cam")
+                    waitFor("AI chưa vẽ ra ảnh")
+                    compose.onNodeWithText("AI viết: «Xin lỗi, tôi chỉ là mô hình ngôn ngữ.»", substring = true).assertExists()
+                    assertTrue(compose.onAllNodes(hasText("Mô hình chưa sẵn sàng", substring = true)).fetchSemanticsNodes().isEmpty())
+                    assertNull(SpriteStore(File(app.filesDir, "sprites")).load("meo_cam"))
+                    // The same in the Xưởng's "AI vẽ" panel.
+                    compose.onNodeWithText("Xưởng").performClick()
+                    compose.waitForIdle()
+                    compose.onNodeWithText("AI vẽ").performClick()
+                    compose.onNodeWithText("AI vẽ ảnh 100×100").assertExists()
+                    compose.onNode(hasSetTextAction()).performTextInput("con mèo cam")
+                    compose.onNodeWithText("Vẽ").performClick()
+                    waitFor("AI viết: «Xin lỗi")
+                    assertTrue(compose.onAllNodes(hasText("Mô hình chưa sẵn sàng", substring = true)).fetchSemanticsNodes().isEmpty())
+                    assertEquals(2, gateway.asked.size)
                 }
             } finally { FakeAndroidKeyStore.uninstall() }
         }

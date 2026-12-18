@@ -737,20 +737,25 @@ private fun AppRoot(
         }
     }
 
-    /** A05.41 "AI vẽ": the AI writes a 16×16 grid of colour characters (in-app Qwen; GPT through the gateway only in a GPT mode). */
-    suspend fun drawSprite(request: String, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
-        val prompt = Sprites.drawPrompt(request)
+    /**
+     * A05.41 "AI vẽ" (in-app Qwen; GPT through the gateway only in a GPT mode). A05.43: [size] 100 asks for SVG shapes
+     * (a 100×100 picture), 16 for the grid of colour characters. The error is kept only when there is no reply: ModelResult
+     * always carries one ("Mô hình chưa sẵn sàng." by default), which showed even when the AI had drawn.
+     */
+    suspend fun drawSprite(request: String, size: Int, onPartial: (String) -> Unit): com.example.aioffline.ui.AiDrawing {
+        val svg = size > 16
+        val prompt = if (svg) Sprites.svgPrompt(request) else Sprites.drawPrompt(request)
+        val tokens = if (svg) Sprites.svgTokens() else Sprites.drawTokens()
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+        fun answer(r: ModelResult) = com.example.aioffline.ui.AiDrawing(r.text, r.error.takeIf { r.text.isNullOrBlank() })
         return when {
             embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
-                val r = runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, Sprites.drawTokens()) }
-                    .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") }
-                com.example.aioffline.ui.AiDrawing(r.text, r.error)
+                answer(runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, tokens) }
+                    .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") })
             }
             mode != AssistantMode.OFFLINE -> withContext(Dispatchers.IO) {
-                val r = runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
-                    .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") }
-                com.example.aioffline.ui.AiDrawing(r.text, r.error)
+                answer(runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
+                    .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") })
             }
             else -> com.example.aioffline.ui.AiDrawing(null, "AI vẽ cần Qwen chạy trong ứng dụng: Cài đặt → Qwen trong ứng dụng → nhập tệp GGUF → chọn Trực tiếp.")
         }
@@ -853,20 +858,21 @@ private fun AppRoot(
     suspend fun drawInChat(subject: String): Sprite? {
         val label = subject.take(60)
         val number = turn.get()
-        val r = drawSprite(subject) { raw ->
-            if (turn.get() == number) liveText.value = "Đang vẽ **$label**…\n\n```sprite\n" + Sprites.liveRows(raw) + "\n```"
+        // A05.43: a 100×100 picture written as SVG; the chat block shows each shape as it comes.
+        val r = drawSprite(subject, SvgArt.SIZE) { raw ->
+            val sofar = (SvgArt.source(raw) ?: Sprites.liveRows(raw)).replace("```", "")
+            if (turn.get() == number) liveText.value = "Đang vẽ **$label**…\n\n```sprite\n$sofar\n```"
         }
         if (turn.get() != number) return null
         liveText.value = ""
-        val grid = r.text?.let { Sprites.parseDrawing(it) }
-        if (grid == null) {
-            messages += ChatMessage(nextMessageId++, (r.error ?: "AI chưa vẽ ra ảnh (cần 16 dòng ký tự màu). Thử lại hoặc tả đơn giản hơn.") +
-                "\n\nCũng có thể tự vẽ: tab **Xưởng** → **Vẽ mới**.", false, "Xưởng đồ họa")
-            return null
-        }
         val sprite = withContext(Dispatchers.IO) {
             val taken = runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet())
-            Sprite(Sprites.nameFrom(subject, taken), 16, listOf(grid), label).also { spriteStore.save(it) }
+            r.text?.let { Sprites.fromReply(it, Sprites.nameFrom(subject, taken), label) }?.also { spriteStore.save(it) }
+        }
+        if (sprite == null) {
+            messages += ChatMessage(nextMessageId++, (r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))) +
+                "\n\nCũng có thể tự vẽ: tab **Xưởng** → **Vẽ mới**.", false, "Xưởng đồ họa")
+            return null
         }
         art = listOf(sprite) + art.filter { it.name != sprite.name }
         messages += ChatMessage(nextMessageId++, "Đã vẽ **$label**, lưu vào Xưởng: `SPRITES.${sprite.name}`.\n\n```sprite\n${Sprites.write(sprite).trimEnd()}\n```",
@@ -1376,7 +1382,7 @@ private fun AppRoot(
                         }
                     },
                     onDelete = { name -> scope.launch { withContext(Dispatchers.IO) { spriteStore.delete(name) }; reloadArt() } },
-                    onDraw = { request, onPartial -> drawSprite(request, onPartial) },
+                    onDraw = { request, size, onPartial -> drawSprite(request, size, onPartial) },
                     onPlay = { slug -> scope.launch { withContext(Dispatchers.IO) { games.load(slug) }?.let { playing = slug to it } } },
                     // The chat's "Sửa game" label turns on: the next message changes this game.
                     onEditGame = { slug -> activeGame = slug; screen = Screen.CHAT },

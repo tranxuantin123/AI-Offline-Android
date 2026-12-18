@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
@@ -49,6 +50,23 @@ class SpriteStudioUiTest {
             val saved = SpriteStore(File(app.filesDir, "sprites")).load("anh")!!
             assertEquals(5, saved.frames[0][0])
             assertEquals(1, saved.frames[0].count { it != 0 })
+            // A05.43: a 100×100 picture: a wider pen, zoom, and a tap paints where the zoomed board shows it.
+            compose.onNodeWithText("Vẽ mới").performClick()
+            compose.onNodeWithText("100×100").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Trong game: SPRITES.anh_2 · 100×100").assertExists()
+            compose.onNodeWithTag("color-5").performScrollTo().performClick()
+            compose.onNodeWithText("Nét 3").performScrollTo().performClick()
+            compose.onNodeWithTag("pixel-canvas").performScrollTo().performTouchInput { click(Offset(width * 0.505f, height * 0.505f)) }
+            compose.onNodeWithText("Phóng to").performScrollTo().performClick()
+            compose.onNodeWithTag("pixel-canvas").performScrollTo().performTouchInput { click(Offset(width * 0.25f, height * 0.25f)) }
+            compose.onNodeWithText("Lưu").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasText("Ảnh pixel cho game · 14")).fetchSemanticsNodes().isNotEmpty() }
+            val big = SpriteStore(File(app.filesDir, "sprites")).load("anh_2")!!
+            assertEquals(100, big.size)
+            assertEquals(18, big.frames[0].count { it == 5 })                 // two 3×3 dots
+            assertEquals(5, big.frames[0][50 * 100 + 50])
+            assertEquals(5, big.frames[0][37 * 100 + 37])                     // zoomed 2× on the middle: a quarter in is pixel 37
             // "AI vẽ" without Qwen in the app (and Offline): says what it needs.
             compose.onNodeWithText("AI vẽ").performClick()
             compose.onNode(hasSetTextAction()).performTextInput("con mèo cam")

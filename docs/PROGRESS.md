@@ -645,3 +645,56 @@
   - APK native v1.3-a05.42 có libaxt_qwen.so (biên dịch được mã C++ mới).
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử với Qwen thật trên máy (máy phát triển không có mô hình).
 - GIT-VERIFIED A05.42: CI run 25 (commit 2f7bd38) apk/build/a05-native thành công. APK release 28.506.913 byte, SHA-256 ac0419ddde3e8b888433ae9c7d4ff56279176c0ab73066c57b2d7da683d2cc82 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.42, có libaxt_qwen.so. Chưa LIVE.
+
+### 18/12: A05.43 — Ảnh 100×100 (Tín: "Nân lên 100x100")
+- Ảnh chụp của Tín (08:15): Xưởng → AI vẽ "vẽ con mèo cam" báo đỏ "Mô hình chưa sẵn sàng.".
+  - Nguyên nhân: AI đã trả lời. Nhưng kết quả mô hình (ModelResult) luôn mang sẵn lỗi mặc định "Mô hình chưa sẵn sàng.", và app hiện lỗi đó mỗi khi không đọc được lưới 16×16.
+  - Sửa: chỉ báo lỗi khi AI không trả lời gì. Có trả lời mà không ra ảnh thì ghi "AI chưa vẽ ra ảnh. … AI viết: «…»" (140 ký tự đầu).
+- Ảnh 100×100:
+  - AI vẽ bằng SVG (circle, ellipse, rect, polygon, path…; tối đa 1200 token) thay vì lưới ký tự. Lưới 100×100 là 10.000 ký tự, Qwen trên máy không viết nổi.
+  - App tự đổi SVG thành điểm ảnh (SvgArt.kt, Kotlin thuần, không làm mịn cạnh) và lấy màu gần nhất trong bảng 32 màu.
+  - Khi AI đang viết, ảnh hiện dần từng hình, cả trong Chat lẫn trong Xưởng.
+  - Xưởng → AI vẽ: mặc định 100×100, vẫn chọn được 16×16 kiểu cũ. Chat "vẽ …" vẽ 100×100.
+  - Bảng màu 32: 16 màu cũ giữ nguyên, thêm 16 màu sáng/tối. Ảnh cũ tự nhận bảng 32 màu, nhìn không đổi.
+  - 12 ảnh mẫu vẽ lại ở 100×100 (17 khung), giữ tên cũ nên game cũ vẫn chạy.
+    - Ảnh mẫu 16×16 chưa bị sửa: thay bằng bản mới.
+    - Ảnh đã sửa hoặc đã xóa: giữ nguyên.
+- Trình vẽ:
+  - Cỡ ảnh: 100×100, 64×64, 32×32, 16×16.
+  - Ảnh lớn có:
+    - hai ngón để phóng to (tới 16 lần) và kéo ảnh;
+    - công cụ Kéo; nút Phóng to và Vừa khung;
+    - nét 1, 3, 6.
+  - Kéo nhanh không đứt nét (app nối các điểm chạm). Đặt ngón thứ hai thì nét vừa vẽ được bỏ.
+  - Ảnh vẽ bằng một bitmap, nhanh hơn vẽ 10.000 ô vuông. Lưới chỉ hiện khi ô đủ lớn.
+- Game: danh sách ảnh trong lời nhắc ghi thêm cỡ ảnh.
+- Tệp:
+  - SvgArt.kt (mới).
+  - Sprites.kt:
+    - SIZES, PALETTE 32 màu;
+    - svgPrompt, svgTokens, fromReply, replyHint, shapeCount, line;
+    - ảnh mẫu 100×100; SpriteStore.seed bản "2".
+  - ui/SpriteStudio.kt:
+    - vẽ bằng bitmap; phóng to và kéo; cỡ nét;
+    - hộp chọn cỡ ảnh; AI vẽ 100×100;
+    - khối ảnh SVG trong chat.
+  - MainActivity.kt: drawSprite(size), drawInChat 100×100, sửa lỗi báo sai.
+  - build.gradle.kts: a05.43.
+- Kiểm thử:
+  - SvgArtTest (7, mới).
+  - SpritesTest thêm 5 (tổng 17):
+    - ảnh mẫu 100×100;
+    - nâng cấp ảnh mẫu cũ; bảng màu cũ;
+    - trình vẽ lớn; đọc trả lời của AI;
+    - ghi starters.png để so bằng mắt.
+  - DrawChatUiTest thêm 1 (tổng 3): AI không ra ảnh thì hiện "AI viết: …", không còn "Mô hình chưa sẵn sàng".
+  - SpriteStudioUiTest: ảnh 100×100, Nét 3, Phóng to, chạm đúng điểm ảnh.
+  - ScreenshotTest thêm ảnh 14b (phóng to).
+- Kết quả:
+  - TESTED: 221/221 JVM PASS (10 bỏ qua).
+  - Cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
+  - Chromium đọc được SPRITES 100×100 (2 khung, đúng màu).
+  - Bảng ảnh mẫu do app vẽ khớp bản xem trước trên Chromium.
+  - Đã xem ảnh chụp 13, 14, 14b, 15, 17.
+  - APK native dựng được, có libaxt_qwen.so.
+  - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ SVG.

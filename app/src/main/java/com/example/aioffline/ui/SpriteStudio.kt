@@ -7,6 +7,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,18 +33,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.aioffline.Sprite
 import com.example.aioffline.Sprites
+import com.example.aioffline.SvgArt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-internal enum class PixelTool(val label: String) { PEN("Bút"), ERASER("Tẩy"), FILL("Đổ màu"), PICK("Hút màu") }
+internal enum class PixelTool(val label: String) { PEN("Bút"), ERASER("Tẩy"), FILL("Đổ màu"), PICK("Hút màu"), MOVE("Kéo") }
 
 /** The picture being edited: its frames, the colour and tool in hand, and undo/redo (A05.41). */
 internal class SpriteDraft(sprite: Sprite, val isNew: Boolean) {
@@ -57,11 +68,21 @@ internal class SpriteDraft(sprite: Sprite, val isNew: Boolean) {
     var grid by mutableStateOf(true)
     var playing by mutableStateOf(false)
     var changed by mutableStateOf(isNew)
+    /** A05.43: pen width in pixels (1 for small pictures; 3 or 6 help on 100×100). */
+    var brush by mutableIntStateOf(1)
+    /** A05.43: the board's zoom (1 = whole picture) and offset, in board pixels. */
+    var zoom by mutableFloatStateOf(1f)
+    var pan by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    /** The board's width on screen, in pixels (for the zoom buttons). */
+    var side = 0f
     private val undos = ArrayDeque<Pair<List<IntArray>, Int>>()
     private val redos = ArrayDeque<Pair<List<IntArray>, Int>>()
     private var stroke = false
+    private var lastX = -1
+    private var lastY = -1
 
-    private fun snapshot() = frames.map { it.copyOf() } to frame
+    /** Frames are never changed in place (each change makes a new array), so undo keeps references, not copies. */
+    private fun snapshot() = frames.toList() to frame
     private fun restore(s: Pair<List<IntArray>, Int>) {
         frames.clear(); frames.addAll(s.first); frame = s.second.coerceIn(0, frames.size - 1)
     }
@@ -73,25 +94,57 @@ internal class SpriteDraft(sprite: Sprite, val isNew: Boolean) {
     fun undo() { val s = undos.removeLastOrNull() ?: return; redos.addLast(snapshot()); restore(s); changed = true }
     fun redo() { val s = redos.removeLastOrNull() ?: return; undos.addLast(snapshot()); restore(s); changed = true }
 
-    /** A finger on pixel (x, y); [newStroke] at the first touch of a gesture (one undo step per stroke). */
+    /**
+     * A finger on pixel (x, y); [newStroke] at the first touch of a gesture (one undo step per stroke).
+     * A05.43: a quick drag paints the whole line between two touches, [brush] pixels wide.
+     */
     fun touch(x: Int, y: Int, newStroke: Boolean) {
-        if (newStroke) stroke = false
-        if (x !in 0 until size || y !in 0 until size) return
+        if (newStroke) { stroke = false; lastX = -1; lastY = -1 }
+        val inside = x in 0 until size && y in 0 until size
         val cur = frames[frame]
-        val i = y * size + x
         when (tool) {
-            PixelTool.PICK -> if (newStroke) { if (cur[i] != 0) color = cur[i]; tool = PixelTool.PEN }
-            PixelTool.FILL -> if (newStroke) {
+            PixelTool.MOVE -> Unit
+            PixelTool.PICK -> if (newStroke && inside) { val v = cur[y * size + x]; if (v != 0) color = v; tool = PixelTool.PEN }
+            PixelTool.FILL -> if (newStroke && inside) {
                 val out = Sprites.fill(cur, size, x, y, color)
-                if (out !== cur) { begin(); frames[frame] = out }
+                if (out !== cur) { begin(); stroke = true; frames[frame] = out }
             }
             PixelTool.PEN, PixelTool.ERASER -> {
                 val v = if (tool == PixelTool.ERASER) 0 else color
-                if (cur[i] == v) return
+                val from = if (lastX >= 0) lastX to lastY else x to y
+                lastX = x; lastY = y
+                var out: IntArray? = null
+                for ((px, py) in Sprites.line(from.first, from.second, x, y)) {
+                    for (by in py - (brush - 1) / 2..py + brush / 2) for (bx in px - (brush - 1) / 2..px + brush / 2) {
+                        if (bx !in 0 until size || by !in 0 until size) continue
+                        val i = by * size + bx
+                        if ((out ?: cur)[i] == v) continue
+                        if (out == null) out = cur.copyOf()
+                        out[i] = v
+                    }
+                }
+                val changed = out ?: return
                 if (!stroke) { begin(); stroke = true }
-                frames[frame] = cur.copyOf().also { it[i] = v }
+                frames[frame] = changed
             }
         }
+    }
+
+    /** A second finger came down: what the first one painted in this gesture is taken back (it was meant to zoom). */
+    fun cancelStroke() {
+        if (!stroke) return
+        stroke = false
+        val s = undos.removeLastOrNull() ?: return
+        restore(s)
+    }
+
+    /** Pinch and drag: zoom 1–16× around [centroid], keeping the picture on the board ([side]: the board's width). */
+    fun transform(zoomBy: Float, panBy: androidx.compose.ui.geometry.Offset, centroid: androidx.compose.ui.geometry.Offset, side: Float) {
+        val z = (zoom * zoomBy).coerceIn(1f, 16f)
+        val p = centroid - (centroid - pan) * (z / zoom) + panBy
+        zoom = z
+        val min = side * (1 - z)
+        pan = androidx.compose.ui.geometry.Offset(p.x.coerceIn(min, 0f), p.y.coerceIn(min, 0f))
     }
 
     fun mirror() { begin(); frames[frame] = Sprites.mirror(frames[frame], size) }
@@ -126,7 +179,7 @@ internal fun StudioScreen(
     games: List<String>,
     onSave: (Sprite, String?) -> Unit,
     onDelete: (String) -> Unit,
-    onDraw: suspend (String, (String) -> Unit) -> AiDrawing,
+    onDraw: suspend (String, Int, (String) -> Unit) -> AiDrawing,
     onPlay: (String) -> Unit,
     onEditGame: (String) -> Unit,
     openSprite: String? = null,
@@ -225,7 +278,14 @@ private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 internal fun SpriteThumb(frame: IntArray, size: Int, palette: List<Int>, modifier: Modifier = Modifier) {
     val (a, b) = checker()
-    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp))) { pixels(frame, size, palette, a, b) }
+    val image = remember(frame, size, palette) { frameImage(frame, size, palette) }
+    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp))) { pixels(image, a, b) }
+}
+
+/** A05.43: a frame as one small image (a 100×100 picture is 10 000 pixels: drawn as squares, it would be slow). */
+private fun frameImage(frame: IntArray, n: Int, palette: List<Int>): ImageBitmap {
+    val argb = IntArray(n * n) { i -> val v = frame.getOrElse(i) { 0 }; if (v <= 0 || v >= palette.size) 0 else palette[v] }
+    return android.graphics.Bitmap.createBitmap(argb, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 /** A05.42: set around the chat: "Sửa trong Xưởng" on a picture the AI drew opens it in the Xưởng editor. */
@@ -236,7 +296,11 @@ internal val LocalOpenSprite = staticCompositionLocalOf<((String) -> Unit)?> { n
 internal fun SpriteBlock(code: String, live: Boolean) {
     val c = LocalChatColors.current
     val open = LocalOpenSprite.current
-    val picture = remember(code) { Sprites.blockPicture(code) }
+    // A05.43: while the AI draws a 100×100 picture the block holds its SVG so far; each finished shape shows at once.
+    val svg = "<svg" in code
+    val picture = remember(code) {
+        if (svg) SvgArt.frame(code, minPixels = 1)?.let { Sprite("ve", SvgArt.SIZE, listOf(it)) } else Sprites.blockPicture(code)
+    }
     val saved = picture != null && code.trimStart().startsWith("axt-sprite")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.codeBackground)
@@ -245,8 +309,9 @@ internal fun SpriteBlock(code: String, live: Boolean) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when {
-                    picture == null -> "Ảnh pixel"
-                    saved -> "SPRITES.${picture.name} · ${picture.size}×${picture.size}" + if (picture.frames.size > 1) " · ${picture.frames.size} khung" else ""
+                    saved && picture != null -> "SPRITES.${picture.name} · ${picture.size}×${picture.size}" + if (picture.frames.size > 1) " · ${picture.frames.size} khung" else ""
+                    svg -> "AI đang vẽ… ${Sprites.shapeCount(code)} hình"
+                    picture == null -> if (live) "AI đang vẽ…" else "Ảnh pixel"
                     else -> "AI đang vẽ… ${picture.note} dòng"
                 },
                 style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f)
@@ -265,13 +330,13 @@ private fun checker(): Pair<Color, Color> {
     return if (dark) Color(0xFF4B5563) to Color(0xFF374151) else Color(0xFFE5E7EB) to Color(0xFFF9FAFB)
 }
 
-private fun DrawScope.pixels(frame: IntArray, n: Int, palette: List<Int>, checkA: Color, checkB: Color) {
-    val cell = this.size.width / n
-    for (y in 0 until n) for (x in 0 until n) {
-        val v = frame[y * n + x]
-        val color = if (v == 0 || v >= palette.size) (if ((x / 2 + y / 2) % 2 == 0) checkA else checkB) else Color(palette[v])
-        drawRect(color, Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
-    }
+/** The picture on an 8×8 checkerboard (see-through parts show as squares), sharp pixels at any size. */
+private fun DrawScope.pixels(image: ImageBitmap, checkA: Color, checkB: Color) {
+    val side = this.size.width
+    val cell = side / 8
+    drawRect(checkB, Offset.Zero, Size(side, side))
+    for (y in 0 until 8) for (x in 0 until 8) if ((x + y) % 2 == 0) drawRect(checkA, Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
+    drawImage(image, dstSize = IntSize(side.roundToInt(), side.roundToInt()), filterQuality = FilterQuality.None)
 }
 
 @Composable
@@ -303,12 +368,23 @@ private fun SpriteEditor(draft: SpriteDraft, existing: Set<String>, onSave: (Spr
         // Tools
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PixelTool.entries.forEach { t -> Segment(t.label, draft.tool == t) { draft.tool = t } }
+            PixelTool.entries.filter { it != PixelTool.MOVE || draft.size > 32 }.forEach { t -> Segment(t.label, draft.tool == t) { draft.tool = t } }
             Segment("Lật", false) { draft.mirror() }
             Segment("Lưới", draft.grid) { draft.grid = !draft.grid }
             Segment("Hoàn tác", false) { draft.undo() }
             Segment("Làm lại", false) { draft.redo() }
             Segment("Xóa hết", false) { draft.clear() }
+        }
+        // A05.43: big pictures: pen width and zoom (two fingers also zoom and move the board).
+        if (draft.size > 32) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1, 3, 6).forEach { b -> Segment("Nét $b", draft.brush == b) { draft.brush = b } }
+                Segment("Phóng to", false) { draft.transform(2f, Offset.Zero, Offset(draft.side / 2, draft.side / 2), draft.side) }
+                Segment("Vừa khung", draft.zoom == 1f) { draft.zoom = 1f; draft.pan = Offset.Zero }
+            }
+            Text("Hai ngón để phóng to và kéo ảnh; Kéo để di chuyển bằng một ngón.", style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary, modifier = Modifier.padding(horizontal = 16.dp))
         }
         // Palette
         @OptIn(ExperimentalLayoutApi::class)
@@ -350,23 +426,41 @@ private fun SpriteEditor(draft: SpriteDraft, existing: Set<String>, onSave: (Spr
     )
 }
 
-/** The drawing board: tap or drag to paint with the tool in hand. */
+/**
+ * The drawing board: tap or drag to paint with the tool in hand.
+ * A05.43: two fingers zoom and move the board (what the first finger painted is taken back); the Kéo tool moves it with one.
+ */
 @Composable
 private fun PixelCanvas(draft: SpriteDraft, modifier: Modifier) {
     val c = LocalChatColors.current
     val frame = draft.frames[draft.frame.coerceIn(0, draft.frames.size - 1)]
+    val image = remember(frame, draft.size, draft.palette) { frameImage(frame, draft.size, draft.palette) }
     val gridColor = c.text.copy(alpha = 0.12f)
     val (checkA, checkB) = checker()
     Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).testTag("pixel-canvas")
+        .onSizeChanged { draft.side = it.width.toFloat() }
         .pointerInput(draft) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val n = draft.size
-                fun cell(p: Offset) = (p.x / size.width * n).toInt() to (p.y / size.height * n).toInt()
-                cell(down.position).let { (x, y) -> draft.touch(x, y, newStroke = true) }
+                fun cell(p: Offset): Pair<Int, Int> {
+                    val q = (p - draft.pan) / draft.zoom
+                    return kotlin.math.floor(q.x / size.width * n).toInt() to kotlin.math.floor(q.y / size.height * n).toInt()
+                }
+                val moving = draft.tool == PixelTool.MOVE
+                if (!moving) cell(down.position).let { (x, y) -> draft.touch(x, y, newStroke = true) }
                 down.consume()
+                var twoFingers = false
                 while (true) {
                     val event = awaitPointerEvent()
+                    val pressed = event.changes.count { it.pressed }
+                    if (pressed == 0) break
+                    if (pressed >= 2 && !twoFingers) { twoFingers = true; draft.cancelStroke() }
+                    if (twoFingers || moving) {
+                        draft.transform(event.calculateZoom(), event.calculatePan(), event.calculateCentroid(useCurrent = true), size.width.toFloat())
+                        event.changes.forEach { it.consume() }
+                        continue
+                    }
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
                     cell(change.position).let { (x, y) -> draft.touch(x, y, newStroke = false) }
@@ -374,13 +468,17 @@ private fun PixelCanvas(draft: SpriteDraft, modifier: Modifier) {
                 }
             }
         }) {
-        pixels(frame, draft.size, draft.palette, checkA, checkB)
-        if (draft.grid) {
+        withTransform({ translate(draft.pan.x, draft.pan.y); scale(draft.zoom, draft.zoom, pivot = Offset.Zero) }) {
+            pixels(image, checkA, checkB)
             val n = draft.size
             val step = size.width / n
-            for (i in 1 until n) {
-                drawLine(gridColor, Offset(i * step, 0f), Offset(i * step, size.height), 1f)
-                drawLine(gridColor, Offset(0f, i * step), Offset(size.width, i * step), 1f)
+            // Lines only when the cells are big enough on screen to see them.
+            if (draft.grid && step * draft.zoom >= 8.dp.toPx()) {
+                val w = 1f / draft.zoom
+                for (i in 1 until n) {
+                    drawLine(gridColor, Offset(i * step, 0f), Offset(i * step, size.height), w)
+                    drawLine(gridColor, Offset(0f, i * step), Offset(size.width, i * step), w)
+                }
             }
         }
     }
@@ -391,37 +489,57 @@ private fun NewSpriteDialog(existing: Set<String>, onCreate: (Sprite) -> Unit, o
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Vẽ ảnh mới") },
-        text = { Text("Chọn cỡ ảnh. 16×16 hợp cho đa số game; 32×32 chi tiết hơn.") },
-        confirmButton = {
-            Row {
-                Sprites.SIZES.forEach { n ->
-                    TextButton({ onCreate(Sprite(Sprites.nameFrom("anh", existing), n, listOf(Sprites.blank(n)))) }) { Text("${n}×$n") }
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Chọn cỡ ảnh. 100×100 chi tiết nhất (hai ngón để phóng to khi vẽ); 16×16 và 32×32 kiểu 8-bit, vẽ nhanh.")
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Sprites.SIZES.reversed().forEach { n ->
+                        Segment("${n}×$n", n == SvgArt.SIZE) { onCreate(Sprite(Sprites.nameFrom("anh", existing), n, listOf(Sprites.blank(n)))) }
+                    }
                 }
             }
         },
+        confirmButton = {},
         dismissButton = { TextButton(onDismiss) { Text("Hủy") } }
     )
 }
 
-/** "AI vẽ": the AI writes a grid of colour characters; the picture fills in as the rows come. */
+/**
+ * "AI vẽ": A05.43: a 100×100 picture the AI writes as SVG shapes (each finished shape shows at once), or the A05.41
+ * 16×16 grid of colour characters. When nothing can be drawn from the reply, what the AI wrote is shown (not a wrong error).
+ */
 @Composable
-private fun AiDrawPanel(existing: Set<String>, onDraw: suspend (String, (String) -> Unit) -> AiDrawing, onResult: (Sprite) -> Unit, onClose: () -> Unit) {
+private fun AiDrawPanel(existing: Set<String>, onDraw: suspend (String, Int, (String) -> Unit) -> AiDrawing, onResult: (Sprite) -> Unit, onClose: () -> Unit) {
     val c = LocalChatColors.current
     val scope = rememberCoroutineScope()
     var request by rememberSaveable { mutableStateOf("") }
+    var size by rememberSaveable { mutableIntStateOf(SvgArt.SIZE) }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var drawing by remember { mutableStateOf(false) }
     var live by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(c.composer).padding(12.dp)) {
-        Text("AI vẽ ảnh pixel 16×16", style = MaterialTheme.typography.labelLarge, color = c.text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("AI vẽ ảnh ${size}×$size", style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+            Segment("100×100", size == SvgArt.SIZE) { if (!drawing) size = SvgArt.SIZE }
+            Spacer(Modifier.width(6.dp))
+            Segment("16×16", size == 16) { if (!drawing) size = 16 }
+        }
         OutlinedTextField(request, { request = it.take(120); error = null }, label = { Text("Vẽ gì? Ví dụ: con mèo cam") },
             enabled = !drawing, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         if (drawing) {
-            val rows = live.lines().count { r -> val t = r.trim(); t.length >= 8 && t.all { it in ".0123456789abcdefABCDEF -_" } }
-            Text("AI đang vẽ… ${rows.coerceAtMost(16)}/16 dòng", color = c.textSecondary, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp))
-            Sprites.parseDrawing(live)?.let { SpriteThumb(it, 16, Sprites.PALETTE, Modifier.padding(top = 8.dp).size(96.dp)) }
+            val svg = SvgArt.source(live)
+            val status = when {
+                svg != null -> "AI đang vẽ… ${Sprites.shapeCount(svg)} hình"
+                size == 16 -> "AI đang vẽ… " + live.lines().count { r -> val t = r.trim(); t.length >= 8 && t.all { it in ".0123456789abcdefABCDEF -_" } }.coerceAtMost(16) + "/16 dòng"
+                else -> "AI đang nghĩ…"
+            }
+            Text(status, color = c.textSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            val preview = remember(live) {
+                if (svg != null) SvgArt.frame(svg, minPixels = 1)?.let { it to SvgArt.SIZE } else Sprites.parseDrawing(live)?.let { it to 16 }
+            }
+            preview?.let { (f, n) -> SpriteThumb(f, n, Sprites.PALETTE, Modifier.padding(top = 8.dp).size(120.dp).testTag("ai-draw-preview")) }
         }
         error?.let { Text(it, color = com.example.aioffline.StatusLight.RED.color(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
         Row(Modifier.padding(top = 8.dp)) {
@@ -429,10 +547,10 @@ private fun AiDrawPanel(existing: Set<String>, onDraw: suspend (String, (String)
                 live = ""; error = null; drawing = true
                 job = scope.launch {
                     try {
-                        val r = onDraw(request.trim()) { live = it }
-                        val grid = r.text?.let { Sprites.parseDrawing(it) }
-                        if (grid != null) onResult(Sprite(Sprites.nameFrom(request, existing), 16, listOf(grid), request.trim().take(60)))
-                        else error = r.error ?: "AI chưa vẽ ra ảnh (cần 16 dòng ký tự màu). Thử lại hoặc tả đơn giản hơn."
+                        val r = onDraw(request.trim(), size) { live = it }
+                        val sprite = r.text?.let { Sprites.fromReply(it, Sprites.nameFrom(request, existing), request.trim().take(60)) }
+                        if (sprite != null) onResult(sprite)
+                        else error = r.error ?: ("AI chưa vẽ ra ảnh. Thử lại hoặc tả đơn giản hơn." + Sprites.replyHint(r.text))
                     } finally { drawing = false }
                 }
             }

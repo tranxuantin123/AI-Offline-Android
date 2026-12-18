@@ -6,7 +6,17 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.42 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.43 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.43 (TESTED 221/221, chưa GIT-VERIFIED, chưa LIVE). Tín gửi ảnh Xưởng → AI vẽ "vẽ con mèo cam" báo "Mô hình chưa sẵn sàng." và nhắn "Nân lên 100x100".
+  - Lỗi báo sai: AI đã trả lời, nhưng app luôn kèm lỗi mặc định. Giờ chỉ báo lỗi khi AI không trả lời; không ra ảnh thì hiện "AI viết: «…»".
+  - Ảnh 100×100: AI vẽ bằng SVG, app tự đổi thành điểm ảnh (SvgArt.kt), bảng 32 màu, ảnh hiện dần khi AI viết.
+  - 12 ảnh mẫu vẽ lại 100×100, cùng tên cũ. Ảnh mẫu cũ chưa sửa được thay; ảnh đã sửa hay đã xóa giữ nguyên.
+  - Trình vẽ: cỡ 16/32/64/100; hai ngón phóng to và kéo; công cụ Kéo; nét 1/3/6.
+  - Chi tiết: PROGRESS.md mục A05.43.
+- Gợi ý cho Tín thử A05.43:
+  1. Xưởng → AI vẽ "con mèo cam" (100×100).
+  2. Chat: "vẽ con mèo cam".
+  3. Xưởng → Vẽ mới → 100×100, thử hai ngón phóng to.
 - A05.42 (TESTED 208/208, GIT-VERIFIED CI run 25 2f7bd38 sha ac0419dd…, chưa LIVE). Tín: "Dùng tính năng vẽ bị bung them 100 tính năng / Ai làm việc bị giới hạn 10 phút khubg chat tự động sử dụng xưởng".
   - Chat tự dùng Xưởng: tin có "vẽ …" được xử lý trước mọi nhánh khác, không còn sang AI dự án.
     - "vẽ con mèo cam": AI vẽ trong chat, lưu vào Xưởng (SPRITES.meo_cam), có nút Sửa trong Xưởng.
