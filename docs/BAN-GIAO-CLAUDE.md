@@ -7,12 +7,17 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.47 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.47 "AI trong app chạy được Gemma 4" (TESTED 248/248, chưa GIT-VERIFIED, chưa LIVE). Tín trả lời "Oke" khi được hỏi có làm hay không.
+- A05.47 "AI trong app chạy được Gemma 4" (TESTED 248/248, GIT-VERIFIED CI run 32 2fff5eb sha dc271ef2…, chưa LIVE). Tín trả lời "Oke" khi được hỏi có làm hay không.
   - Nạp được GGUF gemma4 (E4B). Lời nhắc khớp mẫu chat chính thức trong llama.cpp, kiểm bằng jinja2. Native thêm BOS. Qwen không đổi.
   - Nhập tệp: đọc kiến trúc ở đầu tệp, từ chối ngay tệp không chạy được (mmproj, Llama…). Cài đặt ghi "Gemma 4 · … GiB".
   - Tải: kho ggml-org/gemma-4-E4B-it-GGUF, tệp Q4_K_M ~5,3 GB (tên tệp chưa tự kiểm vì máy phát triển không vào được huggingface.co).
   - Chưa chạy Gemma thật ở máy phát triển. Cần Tín thử trên điện thoại để so với Qwen3.5-9B.
   - GPT sửa phần này: EmbeddedModelGateway.kt (QwenArch, GemmaPrompt), GgufInfo.kt, cpp/qwen_jni.cpp. Chạy GemmaTest, EmbeddedModelGatewayTest.
+  - CI run 31: job build lỗi một lần ở GameEditUiTest (test chập chờn, không tái hiện được). Đã làm test chắc hơn; run 32 qua hết.
+  - Gợi ý cho Tín thử A05.47:
+    1. Tải tệp gemma-4-E4B-it-Q4_K_M.gguf (~5,3 GB) từ kho ggml-org/gemma-4-E4B-it-GGUF.
+    2. Cài đặt → Qwen trong ứng dụng → Thay GGUF trò chuyện → chọn tệp. Muốn thử làm game bằng Gemma thì nhập vào ô lập trình; tệp Qwen gốc vẫn ở Download để nhập lại.
+    3. Trò chuyện, làm game, so tốc độ và chất lượng với Qwen3.5-9B.
   - Chi tiết: PROGRESS.md mục A05.47.
 
 ## A05.46 (nhánh `claude/ui-chatgpt-20261216`)

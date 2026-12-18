@@ -900,3 +900,9 @@
   - Claude coi đây là test chập chờn trên máy CI, không liên quan Gemma.
   - Đã sửa test: chờ nhãn bật được rồi mới bấm, chờ tối đa 10 giây cho nhãn biến mất; nếu vẫn lỗi thì in vị trí và trạng thái nhãn.
   - build.gradle.kts: CI in đầy đủ thông báo lỗi của test, vì từ máy phát triển không tải được báo cáo test của CI (host blob bị chặn).
+- GIT-VERIFIED A05.47:
+  - CI run 32 (commit 2fff5eb): build, apk và a05-native đều thành công.
+  - APK release 28.687.137 byte, SHA-256 dc271ef2759e6a14d15bed0ca61b92cb6ba4dfaea731b66a9bbcfad922aa5b93 (khớp digest).
+  - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.47.
+  - Có lớp GemmaPrompt và GgufInfo trong dex; libaxt_qwen.so có "gemma4".
+  - Chưa LIVE: chưa chạy Gemma thật.
