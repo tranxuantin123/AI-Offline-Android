@@ -128,11 +128,20 @@ internal fun StudioScreen(
     onDelete: (String) -> Unit,
     onDraw: suspend (String, (String) -> Unit) -> AiDrawing,
     onPlay: (String) -> Unit,
-    onEditGame: (String) -> Unit
+    onEditGame: (String) -> Unit,
+    openSprite: String? = null,
+    onOpened: () -> Unit = {}
 ) {
     val c = LocalChatColors.current
     var page by rememberSaveable { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf<SpriteDraft?>(null) }
+    // A05.42: "Sửa trong Xưởng" under a picture in the chat opens that picture here.
+    LaunchedEffect(openSprite, sprites) {
+        val s = openSprite?.let { name -> sprites.firstOrNull { it.name == name } } ?: return@LaunchedEffect
+        page = 0
+        draft = SpriteDraft(s, isNew = false)
+        onOpened()
+    }
     var askNew by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
     val names = sprites.map { it.name }.toSet()
@@ -217,6 +226,36 @@ private fun Segment(label: String, on: Boolean, onClick: () -> Unit) {
 internal fun SpriteThumb(frame: IntArray, size: Int, palette: List<Int>, modifier: Modifier = Modifier) {
     val (a, b) = checker()
     Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(6.dp))) { pixels(frame, size, palette, a, b) }
+}
+
+/** A05.42: set around the chat: "Sửa trong Xưởng" on a picture the AI drew opens it in the Xưởng editor. */
+internal val LocalOpenSprite = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** A05.42: a ```sprite block in the chat: the picture the AI drew (filling in while it draws), then its name in the Xưởng. */
+@Composable
+internal fun SpriteBlock(code: String, live: Boolean) {
+    val c = LocalChatColors.current
+    val open = LocalOpenSprite.current
+    val picture = remember(code) { Sprites.blockPicture(code) }
+    val saved = picture != null && code.trimStart().startsWith("axt-sprite")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.codeBackground)
+            .border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    picture == null -> "Ảnh pixel"
+                    saved -> "SPRITES.${picture.name} · ${picture.size}×${picture.size}" + if (picture.frames.size > 1) " · ${picture.frames.size} khung" else ""
+                    else -> "AI đang vẽ… ${picture.note} dòng"
+                },
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f)
+            )
+            if (!live && saved && open != null && picture != null) PillButton("Sửa trong Xưởng") { open(picture.name) }
+        }
+        if (picture != null) SpriteThumb(picture.frames.first(), picture.size, picture.palette,
+            Modifier.padding(top = 10.dp).size(144.dp).testTag("sprite-block"))
+    }
 }
 
 /** Mid greys behind the picture, so its dark outline shows in both themes. */

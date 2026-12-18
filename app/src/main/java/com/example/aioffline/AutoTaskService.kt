@@ -19,7 +19,16 @@ internal class AutoTaskService : Service() {
     companion object {
         private const val CHANNEL = "a05_active_task"
         private const val ID = 523
-        const val LIMIT_MS = 10 * 60_000L
+        /** A05.42: no 10-minute cap any more. A turn stops when the user taps Dừng, after IDLE_MS with nothing new, or after LIMIT_MS. */
+        const val LIMIT_MS = 3 * 60 * 60_000L
+        const val IDLE_MS = 20 * 60_000L
+
+        /** Why a turn stops itself now ([began]: its start, [changed]: the last new text or step), or null: it goes on. */
+        fun stopReason(now: Long, began: Long, changed: Long): String? = when {
+            now - began >= LIMIT_MS -> "Đã dừng sau 3 giờ."
+            now - changed >= IDLE_MS -> "Đã dừng: 20 phút không có tiến triển."
+            else -> null
+        }
         private var active: String? = null
         private var stopTurn: (() -> Unit)? = null
         /** startForeground has run for the live service. Stopping a service started with startForegroundService before that crashes the app. */

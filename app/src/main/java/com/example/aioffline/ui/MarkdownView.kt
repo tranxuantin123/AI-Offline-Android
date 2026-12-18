@@ -80,7 +80,7 @@ internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boo
                         }
                     }
                 }
-                is MdBlock.Code -> CodeBlock(block.language, block.code, live)
+                is MdBlock.Code -> if (block.language == "sprite") SpriteBlock(block.code, live) else CodeBlock(block.language, block.code, live)
                 is MdBlock.Table -> TableBlock(block)
                 is MdBlock.Quote -> Row {
                     Box(Modifier.width(3.dp).height(22.dp).background(c.border))

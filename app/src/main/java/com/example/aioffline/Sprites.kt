@@ -147,12 +147,7 @@ internal object Sprites {
      * Tolerates spaces between characters, numbered rows, short or long rows, and a half-size drawing (scaled up).
      */
     fun parseDrawing(reply: String, size: Int = 16): IntArray? {
-        val body = fenceBody.find(reply)?.groupValues?.get(1) ?: reply
-        val rows = body.lines().map { raw ->
-            val line = raw.trimEnd()
-            val unnumbered = if (rowNumber.containsMatchIn(line) && line.replace(" ", "").length > size) line.replace(rowNumber, "") else line
-            unnumbered.replace(" ", "").replace("\t", "").lowercase()
-        }.filter { row -> row.length >= 4 && row.count { it in ROW_CHARS } >= row.length * 0.9 }
+        val rows = rows(reply, size)
         if (rows.size < 4) return null
         val wide = rows.maxOf { it.length }
         val half = size / 2
@@ -168,6 +163,32 @@ internal object Sprites {
     }
 
     private const val ROW_CHARS = ".0123456789abcdef-_"
+
+    /** The rows of colour characters in a reply (the fence body, or the whole reply while it is still being written). */
+    private fun rows(reply: String, size: Int): List<String> {
+        val body = fenceBody.find(reply)?.groupValues?.get(1) ?: reply
+        return body.lines().map { raw ->
+            val line = raw.trimEnd()
+            val unnumbered = if (rowNumber.containsMatchIn(line) && line.replace(" ", "").length > size) line.replace(rowNumber, "") else line
+            unnumbered.replace(" ", "").replace("\t", "").lowercase()
+        }.filter { row -> row.length >= 4 && row.count { it in ROW_CHARS } >= row.length * 0.9 }
+    }
+
+    /** A05.42: the drawing so far, for the chat (a ```sprite block of rows; the picture fills in as the AI writes). */
+    fun liveRows(reply: String, size: Int = 16): String = rows(reply, size).take(size).joinToString("\n") { it.take(size) }
+
+    /** A ```sprite block's picture: a saved sprite (axt-sprite text) or rows of colour characters (also a half-written drawing). */
+    fun blockPicture(code: String, size: Int = 16): Sprite? {
+        if (code.trimStart().startsWith("axt-sprite")) return read(code)
+        val rows = rows(code, size)
+        if (rows.isEmpty()) return null
+        return Sprite("ve", size, listOf(toGrid(rows, size)), "${rows.size.coerceAtMost(size)}/$size")
+    }
+
+    private val spriteBlock = Regex("```sprite[ \\t]*\\r?\\n[\\s\\S]*?(```|$)")
+
+    /** The chat history for the AI: a picture block is just "[ảnh pixel]" (it would fill a small model's context). */
+    fun stripBlocks(text: String): String = if ("```sprite" !in text) text else text.replace(spriteBlock, "[ảnh pixel]")
 
     private fun toGrid(rows: List<String>, size: Int): IntArray {
         val out = IntArray(size * size)
@@ -212,13 +233,40 @@ internal object Sprites {
         return html.substring(0, at) + script(use) + html.substring(at)
     }
 
-    /** For the game prompt: which pictures exist and how to draw them (full list for a new game). */
-    fun promptList(sprites: List<Sprite>): String {
-        if (sprites.isEmpty()) return ""
-        val items = sprites.take(16).joinToString("; ") { s -> "SPRITES.${s.name} = ${s.label()}" + if (s.frames.size > 1) " (${s.frames.size} khung)" else "" }
-        return "Ảnh pixel có sẵn trong app (đã nạp sẵn, không cần tải, không phải ảnh ngoài): $items. " +
+    /**
+     * For the game prompt: which pictures exist and how to draw them (full list for a new game).
+     * A05.42: [prefer] (pictures that fit the request, or the one just drawn) come first and are named as the ones to use.
+     */
+    fun promptList(sprites: List<Sprite>, prefer: List<Sprite> = emptyList(), limit: Int = 16): String {
+        if (sprites.isEmpty() && prefer.isEmpty()) return ""
+        val first = prefer.distinctBy { it.name }
+        val all = (first + sprites.filter { s -> first.none { it.name == s.name } }).take(limit)
+        val items = all.joinToString("; ") { s -> "SPRITES.${s.name} = ${s.label()}" + if (s.frames.size > 1) " (${s.frames.size} khung)" else "" }
+        val use = if (first.isEmpty()) "" else " Nên dùng: " + first.take(6).joinToString(", ") { "SPRITES.${it.name} cho ${it.label()}" } + "."
+        return "Ảnh pixel có sẵn trong app (đã nạp sẵn, không cần tải, không phải ảnh ngoài): $items." + use + " " +
             "Dùng ảnh hợp với game thay cho hình vẽ tay, vẽ to 32–64px: ctx.imageSmoothingEnabled=false; ctx.drawImage(SPRITES.ten, x, y, rộng, cao); " +
             "ảnh nhiều khung: SPRITES.ten.frames[số khung]. Ảnh không hợp thì vẽ bằng hình."
+    }
+
+    /** Words a game request uses for a starter picture ("rắn săn mồi" eats apples, "flappy" is a bird…). */
+    private val HINTS = listOf(
+        "ran" to "tao", "san moi" to "tao", "trai cay" to "tao", "hoa qua" to "tao", "flappy" to "chim", "vu tru" to "tau",
+        "phi thuyen" to "tau", "may bay" to "tau", "space" to "tau", "ban sung" to "tau", "pha gach" to "gach", "breakout" to "gach",
+        "xep gach" to "gach", "tien" to "dong_xu", "coin" to "dong_xu", "nhat xu" to "dong_xu", "mang" to "tim", "mario" to "nhan_vat",
+        "nhay" to "nhan_vat", "platform" to "nhan_vat", "meo" to "chuot", "do min" to "bom", "thien thach" to "thien_thach",
+        "sao bang" to "sao", "ngoi sao" to "sao")
+    private val REQUEST_SKIP = setOf("game", "games", "tro", "choi", "lam", "tao", "viet", "cho", "mot", "con", "cai", "va", "co",
+        "de", "dung", "anh", "hinh", "ve", "voi", "nhe", "di", "moi", "khac", "html", "web", "dep", "hon", "the", "nay", "trong", "la")
+
+    /** A05.42: the pictures that fit a game request (its words in their names or notes, or a known game kind), best first. */
+    fun relevant(request: String, sprites: List<Sprite>): List<Sprite> {
+        val folded = ChatIntent.fold(request)
+        val words = folded.split(Regex("[^a-z0-9]+")).filter { it.length >= 2 && it !in REQUEST_SKIP }.toSet()
+        val hinted = HINTS.filter { (k, _) -> Regex("\\b$k\\b").containsMatchIn(folded) }.map { it.second }.toSet()
+        return sprites.map { s ->
+            val own = (s.name.split('_') + ChatIntent.fold(s.note).split(Regex("[^a-z0-9]+"))).filter { it.length >= 2 && it !in REQUEST_SKIP }.toSet()
+            s to (own.count { it in words } * 2 + (if (s.name in hinted) 3 else 0))
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
     }
 
     /** For changes and fixes (the file is long, the context small): only the names. */
@@ -267,6 +315,7 @@ internal class SpriteStore(private val root: File) {
     fun list(): List<Sprite> = root.listFiles { f -> f.isFile && f.name.endsWith(".sprite") }.orEmpty()
         .sortedWith(compareByDescending<File> { it.lastModified() }.thenBy { it.name })
         .mapNotNull { f -> runCatching { Sprites.read(f.readText()) }.getOrNull() }
+        .distinctBy { it.name }   // A05.42: a copied file with the same name inside shows once (the newest)
 
     fun load(name: String): Sprite? = runCatching { file(name).takeIf { it.isFile }?.readText()?.let(Sprites::read) }.getOrNull()
 

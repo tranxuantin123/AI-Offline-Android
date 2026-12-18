@@ -223,6 +223,8 @@ private fun AppRoot(
     // A05.41 Xưởng đồ họa: pictures the games draw as SPRITES.<name>, kept in the app (the starters are put there once).
     val spriteStore = remember { SpriteStore(java.io.File(appContext.filesDir, "sprites")) }
     var art by remember { mutableStateOf<List<Sprite>>(emptyList()) }
+    /** A05.42: the picture "Sửa trong Xưởng" asked for, opened by the Xưởng once it is on screen. */
+    var studioOpen by remember { mutableStateOf<String?>(null) }
     var gameList by remember { mutableStateOf<List<String>>(emptyList()) }
     fun reloadArt() { scope.launch { art = withContext(Dispatchers.IO) { runCatching { spriteStore.seed(); spriteStore.list() }.getOrDefault(emptyList()) } } }
     LaunchedEffect(Unit) { reloadArt() }
@@ -654,9 +656,20 @@ private fun AppRoot(
         if (automatic && service == null) {
             messages += ChatMessage(nextMessageId++, "Không bật được chạy nền. Giữ ứng dụng mở trong lượt này.", false, "AI tự hành")
         }
+        // A05.42: the AI works until done; it only stops itself when nothing new comes for 20 minutes (stuck), or after 3 hours.
         val deadline = if (automatic) scope.launch {
-            kotlinx.coroutines.delay(AutoTaskService.LIMIT_MS)
-            if (turn.get() == number) stopReply("Đã dừng sau 10 phút.")
+            val began = System.currentTimeMillis()
+            var seen = -1L
+            var changed = began
+            while (turn.get() == number) {
+                kotlinx.coroutines.delay(30_000L)
+                if (turn.get() != number) break
+                val now = System.currentTimeMillis()
+                val progress = liveText.value.length * 100_003L + messages.size
+                if (progress != seen) { seen = progress; changed = now }
+                val reason = AutoTaskService.stopReason(now, began, changed)
+                if (reason != null) { stopReply(reason); break }
+            }
         } else null
         running[0] = scope.launch {
             try {
@@ -811,15 +824,109 @@ private fun AppRoot(
         }
     }
 
+    /** A new game; [drawn] (A05.42): pictures just drawn for it, which it is told to use first. */
+    suspend fun buildNewGame(request: String, drawn: List<Sprite> = emptyList()) {
+        // A05.40: "làm game khác" names no game: a kind not made yet, not the snake again.
+        val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
+        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux). " +
+            "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
+        // A05.42: the Xưởng's pictures that fit the game ("rắn săn mồi" → apple…) are named as the ones to use.
+        val prefer = drawn + Sprites.relevant("$request $what", art).take(4)
+        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer)), null)
+    }
+
     fun startGame(request: String) {
         persist()
-        runTurn {
-            // A05.40: "làm game khác" names no game: a kind not made yet, not the snake again.
-            val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
-            messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux). " +
-                "Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
-            buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art)), null)
+        runTurn { buildNewGame(request) }
+    }
+
+    /** A05.42: the game pictures are for: the one being edited, one the message names, the one just made, the newest. */
+    fun artTarget(question: String): String? {
+        activeGame?.let { return it }
+        val folded = ChatIntent.fold(question)
+        val all = runCatching { games.list() }.getOrDefault(emptySet())
+        return all.firstOrNull { it.contains('-') && it.replace('-', ' ') in folded }
+            ?: recentGame(12) ?: runCatching { games.newest() }.getOrNull()
+    }
+
+    /** A05.42: the AI draws [subject] in the chat (the picture fills in as it writes) and keeps it in the Xưởng. */
+    suspend fun drawInChat(subject: String): Sprite? {
+        val label = subject.take(60)
+        val number = turn.get()
+        val r = drawSprite(subject) { raw ->
+            if (turn.get() == number) liveText.value = "Đang vẽ **$label**…\n\n```sprite\n" + Sprites.liveRows(raw) + "\n```"
         }
+        if (turn.get() != number) return null
+        liveText.value = ""
+        val grid = r.text?.let { Sprites.parseDrawing(it) }
+        if (grid == null) {
+            messages += ChatMessage(nextMessageId++, (r.error ?: "AI chưa vẽ ra ảnh (cần 16 dòng ký tự màu). Thử lại hoặc tả đơn giản hơn.") +
+                "\n\nCũng có thể tự vẽ: tab **Xưởng** → **Vẽ mới**.", false, "Xưởng đồ họa")
+            return null
+        }
+        val sprite = withContext(Dispatchers.IO) {
+            val taken = runCatching { spriteStore.list().map { it.name }.toSet() }.getOrDefault(emptySet())
+            Sprite(Sprites.nameFrom(subject, taken), 16, listOf(grid), label).also { spriteStore.save(it) }
+        }
+        art = listOf(sprite) + art.filter { it.name != sprite.name }
+        messages += ChatMessage(nextMessageId++, "Đã vẽ **$label**, lưu vào Xưởng: `SPRITES.${sprite.name}`.\n\n```sprite\n${Sprites.write(sprite).trimEnd()}\n```",
+            false, "Xưởng đồ họa" + took())
+        persist()
+        return sprite
+    }
+
+    /**
+     * A05.42 (Tín: "chat tự động sử dụng xưởng"): "vẽ con mèo" draws in the chat; "vẽ nhân vật cho game" (or any drawing while a
+     * game is being edited) also puts the picture in that game; "làm game …, vẽ máy bay" draws first, then makes the game with it.
+     */
+    fun drawFromChat(ask: DrawAsk.Draw, question: String) {
+        // Only the rest of the message can ask for a new game ("táo" and "tạo" are the same without accents).
+        val newGame = ask.rest.isNotBlank() && GameStudio.wantsNewGame(ask.rest, editing = activeGame != null, current = activeGame)
+        val target = if (newGame || !(ask.forGame || activeGame != null)) null else artTarget(question)
+        persist()
+        runTurn {
+            val sprite = drawInChat(ask.subject) ?: return@runTurn
+            val html = target?.let { withContext(Dispatchers.IO) { games.load(it) } }
+            when {
+                newGame -> buildNewGame(question, listOf(sprite))
+                target != null && html != null -> {
+                    activeGame = target
+                    messages += ChatMessage(nextMessageId++, "Đưa ảnh vào game **$target**…", false, "Xưởng game")
+                    persist()
+                    val change = "Dùng ảnh SPRITES.${sprite.name} cho ${ask.subject.take(60)}, thay hình vẽ tay của nó"
+                    val how = "Ảnh có sẵn trong app: ctx.imageSmoothingEnabled=false; ctx.drawImage(SPRITES.${sprite.name}, x, y, rộng, cao), vẽ to 32–64px. " +
+                        Sprites.promptNames(art)
+                    buildGame(change, target, GameStudio.editPrompt(change, html, how), html)
+                }
+                ask.forGame -> messages += ChatMessage(nextMessageId++, "Chưa có game để đưa ảnh vào. Nhắn **làm game …**: game mới tự dùng ảnh trong Xưởng.",
+                    false, "Xưởng game")
+            }
+        }
+    }
+
+    /** A05.42 "làm đồ họa cho game", "game xấu quá": the game draws with the Xưởng's pictures (the ones that fit it first). */
+    fun gameArt(question: String) {
+        val target = artTarget(question)
+        val html = target?.let { games.load(it) }
+        if (target == null || html == null) {
+            messages += ChatMessage(nextMessageId++, "Chưa có game nào để làm đồ họa. Nhắn **làm game …** (ví dụ: *làm game bắn thiên thạch*): " +
+                "game mới tự dùng ảnh trong **Xưởng**.", false, "Xưởng game")
+            persist()
+            return
+        }
+        activeGame = target
+        persist()
+        val prefer = Sprites.relevant("$question ${target.replace('-', ' ')}", art)
+        val change = question.trim().take(120) + " — vẽ bằng ảnh pixel trong app thay hình vẽ tay, giữ nguyên cách chơi"
+        runTurn { buildGame(change, target, GameStudio.editPrompt(change, html, Sprites.promptList(art, prefer, limit = 10)), html) }
+    }
+
+    /** A05.42 "dùng tính năng vẽ", "mở xưởng": the Xưởng opens; the chat says how to draw from here too. */
+    fun openStudio() {
+        messages += ChatMessage(nextMessageId++, "Mở **Xưởng**: chạm **AI vẽ** rồi gõ thứ cần vẽ, hoặc **Vẽ mới** để tự vẽ. " +
+            "Trong Chat cũng nhắn được, ví dụ: *vẽ con mèo cam*, *vẽ nhân vật cho game*, *làm đồ họa cho game*.", false, "Xưởng đồ họa")
+        persist()
+        screen = Screen.STUDIO
     }
 
     fun improveGame(slug: String, change: String) {
@@ -858,7 +965,7 @@ private fun AppRoot(
         if (responding) return
         lastQuestion = question
         // restore: the unanswered question after a restart; queued (A05.40): a message that waited while the AI was busy.
-        val history = messages.dropLast(if (restore || queued) 1 else 0).map { Turn(if (it.fromUser) "user" else "assistant", it.text) }.takeLast(12)
+        val history = messages.dropLast(if (restore || queued) 1 else 0).map { Turn(if (it.fromUser) "user" else "assistant", Sprites.stripBlocks(it.text)) }.takeLast(12)
         val hasAttachment = attachment != null
         val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
@@ -908,6 +1015,13 @@ private fun AppRoot(
                 "Nhắn để sửa game. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện.", false, "Xưởng game")
             persist()
             return
+        }
+        // A05.42: drawing goes to the Xưởng, never to the project AI ("dùng tính năng vẽ" had it adding features for 10 minutes).
+        when (val ask = if (!restore && !hasAttachment) DrawIntent.detect(question) else null) {
+            is DrawAsk.Draw -> { drawFromChat(ask, question); return }
+            DrawAsk.GameArt -> { gameArt(question); return }
+            DrawAsk.Open -> { openStudio(); return }
+            null -> Unit
         }
         if (!restore && !hasAttachment && GameStudio.wantsNewGame(question, editing = activeGame != null, current = activeGame)) {
             // A05.34: any request for a web game is built and checked in the app, then "Chơi thử".
@@ -1107,7 +1221,8 @@ private fun AppRoot(
         when (screen) {
             Screen.CHAT -> CompositionLocalProvider(
                 LocalRunCommand provides { cmd: String -> terminal.input = cmd; screen = Screen.TERMINAL },
-                com.example.aioffline.ui.LocalPlayHtml provides { html: String -> playHtml(html) }
+                com.example.aioffline.ui.LocalPlayHtml provides { html: String -> playHtml(html) },
+                com.example.aioffline.ui.LocalOpenSprite provides { name: String -> studioOpen = name; screen = Screen.STUDIO }
             ) { ChatScreen(
                 messages = view?.messages ?: messages,
                 liveText = liveText,
@@ -1264,7 +1379,9 @@ private fun AppRoot(
                     onDraw = { request, onPartial -> drawSprite(request, onPartial) },
                     onPlay = { slug -> scope.launch { withContext(Dispatchers.IO) { games.load(slug) }?.let { playing = slug to it } } },
                     // The chat's "Sửa game" label turns on: the next message changes this game.
-                    onEditGame = { slug -> activeGame = slug; screen = Screen.CHAT }
+                    onEditGame = { slug -> activeGame = slug; screen = Screen.CHAT },
+                    openSprite = studioOpen,
+                    onOpened = { studioOpen = null }
                 )
             }
             Screen.MEMORY -> MemoryScreen(
@@ -1424,7 +1541,7 @@ private fun AppRoot(
         if (permissions.paused) "Quyền đang tạm dừng. Mở Quyền của AI để tiếp tục."
         else "Dùng Qwen trên máy, tắt GPT. Tra chủ đề ngắn trên Wikipedia, thêm Wikidata khi chọn đối chiếu. Chỉ đọc liên kết tài liệu được hỗ trợ. " +
             "Lưu cấu trúc dự án trên máy. Theo dõi bản dựng khi bạn gửi mã A05. Sửa và kiểm thử tệp trên máy cần Termux.\n\n" +
-            "Mỗi lượt tối đa 10 phút, kể cả khi tắt màn hình. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
+            "AI làm đến khi xong, kể cả khi tắt màn hình; chỉ tự dừng khi 20 phút không có tiến triển hoặc sau 3 giờ. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
         if (permissions.paused) "Đóng" else "Cho phép và bật",
         onConfirm = {
             askAuto = false

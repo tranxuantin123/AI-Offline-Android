@@ -26,7 +26,7 @@ internal data class Conversation(
     }
     /** Recent user/assistant turns for model context (memory-only system notices excluded). */
     fun contextTurns(limit: Int = 12): List<Turn> = messages
-        .map { Turn(if (it.fromUser) "user" else "assistant", it.text) }
+        .map { Turn(if (it.fromUser) "user" else "assistant", Sprites.stripBlocks(it.text)) }
         .takeLast(limit)
 }
 

@@ -54,7 +54,12 @@ class ScreenshotTest {
                 StoredMessage("Cho mình ví dụ Markdown có bảng và code nhé", true),
                 StoredMessage(sample, false, "AI ngoại tuyến"))),
             Conversation("2", "Tôi tên Tín", 2, emptyList()),
-            Conversation("3", "Kế hoạch dự án AI Online", 1, emptyList())
+            Conversation("3", "Kế hoạch dự án AI Online", 1, emptyList()),
+            // A05.42: a picture drawn from the chat.
+            Conversation("4", "Vẽ chú chim vàng", 0, listOf(
+                StoredMessage("vẽ chú chim vàng cho game", true),
+                StoredMessage("Đã vẽ **chú chim vàng**, lưu vào Xưởng: `SPRITES.chim`.\n\n```sprite\n" +
+                    Sprites.write(Sprites.starters.first { it.name == "chim" }).trimEnd() + "\n```", false, "Xưởng đồ họa • 1 phút 05 giây")))
         ))
     }
 
@@ -115,6 +120,9 @@ class ScreenshotTest {
             compose.onNodeWithText("Game").performClick()
             shot("16-xuong-game-$suffix")
             compose.onNodeWithText("Chat").performClick()
+            compose.onNodeWithContentDescription("Mở thanh bên").performClick()
+            compose.onNodeWithText("Vẽ chú chim vàng").performClick()
+            shot("17-chat-ve-$suffix")
             compose.onNodeWithContentDescription("Công cụ").performClick()
             shot("12-cong-cu-$suffix")
         }

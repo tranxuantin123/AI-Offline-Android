@@ -174,4 +174,44 @@ class SpritesTest {
         out.writeText(Sprites.inject(page, Sprites.starters))
         assertTrue(out.readText().contains("axt-sprites"))
     }
+
+    // ---- A05.42: drawing from the chat ----
+
+    @Test fun theChatShowsTheDrawingAsItComesAndKeepsItOutOfTheAisMemory() {
+        val half = "```\n....1111....\n...177771...\n..17722771.."
+        assertEquals("....1111....\n...177771...\n..17722771..", Sprites.liveRows(half))
+        val live = Sprites.blockPicture(Sprites.liveRows(half))!!
+        assertEquals(16, live.size)
+        assertEquals("3/16", live.note)
+        assertEquals(1, live.frames[0][4])
+        // A saved picture in a ```sprite block is read back whole (name, palette, frames).
+        val heart = heart()
+        assertEquals(heart, Sprites.blockPicture(Sprites.write(heart)))
+        assertNull(Sprites.blockPicture("không có ảnh"))
+        val text = "Đã vẽ **tim**.\n\n```sprite\n${Sprites.write(heart)}```\nXong."
+        assertEquals("Đã vẽ **tim**.\n\n[ảnh pixel]\nXong.", Sprites.stripBlocks(text))
+        assertEquals("không đổi", Sprites.stripBlocks("không đổi"))
+    }
+
+    @Test fun newGamesAreToldWhichPicturesFit() {
+        val all = Sprites.starters
+        assertEquals("tao", Sprites.relevant("làm game rắn săn mồi", all).first().name)
+        assertEquals("thien_thach", Sprites.relevant("làm game bắn thiên thạch", all).first().name)
+        assertEquals("chim", Sprites.relevant("tạo game flappy bird", all).first().name)
+        assertTrue(Sprites.relevant("làm game cờ caro", all).isEmpty())
+        val prompt = Sprites.promptList(all, Sprites.relevant("làm game rắn săn mồi", all))
+        assertTrue(prompt, prompt.contains("Nên dùng: SPRITES.tao cho"))
+        assertTrue(prompt.indexOf("SPRITES.tao =") < prompt.indexOf("SPRITES.tim ="))
+        assertFalse(Sprites.promptList(all).contains("Nên dùng"))
+        assertEquals(10, Regex("SPRITES\\.\\w+ =").findAll(Sprites.promptList(all, limit = 10)).count())
+    }
+
+    @Test fun theStoreListsEachNameOnce() {
+        val dir = Files.createTempDirectory("sprites").toFile()
+        val store = SpriteStore(dir)
+        store.save(heart())
+        File(dir, "tim.sprite").copyTo(File(dir, "ban_sao.sprite"))
+        assertEquals(listOf("tim"), store.list().map { it.name })
+        dir.deleteRecursively()
+    }
 }

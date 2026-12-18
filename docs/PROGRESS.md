@@ -591,4 +591,56 @@
   - Chưa GIT-VERIFIED, chưa LIVE.
 - Chưa làm: AI vẽ nhiều khung hình; bảng màu tự chọn; xuất game ra tệp HTML có kèm ảnh.
 - GIT-VERIFIED A05.41: CI run 24 (commit 86c5117) apk/build/a05-native thành công. APK release 28.490.529 byte, SHA-256 cb9f9f1537c857d4c972b823d46c594715829f9f3e622359f37382fa215d9382 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.41, có libaxt_qwen.so. Chưa LIVE. Chưa thử AI vẽ và game dùng ảnh với Qwen thật (máy phát triển không có mô hình).
-- Việc nhỏ để lần sau: SpriteStore.list() nên bỏ ảnh trùng tên (chỉ xảy ra nếu ai đó tự chép tệp vào thư mục sprites).
+- Việc nhỏ để lần sau: SpriteStore.list() nên bỏ ảnh trùng tên (chỉ xảy ra nếu ai đó tự chép tệp vào thư mục sprites). → Đã làm ở A05.42.
+
+### 18/12: A05.42 — Chat tự dùng Xưởng, bỏ giới hạn 10 phút
+- Tín báo (sau A05.41): "Dùng tính năng vẽ bị bung them 100 tính năng / Ai làm việc bị giới hạn 10 phút khubg chat tự động sử dụng xưởng".
+- Nguyên nhân (kiểm bằng bài thử định tuyến tạm):
+  - Tin "dùng tính năng vẽ…" trong Chat không vào Xưởng. ToolRouter đưa nó sang AI dự án/tự hành, nên AI tự thêm tính năng vào dự án.
+  - Lượt AI tự hành bị cắt ở mốc 10 phút (AutoTaskService.LIMIT_MS).
+  - Qwen trong app còn một giới hạn riêng: mỗi lần viết tối đa 600 giây (qwen_jni.cpp).
+  - Cách hiểu này là suy đoán từ câu chữ; đã hỏi Tín ảnh chụp nếu "bị bung" là lỗi khác.
+- A05.42, Chat tự dùng Xưởng (DrawIntent.kt mới, chạy trước mọi nhánh khác trong send()):
+  - "vẽ con mèo cam", "tạo sprite con rồng", "ve con meo":
+    - AI vẽ ngay trong Chat, ảnh hiện dần theo từng dòng;
+    - xong thì lưu vào Xưởng với tên dùng trong game (SPRITES.meo_cam);
+    - tin nhắn có khung ảnh và nút **Sửa trong Xưởng** (mở trình vẽ đúng ảnh đó).
+  - "vẽ nhân vật cho game rắn săn mồi", hoặc vẽ khi nhãn "Sửa game" đang bật: vẽ xong, AI sửa luôn game đó để dùng ảnh. Game được chọn theo thứ tự: đang sửa → tên trong tin → game vừa làm → game mới nhất.
+  - "làm game bắn máy bay, vẽ máy bay": vẽ máy bay trước, rồi tạo game mới dùng ảnh đó.
+  - "làm đồ họa cho game", "game rắn săn mồi xấu quá": sửa game hiện có để vẽ bằng ảnh trong Xưởng (trước đây tạo nhầm game mới).
+  - "dùng tính năng vẽ", "mở xưởng" (không nói vẽ gì): mở tab Xưởng, Chat ghi cách dùng. Không gọi AI nào.
+  - Không đụng: "vẽ biểu đồ/sơ đồ", "code python vẽ…", "cách vẽ…", "kể về con mèo" ("vẽ" và "về" giống nhau khi bỏ dấu, nên app đọc chữ có dấu). "táo" và "tạo" cũng giống nhau khi bỏ dấu, nên chỉ phần còn lại của tin mới được xét là yêu cầu làm game mới.
+  - Game mới: app chọn ảnh hợp với game và ghi "Nên dùng: SPRITES.x" trong lời nhắc. Ví dụ rắn săn mồi → tao, bắn thiên thạch → thien_thach, flappy → chim.
+  - Khối ảnh không được gửi lại cho AI trong lịch sử chat; thay bằng "[ảnh pixel]" cho đỡ tốn ngữ cảnh 4096.
+  - SpriteStore.list() bỏ ảnh trùng tên.
+- A05.42, bỏ giới hạn 10 phút:
+  - Lượt AI tự hành không còn bị cắt ở 10 phút. AI làm đến khi xong.
+  - App chỉ tự dừng khi 20 phút liền không có chữ hoặc bước mới (coi là treo), hoặc khi đã chạy 3 giờ (chốt an toàn). Wakelock cũng tối đa 3 giờ.
+  - Qwen trong app (C++):
+    - đọc lời nhắc tối đa 5–15 phút tùy độ dài;
+    - khi đang viết, chỉ dừng nếu 180 giây không ra chữ mới;
+    - không còn mốc tổng 10 phút; độ dài vẫn giới hạn 2048 token.
+  - Hộp "Bật AI tự hành?" ghi lại luật mới.
+- Tệp:
+  - DrawIntent.kt (mới).
+  - Sprites.kt: liveRows, blockPicture, stripBlocks, relevant, promptList(prefer, limit), list() không trùng.
+  - ui/SpriteStudio.kt: SpriteBlock, LocalOpenSprite, StudioScreen mở ảnh được yêu cầu.
+  - ui/MarkdownView.kt: khối ```sprite hiện thành ảnh.
+  - MainActivity.kt: nhánh vẽ trong send(), drawInChat, drawFromChat, gameArt, openStudio, buildNewGame, artTarget, bộ canh giờ mới.
+  - GameStudio.kt: GameStore.newest(). ConversationStore.kt: bỏ khối ảnh khỏi lịch sử.
+  - AutoTaskService.kt: LIMIT_MS 3 giờ, IDLE_MS 20 phút, stopReason. cpp/qwen_jni.cpp: hạn theo từng token.
+  - build.gradle.kts: a05.42.
+- Kiểm thử mới:
+  - DrawIntentTest (5): các câu vẽ/không vẽ, kể cả câu gốc của Tín, gõ không dấu và dấu rời.
+  - SpritesTest +3: ảnh hiện dần, khối ảnh, bỏ khỏi lịch sử, chọn ảnh hợp game, danh sách không trùng.
+  - DrawChatUiTest (2, cổng Termux giả trả lời thay GPT):
+    - "dùng tính năng vẽ" mở Xưởng, không gọi AI;
+    - "vẽ con mèo cam" ra ảnh trong chat và lưu meo_cam;
+    - "Sửa trong Xưởng" mở trình vẽ;
+    - "vẽ quả táo cho game rắn săn mồi" vẽ xong sửa đúng game ran-san-moi (không tạo game mới); tệp game có SPRITES.qua_tao.
+  - TurnLimitTest: 15 phút vẫn chạy; 20 phút treo thì dừng; 3 giờ thì dừng.
+  - ScreenshotTest thêm ảnh 17 (khung ảnh trong chat, nền tối và sáng): đã xem, đen trắng, không tím.
+- Kết quả:
+  - TESTED: 208/208 JVM PASS (10 bỏ qua). 6 bài cần cổng Termux thật chạy riêng với cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
+  - APK native v1.3-a05.42 có libaxt_qwen.so (biên dịch được mã C++ mới).
+  - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử với Qwen thật trên máy (máy phát triển không có mô hình).

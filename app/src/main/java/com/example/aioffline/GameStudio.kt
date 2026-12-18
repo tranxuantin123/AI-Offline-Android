@@ -304,6 +304,8 @@ internal class GameStore(private val root: File) {
     fun list(): Set<String> = root.listFiles()?.filter { it.isDirectory && NAME.matches(it.name) && File(it, "index.html").isFile }
         ?.map { it.name }?.toSet().orEmpty()
     fun load(slug: String): String? = runCatching { File(dir(slug), "index.html").takeIf { it.isFile }?.readText() }.getOrNull()
+    /** A05.42: the game changed last ("làm đồ họa cho game" with no game named or open). */
+    fun newest(): String? = list().maxByOrNull { File(dir(it), "index.html").lastModified() }
     fun save(slug: String, html: String) {
         val d = dir(slug)
         d.mkdirs()

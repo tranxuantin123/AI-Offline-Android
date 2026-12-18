@@ -19,6 +19,7 @@ std::once_flag init;
 constexpr int CTX = 4096;
 constexpr int BATCH = 128;
 constexpr size_t MAX_OUTPUT = 32000;
+constexpr int STALL = 180;   // A05.42: seconds allowed for one new token; a slow phone writes 1-3 tokens a second
 
 void fail(JNIEnv *env, const char *message, const char *kind = "java/lang/IllegalStateException") {
     if (!env->ExceptionCheck()) {
@@ -113,8 +114,9 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         std::vector<llama_token> tokens(-wanted);
         const int count = llama_tokenize(vocab, prompt.data(), n, tokens.data(), tokens.size(), false, true);
         if (count <= 0) { fail(env, "Tokenization failed"); return nullptr; }
-        // A05.31: bigger models (Qwen3.5 9B) write slower; allow time for the requested length, 3-10 minutes.
-        Deadline deadline = Clock::now() + std::chrono::seconds(std::clamp(60 + max_new / 4, 180, 600));
+        // A05.42: no total time cap (the length is capped by max_new). Reading the prompt may take 5-15 minutes on a 9B model;
+        // after that only a stall stops it: STALL seconds without a new token.
+        Deadline deadline = Clock::now() + std::chrono::seconds(std::clamp(120 + count / 4, 300, 900));
         auto cp = llama_context_default_params();
         cp.n_ctx = CTX;
         cp.n_batch = cp.n_ubatch = BATCH;
@@ -136,9 +138,10 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
             }
         }
         std::string output;
+        deadline = Clock::now() + std::chrono::seconds(STALL);
         for (int i = 0; i < max_new; ++i) {
             if (g_cancel.load()) break;   // "Dừng": keep what was written
-            // Out of time while writing: keep what was generated (a slow 7B model still gives a usable answer).
+            // Stalled while writing: keep what was generated.
             if (expired(&deadline)) { if (output.empty()) { fail(env, "Inference timeout"); return nullptr; } break; }
             llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
             if (llama_vocab_is_eog(vocab, token)) break;
@@ -162,9 +165,10 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
                 if (!go_on) break;
             }
             if (i + 1 < max_new && llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
-                if (g_cancel.load() || expired(&deadline)) break;   // stopped or out of time: return the partial answer
+                if (g_cancel.load() || expired(&deadline)) break;   // stopped or stalled: return the partial answer
                 fail(env, "Decode failed"); return nullptr;
             }
+            deadline = Clock::now() + std::chrono::seconds(STALL);   // a token came: the AI is still working
         }
         jbyteArray result = env->NewByteArray(output.size());
         if (result && !output.empty()) env->SetByteArrayRegion(result, 0, output.size(), reinterpret_cast<const jbyte *>(output.data()));

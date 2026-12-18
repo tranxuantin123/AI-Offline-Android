@@ -6,8 +6,22 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.41 (nhánh `claude/ui-chatgpt-20261216`)
-- Tín đi ngủ và giao Claude tự quyết ("Đề xuất làm luôn để tôi đi ngủ còn bạn làm").
+## Bản hiện tại: A05.42 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.42 (TESTED 208/208, chưa GIT-VERIFIED, chưa LIVE). Tín: "Dùng tính năng vẽ bị bung them 100 tính năng / Ai làm việc bị giới hạn 10 phút khubg chat tự động sử dụng xưởng".
+  - Chat tự dùng Xưởng: tin có "vẽ …" được xử lý trước mọi nhánh khác, không còn sang AI dự án.
+    - "vẽ con mèo cam": AI vẽ trong chat, lưu vào Xưởng (SPRITES.meo_cam), có nút Sửa trong Xưởng.
+    - "vẽ … cho game …": vẽ rồi sửa game đó để dùng ảnh.
+    - "làm đồ họa cho game": sửa game hiện có bằng ảnh trong Xưởng.
+    - "dùng tính năng vẽ" / "mở xưởng": mở tab Xưởng.
+  - Bỏ mốc 10 phút. AI tự hành chỉ tự dừng khi 20 phút không có tiến triển, hoặc sau 3 giờ. Qwen C++ chỉ dừng khi 180 giây không ra chữ.
+  - Game mới được gợi ý ảnh hợp ("Nên dùng: SPRITES.tao" cho rắn săn mồi).
+  - Chi tiết: PROGRESS.md mục A05.42.
+  - Cách hiểu câu "bị bung thêm 100 tính năng" là suy đoán. Đã hỏi Tín ảnh chụp nếu đó là lỗi khác.
+- Gợi ý cho Tín thử A05.42:
+  1. Chat: "vẽ con mèo cam".
+  2. Chat (đang có game rắn săn mồi): "vẽ quả táo cho game rắn săn mồi".
+  3. Chat: "dùng tính năng vẽ".
+- A05.41: Tín đi ngủ và giao Claude tự quyết ("Đề xuất làm luôn để tôi đi ngủ còn bạn làm").
 - A05.41 "Xưởng đồ họa" (TESTED 197/197, GIT-VERIFIED CI run 24 86c5117 sha cb9f9f15…, chưa LIVE). Tín: "làm studio như Godot để làm đồ họa cho game".
   - Tab mới **Xưởng** ở thanh dưới, gồm Đồ họa và Game.
   - Đồ họa:
