@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.46 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.46 "AI tự học" (TESTED 243/243, chưa GIT-VERIFIED, chưa LIVE). Tín: "H nân cấp ai tự huấn luyện và tìm hiểu trên internet để huấn luyện".
+- A05.46 "AI tự học" (TESTED 243/243, GIT-VERIFIED CI run 30 f31307c sha 690234fe…, chưa LIVE). Tín: "H nân cấp ai tự huấn luyện và tìm hiểu trên internet để huấn luyện".
   - Không huấn luyện lại Qwen trên điện thoại (cần GPU). AI ghi **bài học** vào **Sổ kinh nghiệm** rồi đọc lại khi làm việc.
   - Nguồn bài học: lỗi AI tự gặp khi chạy thử game; điều Tín phải nhắc (chê game, chê ảnh vừa vẽ); điều Tín dặn ("nhớ là…", "lần sau…"); tự học trên mạng ("AI tự học" theo 17 trang MDN về game; "tự học về <chủ đề>" đọc MDN hoặc Wikipedia, AI tự viết ghi chú).
   - Bài học hợp việc được chèn vào lời nhắc khi làm game mới, sửa game, vẽ hoặc chat. Xem và xóa ở Bộ nhớ → Sổ kinh nghiệm, hoặc chat "bạn đã học được gì".

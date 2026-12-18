@@ -856,3 +856,9 @@
   - Đã xem ảnh chụp màn hình 11b.
   - Chưa GIT-VERIFIED, chưa LIVE.
 - Đề xuất nhận Gemma 4 E4B (trước gọi là A05.46) nay đổi tên thành **A05.47**, vẫn chờ Tín quyết.
+- GIT-VERIFIED A05.46:
+  - CI run 30 (commit f31307c): apk, build và a05-native đều thành công.
+  - APK release 28.687.137 byte, SHA-256 690234fe343c98f5a9e0985c705af54a7833240b494f44aabde277a8d480b3df (khớp digest).
+  - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.46, có libaxt_qwen.so.
+  - Sau lần chạy đủ bộ kiểm thử, fetch của SelfStudy được sửa để đọc tối đa 300 KB thay vì đọc hết trang rồi mới cắt. SelfStudyTest và LearnChatUiTest chạy lại đều qua (8/8), có đọc thật 17 trang MDN.
+  - Chưa LIVE.
