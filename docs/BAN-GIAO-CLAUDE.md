@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.42 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.42 (TESTED 208/208, chưa GIT-VERIFIED, chưa LIVE). Tín: "Dùng tính năng vẽ bị bung them 100 tính năng / Ai làm việc bị giới hạn 10 phút khubg chat tự động sử dụng xưởng".
+- A05.42 (TESTED 208/208, GIT-VERIFIED CI run 25 2f7bd38 sha ac0419dd…, chưa LIVE). Tín: "Dùng tính năng vẽ bị bung them 100 tính năng / Ai làm việc bị giới hạn 10 phút khubg chat tự động sử dụng xưởng".
   - Chat tự dùng Xưởng: tin có "vẽ …" được xử lý trước mọi nhánh khác, không còn sang AI dự án.
     - "vẽ con mèo cam": AI vẽ trong chat, lưu vào Xưởng (SPRITES.meo_cam), có nút Sửa trong Xưởng.
     - "vẽ … cho game …": vẽ rồi sửa game đó để dùng ảnh.

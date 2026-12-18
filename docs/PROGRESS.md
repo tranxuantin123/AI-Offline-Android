@@ -644,3 +644,4 @@
   - TESTED: 208/208 JVM PASS (10 bỏ qua). 6 bài cần cổng Termux thật chạy riêng với cổng a03 cục bộ: CodeEditTest 6/6, ProjectAgentTest 10/10, TerminalTest 4/4.
   - APK native v1.3-a05.42 có libaxt_qwen.so (biên dịch được mã C++ mới).
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử với Qwen thật trên máy (máy phát triển không có mô hình).
+- GIT-VERIFIED A05.42: CI run 25 (commit 2f7bd38) apk/build/a05-native thành công. APK release 28.506.913 byte, SHA-256 ac0419ddde3e8b888433ae9c7d4ff56279176c0ab73066c57b2d7da683d2cc82 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.42, có libaxt_qwen.so. Chưa LIVE.
