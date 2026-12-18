@@ -7,7 +7,7 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.43 (nhánh `claude/ui-chatgpt-20261216`)
-- A05.43 (TESTED 221/221, chưa GIT-VERIFIED, chưa LIVE). Tín gửi ảnh Xưởng → AI vẽ "vẽ con mèo cam" báo "Mô hình chưa sẵn sàng." và nhắn "Nân lên 100x100".
+- A05.43 (TESTED 221/221, GIT-VERIFIED CI run 27 4effc5e sha 9f8755b6…, chưa LIVE). Tín gửi ảnh Xưởng → AI vẽ "vẽ con mèo cam" báo "Mô hình chưa sẵn sàng." và nhắn "Nân lên 100x100".
   - Lỗi báo sai: AI đã trả lời, nhưng app luôn kèm lỗi mặc định. Giờ chỉ báo lỗi khi AI không trả lời; không ra ảnh thì hiện "AI viết: «…»".
   - Ảnh 100×100: AI vẽ bằng SVG, app tự đổi thành điểm ảnh (SvgArt.kt), bảng 32 màu, ảnh hiện dần khi AI viết.
   - 12 ảnh mẫu vẽ lại 100×100, cùng tên cũ. Ảnh mẫu cũ chưa sửa được thay; ảnh đã sửa hay đã xóa giữ nguyên.

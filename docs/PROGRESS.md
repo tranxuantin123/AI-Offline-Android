@@ -698,3 +698,4 @@
   - Đã xem ảnh chụp 13, 14, 14b, 15, 17.
   - APK native dựng được, có libaxt_qwen.so.
   - Chưa GIT-VERIFIED, chưa LIVE. Chưa thử Qwen thật vẽ SVG.
+- GIT-VERIFIED A05.43: CI run 27 (commit 4effc5e) apk/build/a05-native thành công. APK release 28.556.065 byte, SHA-256 9f8755b6646fe09ec6405a9c0d97df252ce15f5f78af34ec66a1243ac4bc1c89 (khớp digest), chứng chỉ a420f913…3b1a, versionName 1.3-a05.43, có libaxt_qwen.so. Chưa LIVE.
