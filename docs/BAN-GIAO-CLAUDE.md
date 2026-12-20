@@ -2,7 +2,7 @@
 
 ## Bản hiện tại: A05.48 (nhánh `claude/ui-chatgpt-20261216`)
 - 20/12, Tín gửi ảnh ChatGPT báo PR #9 đã xong. Claude hợp nhất PR #9 (b4ac69a), sửa thêm hai chỗ nhỏ, nâng bản 1.3-a05.48.
-  - TESTED: 255/255 JVM, cổng thật 20/20, đọc API GitHub thật đạt. Chưa có kết quả CI, chưa LIVE.
+  - TESTED: 255/255 JVM, cổng thật 20/20, đọc API GitHub thật đạt. GIT-VERIFIED CI run 33 (254c300), APK sha 830100fa…, chứng chỉ a420f913…, 1.3-a05.48. Chưa LIVE.
 - Tính năng mới: AI tự tìm và phân tích mã GitHub công khai.
   - Chat: "Tìm kho GitHub game rắn săn mồi" → 2 kho, kỹ thuật nhận diện được, liên kết đến đúng dòng, gợi ý áp dụng.
   - AI tự hành tự tra khi làm game, sửa game, làm dự án (cần quyền Internet và GitHub). Cùng kết quả thì không báo lại.

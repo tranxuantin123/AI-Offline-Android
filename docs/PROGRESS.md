@@ -953,3 +953,9 @@
   - Chú ý: nhận diện theo từ khóa, chữ trong chuỗi ký tự cũng được tính (dòng 19 là chuỗi "remember").
 - Giới hạn GitHub khi không đăng nhập (trên điện thoại dùng IP riêng): mỗi lần tra tối đa 1 lượt tìm và 8 lượt đọc. GitHub cho 10 lượt tìm mỗi phút và 60 lượt đọc mỗi giờ, nên khoảng 7 chủ đề mới mỗi giờ. Kết quả được nhớ 15 phút.
 - Chưa LIVE: chưa thử trên RedMagic. Chưa tra kho cộng đồng thật từ máy phát triển (GPT đã thử với hai kho công khai, xem mục trên).
+- GIT-VERIFIED (CI run 33, commit 254c300):
+  - Các job build, apk và a05-native đều đạt. Workflow "Android APK baseline" run 163 cũng đạt.
+  - APK phát hành 28.719.905 byte, SHA-256 830100fad35632d0c47748efc8da76ff2fa5cde65c8bb1072f3e2cb2fdcf06d6 (khớp digest).
+  - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.48, có libaxt_qwen.so.
+  - Dex có CommunityResearch và mô tả quyền GitHub mới.
+  - PR #9 trên GitHub đã chuyển sang trạng thái đã hợp nhất (b4ac69a).
