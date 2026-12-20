@@ -16,11 +16,13 @@ class GemmaTest {
         Turn("user", "Xin chào"), Turn("assistant", "Chào Tín"), Turn("tool", "PRIVATE"), Turn("user", "  Viết game rắn  "))
 
     @Test fun thePromptIsGemma4sOwn() {
-        // Rendered from llama.cpp's models/templates/google-gemma-4-31B-it.jinja (b9590) with jinja2, the system text
-        // put in its place and the BOS token left to the native side.
+        // A05.50: rendered with jinja2 from the chat template inside gemma-4-E4B-it-Q4_K_M.gguf (the file on Tín's phone,
+        // thinking off), the system text put in its place and the BOS token left to the native side. It ends with
+        // "<|turn>model\n": no empty thought, which A05.47 copied from an older template and which made E4B think aloud.
         val expected = "<|turn>system\n${QwenPrompt.SYSTEM}<turn|>\n<|turn>user\nXin chào<turn|>\n<|turn>model\nChào Tín<turn|>\n" +
-            "<|turn>user\nViết game rắn<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+            "<|turn>user\nViết game rắn<turn|>\n<|turn>model\n"
         assertEquals(expected, GemmaPrompt.build(chat))
+        assertFalse(GemmaPrompt.build(chat).contains("<|channel>"))
         assertEquals(expected, QwenArch.prompt(chat, "gemma4"))
         // Qwen keeps ChatML with the empty thinking block, as before.
         assertEquals(QwenPrompt.build(chat, true), QwenArch.prompt(chat, "qwen35"))
@@ -38,6 +40,49 @@ class GemmaTest {
         // Game code is left alone.
         val code = "<canvas id=c></canvas><button>▲</button><script>if(a<b||c){}</script>"
         assertTrue(GemmaPrompt.build(listOf(Turn("user", code))).contains(code))
+    }
+
+    /** A05.50, phone 23:30 and 23:37: English thinking, "<channel|>", then the answer, all in the chat. */
+    @Test fun onlyTheAnswerIsShown() {
+        val seen = "<|channel>thought\nThe user has specified the language: Python.\nI will start by providing the setup." +
+            "<channel|>Tuyệt vời! Python là một lựa chọn rất tốt."
+        assertEquals("Tuyệt vời! Python là một lựa chọn rất tốt.", GemmaPrompt.answer(seen))
+        // Without the opener (A05.47's prompt had opened and closed a channel itself; the phone at 23:37).
+        assertEquals("Tuyệt vời!", GemmaPrompt.answer("The user wants a game.\n<channel|>Tuyệt vời!"))
+        // Still thinking: nothing to show yet.
+        assertEquals("", GemmaPrompt.answer("<|channel>thought\nThe user has specified"))
+        assertEquals("", GemmaPrompt.answer("  <|channel>"))
+        // The answer ends where a new channel or a tool call opens.
+        assertEquals("Xong.", GemmaPrompt.answer("Xong.<|channel>thought\nmore"))
+        assertEquals("Xong.", GemmaPrompt.answer("Xong.\n<|tool_call>call:x{}<tool_call|>"))
+        // An answer without any of it, code included, is left alone.
+        val code = "Mã:\n```js\nif (a<b||c) { tool(); }\n```"
+        assertEquals(code, GemmaPrompt.answer("\n$code\n"))
+        // As it streams (one token at a time; each channel mark is one token).
+        val steps = listOf("<|channel>", "<|channel>thought\nThe", "<|channel>thought\nThe user<channel|>", "<|channel>thought\nThe user<channel|>Chào")
+        assertEquals(listOf("", "", "", "Chào"), steps.map { QwenArch.visible(it, "gemma4") })
+        // Qwen's output is only trimmed, as before.
+        assertEquals("a <channel|> b", QwenArch.visible("  a <channel|> b\n", "qwen35"))
+    }
+
+    @Test fun earlierAnswersGoBackWithoutTheirThinking() {
+        val leaked = "<|channel>thought\nThe user wants Python.<channel|>Đây là game rắn."
+        val prompt = GemmaPrompt.build(listOf(Turn("user", "Viết game"), Turn("assistant", leaked), Turn("user", "chạy thử")))
+        assertTrue(prompt, prompt.contains("<|turn>model\nĐây là game rắn.<turn|>"))
+        assertFalse(prompt, prompt.contains("The user wants Python"))
+        // A user's own text is kept as written (broken up so it cannot open a channel).
+        assertTrue(GemmaPrompt.build(listOf(Turn("user", "a <channel|> b"))).contains("a <channel |> b"))
+    }
+
+    @Test fun gemmaMayWriteLongerAnswers() {
+        assertEquals(768, QwenArch.tokens("gemma4", coding = false, maxTokens = null))
+        assertEquals(1024, QwenArch.tokens("gemma4", coding = true, maxTokens = null))
+        assertEquals(512, QwenArch.tokens("qwen35", coding = false, maxTokens = null))
+        assertEquals(768, QwenArch.tokens("qwen2", coding = true, maxTokens = null))
+        // Xưởng game asks for its own length, within the native limit.
+        assertEquals(2048, QwenArch.tokens("gemma4", coding = true, maxTokens = 2048))
+        assertEquals(2048, QwenArch.tokens("qwen35", coding = true, maxTokens = 9000))
+        assertEquals(64, QwenArch.tokens("qwen35", coding = false, maxTokens = 3))
     }
 
     @Test fun whichModelsRun() {

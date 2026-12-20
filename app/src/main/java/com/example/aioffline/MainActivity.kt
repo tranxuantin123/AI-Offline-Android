@@ -236,8 +236,8 @@ private fun AppRoot(
     fun reloadLessons() { scope.launch { lessonList = withContext(Dispatchers.IO) { runCatching { lessons.all() }.getOrDefault(emptyList()) } } }
     LaunchedEffect(Unit) { reloadLessons() }
     /** Keeps a lesson (off the main thread); null when there was nothing to keep. */
-    suspend fun learn(kind: LessonKind, from: LessonFrom, text: String): Lesson? =
-        withContext(Dispatchers.IO) { runCatching { lessons.add(kind, from, text) }.getOrNull() }.also { if (it != null) reloadLessons() }
+    suspend fun learn(kind: LessonKind, from: LessonFrom, text: String, topic: String = "", title: String = "", url: String = ""): Lesson? =
+        withContext(Dispatchers.IO) { runCatching { lessons.add(kind, from, text, topic, title, url) }.getOrNull() }.also { if (it != null) reloadLessons() }
     /** The lessons that fit this work, for its prompt (empty when none). */
     suspend fun lessonsFor(kind: LessonKind, about: String, budget: Int): String =
         withContext(Dispatchers.IO) { runCatching { lessons.prompt(setOf(kind), about, budget) }.getOrDefault("") }.also { if (it.isNotEmpty()) reloadLessons() }
@@ -252,11 +252,17 @@ private fun AppRoot(
         remainingMs = if (since == 0L) 120_000L else 120_000L - (System.currentTimeMillis() - since)
     )
     val community = remember { CommunityResearch() }
+    /** Why the last [communityReport] looked nothing up (empty: it did, or no reason is known). */
+    val communityProblem = remember { java.util.concurrent.atomic.AtomicReference("") }
     /** The report last shown for each topic: a lookup from the cache is not shown again on every game change. */
     val communityShown = remember { HashMap<CodeTopic, CodeReport>() }
 
-    /** An explicit lookup never enters an edit/terminal turn. Automatic advice uses the existing opt-in. */
-    suspend fun communityHint(request: String, explicit: Boolean = false, fallback: String = ""): String {
+    /**
+     * The GitHub report for [request], or null when none was looked up ([communityProblem] then says why, when it is known).
+     * An explicit lookup never enters an edit/terminal turn. Automatic advice uses the existing opt-in.
+     */
+    suspend fun communityReport(request: String, explicit: Boolean = false, fallback: String = ""): CodeReport? {
+        communityProblem.set("")
         fun allowed() = permissions.allows(AiPermission.GITHUB) && permissions.allows(AiPermission.INTERNET) &&
             (explicit || autoEnabled())
         fun say(text: String) { messages += ChatMessage(nextMessageId++, text, false, COMMUNITY_SOURCE) }
@@ -271,20 +277,25 @@ private fun AppRoot(
         }
         if (problem != null || topic == null) {
             if (explicit && problem != null) say(problem)
-            return ""
+            communityProblem.set(problem.orEmpty())
+            return null
         }
         val update = partial()
         update("Đang tìm và phân tích mã công khai trên GitHub · " + topic.label)
         val report = try { community.lookup(topic, ::allowed) } finally { update("") }
         if (report == null || !allowed()) {
             if (explicit) say("Đã dừng tra cứu vì quyền đã tắt.")
-            return ""
+            communityProblem.set("đã dừng vì quyền đã tắt")
+            return null
         }
         // Asked for: always shown. Looked up by itself while working: shown once per new result, and not when nothing was read.
         if (explicit || (communityShown[topic] !== report && report.samples.isNotEmpty())) say(report.describe())
         communityShown[topic] = report
-        return report.hint
+        return report
     }
+
+    suspend fun communityHint(request: String, explicit: Boolean = false, fallback: String = ""): String =
+        communityReport(request, explicit, fallback)?.hint.orEmpty()
 
     suspend fun reference(forTask: String, network: NetworkWindow?): String {
         if (network == null || CodeTopic.localOnly(forTask)) return ""
@@ -823,13 +834,14 @@ private fun AppRoot(
     /**
      * Write → run in the sandbox → send the real errors back → fix (at most twice) → save in the app.
      * A05.40: changes and fixes come back as line edits (only the lines that change), not the whole file again.
+     * A05.50: returns what it made (null: no model, or no code came out; the chat says why).
      */
-    suspend fun buildGame(request: String, slug: String, prompt: String, previous: String?) {
+    suspend fun buildGame(request: String, slug: String, prompt: String, previous: String?): GameStudio.Outcome? {
         val reply = writeGame(prompt, if (previous == null) GameStudio.tokensFor(prompt) else GameStudio.editTokens(prompt))
         if (reply == null) {
             messages += ChatMessage(nextMessageId++, "Xưởng game cần Qwen chạy trong ứng dụng (không cần Termux): **Cài đặt → Qwen trong ứng dụng** → nhập tệp GGUF → chọn **Trực tiếp**. " +
                 "Nên nhập Qwen3.5 9B (hoặc Qwen2.5-Coder 7B) ở ô **Lập trình** để code tốt hơn.", false, "Xưởng game")
-            return
+            return null
         }
         var revision = GameStudio.revise(reply.text, previous)
         if (revision == null && previous != null && GameStudio.lineEdits(reply.text).isNotEmpty()) {
@@ -844,12 +856,13 @@ private fun AppRoot(
             liveText.value = ""
             messages += ChatMessage(nextMessageId++, "AI chưa viết ra mã game (${reply.source}).\n\n${reply.text.take(300)}\n\n" +
                 "Thử lại, yêu cầu game đơn giản hơn, hoặc nhập mô hình **Lập trình** (Qwen3.5 9B) ở Cài đặt.", false, "Xưởng game")
-            return
+            return null
         }
         var html = revision.html
         var edits = revision.edits
         var errors: List<String> = emptyList()
         var firstErrors: List<String> = emptyList()
+        var fixes = 0
         for (attempt in 0..GameStudio.MAX_FIXES) {
             // A05.41: the pictures the game names are put in for the run (the saved file stays short).
             errors = GameStudio.problems(html, art.map { it.name }.toSet()).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, Sprites.inject(html, art)) }
@@ -864,6 +877,7 @@ private fun AppRoot(
             val fixed = writeGame(fix, GameStudio.editTokens(fix))?.let { GameStudio.revise(it.text, html) } ?: break
             html = fixed.html
             edits += fixed.edits
+            fixes++
         }
         val code = html
         withContext(Dispatchers.IO) { games.save(slug, code) }
@@ -878,6 +892,7 @@ private fun AppRoot(
         val next = if (previous == null) "\nNhắn tiếp để sửa, ví dụ: *cho rắn chạy chậm hơn*. Chạm ✕ ở nhãn \"Sửa game\" để quay lại trò chuyện." else ""
         messages += ChatMessage(nextMessageId++, "${if (previous == null) "Đã tạo" else "Đã sửa"} game **$slug** · ${GameStudio.lines(code)} dòng$how · $check.$next",
             false, "Xưởng game · $slug" + took())
+        return GameStudio.Outcome(slug, GameStudio.lines(code), errors, fixes, learnt.size)
     }
 
     /** A05.34: "Chơi thử" on any HTML code block in chat; kept as a game in the app so "AI sửa lỗi này" can fix it. */
@@ -893,19 +908,34 @@ private fun AppRoot(
         }
     }
 
-    /** A new game; [drawn] (A05.42): pictures just drawn for it, which it is told to use first. */
-    suspend fun buildNewGame(request: String, drawn: List<Sprite> = emptyList()) {
+    /**
+     * A new game; [drawn] (A05.42): pictures just drawn for it, which it is told to use first. [research] (A05.50): the
+     * message asked to study GitHub first: the lookup is shown whatever the AI tự hành setting, its techniques become lessons,
+     * and a report ends the turn. [spec]: what to build when the request only names the kind of game.
+     */
+    suspend fun buildNewGame(request: String, drawn: List<Sprite> = emptyList(), research: String? = null, spec: String? = null) {
         // A05.40: "làm game khác" names no game: a kind not made yet, not the snake again.
-        val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
+        val (slug, planned) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
+        val what = spec ?: planned
         // A05.46: what the AI learnt from earlier games (its mistakes, the user's reminders and rules, notes from the web).
         val learnt = lessonsFor(LessonKind.GAME, "$request $what", 520)
-        val advice = communityHint(request, fallback = what)
+        val found = communityReport(research ?: request, explicit = research != null, fallback = what)
+        val advice = found?.hint.orEmpty()
         val used = learnt.lines().count { it.startsWith("- ") }
-        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux)" +
+        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').removePrefix("game ").take(80)}* chạy ngay trong app (không cần Termux)" +
             (if (used > 0) ", dùng $used kinh nghiệm đã học" else "") + ". Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
         // A05.42: the Xưởng's pictures that fit the game ("rắn săn mồi" → apple…) are named as the ones to use.
         val prefer = drawn + Sprites.relevant("$request $what", art).take(4)
-        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer), gameHints(learnt, advice)), null)
+        val made = buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer), gameHints(learnt, advice)), null)
+        if (research == null || made == null) return
+        // Tín: "Lưu lại kinh nghiệm để sử dụng cho dự án sau": the techniques seen on GitHub are kept for later games
+        // (our own words for them; nothing fetched goes into a prompt).
+        val kept = found?.advised.orEmpty().count { e ->
+            learn(LessonKind.GAME, LessonFrom.WEB, e.finding.name + ": " + e.finding.hint, "github:" + found!!.topic.name.lowercase(),
+                "GitHub · " + found.topic.label, e.url) != null
+        }
+        val code = withContext(Dispatchers.IO) { runCatching { games.load(made.slug) }.getOrNull() }.orEmpty()
+        messages += ChatMessage(nextMessageId++, GameStudio.researchReport(made, found, code, kept, communityProblem.get()), false, "Xưởng game · báo cáo" + took())
     }
 
     fun startGame(request: String) {
@@ -1182,6 +1212,13 @@ private fun AppRoot(
         val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
         if (!restore && !queued) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        // A05.50, phone 23:25: "tự tìm … trên GitHub … rồi tự viết game, chạy thử, sửa lỗi … báo cáo" is the studio's whole job.
+        val researched = if (!restore && !hasAttachment) GameStudio.researchedGame(question) else null
+        if (researched != null) {
+            persist()
+            runTurn { buildNewGame(researched.first, research = question, spec = researched.second) }
+            return
+        }
         if (!restore && !hasAttachment && CodeTopic.asks(question)) {
             persist()
             runTurn { communityHint(question, explicit = true) }

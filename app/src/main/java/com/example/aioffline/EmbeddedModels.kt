@@ -212,7 +212,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             // Keep newest user turn; first try context with history, then retry with just the latest turn
             // only if native reports context overflow (before decoding).
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
-            val tokens = maxTokens?.coerceIn(64, 2048) ?: if (coding) 768 else 512
+            val tokens = QwenArch.tokens(architecture, coding, maxTokens)
             if (stopped || !active()) return ModelResult(error = STOPPED)
             // Show the answer as it is written; stop when "Dừng" was pressed.
             var nextCheck = 0L
@@ -223,7 +223,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                     nextCheck = now + 4000L
                     interrupted = DeviceBudget.read(context).stopReason
                 }
-                Utf8.complete(bytes).trim().takeIf { it.isNotEmpty() }?.let { onPartial(it.take(8000)) }
+                QwenArch.visible(Utf8.complete(bytes), architecture).takeIf { it.isNotEmpty() }?.let { onPartial(it.take(8000)) }
                 !stopped && interrupted == null && active()
             }
             val bytes = try {
@@ -238,8 +238,13 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 // Never pass a truncated CREATE/EDIT action to an agent.
                 return ModelResult(error = it)
             }
-            val reply = Utf8.complete(bytes).trim().take(if (maxTokens != null) 16_000 else 8000)
-            if (reply.isBlank()) return ModelResult(error = if (stopped) STOPPED else "Qwen không tạo câu trả lời. Hãy thử lại.")
+            val raw = Utf8.complete(bytes)
+            val reply = QwenArch.visible(raw, architecture).take(if (maxTokens != null) 16_000 else 8000)
+            if (reply.isBlank()) return ModelResult(error = when {
+                stopped -> STOPPED
+                raw.isNotBlank() -> "${QwenArch.family(architecture)} hết lượt chữ khi còn đang suy nghĩ, chưa kịp trả lời. Hãy hỏi lại ngắn hơn."
+                else -> "Qwen không tạo câu trả lời. Hãy thử lại."
+            })
             onPartial(reply)
             return ModelResult(reply)
         } catch (_: Exception) {

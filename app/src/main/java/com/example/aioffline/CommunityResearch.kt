@@ -54,14 +54,30 @@ internal enum class CodeTopic(val label: String, val query: String, words: Strin
 }
 
 internal data class CodeFinding(val name: String, val pattern: Regex, val hint: String)
+private val commentLine = Regex("""^\s*(//|/\*|\*|#|<!--)""")
 internal data class CodeEvidence(val finding: CodeFinding, val url: String, val line: Int)
 internal data class CodeSample(val repo: String, val license: String, val files: Int, val evidence: List<CodeEvidence>)
 
 internal data class CodeReport(val topic: CodeTopic, val samples: List<CodeSample>, val warning: String = "") {
     private val ranked = samples.sortedByDescending { it.evidence.size }
+    /** The techniques the hint advises (at most 3, the best-supported sample first), each with where it was seen. */
+    val advised: List<CodeEvidence> get() = ranked.flatMap { it.evidence }.distinctBy { it.finding.name }.take(3)
     // Use only locally defined hints in the agent. No fetched text, file names, or repository metadata.
-    val hint: String get() = ranked.flatMap { it.evidence }.distinctBy { it.finding.name }.take(3)
-        .joinToString(" ") { it.finding.hint }
+    val hint: String get() = advised.joinToString(" ") { it.finding.hint }
+
+    /**
+     * A05.50: which advised techniques [code] (the game written after the lookup) uses, with the 1-based line of the first
+     * use (comment lines skipped), or null where it does not.
+     */
+    fun applied(code: String): List<Pair<CodeFinding, Int?>> {
+        val lines = code.lines()
+        return advised.map { e ->
+            e.finding to lines.indexOfFirst { !commentLine.containsMatchIn(it) && e.finding.pattern.containsMatchIn(it) }.takeIf { it >= 0 }?.plus(1)
+        }
+    }
+
+    /** The repositories read, best-supported first: (name, license, techniques found). */
+    val sources: List<Triple<String, String, Int>> get() = ranked.map { Triple(it.repo, it.license, it.evidence.size) }
 
     fun describe(): String = buildString {
         append("**" + topic.label + "** · GitHub công khai")

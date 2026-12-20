@@ -69,6 +69,137 @@ internal object GameStudio {
         "co-caro" to "cờ caro 3x3: người chơi X, máy chơi O, máy biết chặn"
     )
 
+    /**
+     * A05.50: what to build for a game kind a GitHub search found (our own words, as [IDEAS]): small models write a better
+     * game from a short description than from a name alone. Kinds without one (any web game, Python…) are built as named.
+     */
+    fun describe(topic: CodeTopic): String? = when (topic) {
+        CodeTopic.SNAKE -> IDEAS[0].second
+        CodeTopic.BRICKS -> IDEAS[1].second
+        CodeTopic.BIRD -> IDEAS[3].second
+        CodeTopic.SHOOTER -> IDEAS[4].second
+        CodeTopic.CARDS -> IDEAS[6].second
+        CodeTopic.BOARD -> IDEAS[7].second
+        CodeTopic.PLATFORM -> "đi cảnh: nhân vật chạy nhảy qua các bục bằng nút trái, phải, nhảy trên màn hình, nhặt sao lấy điểm, " +
+            "tránh gai, rơi xuống vực thì thua"
+        CodeTopic.RPG -> "nhập vai 2D: bản đồ ô vuông nhìn từ trên xuống, nhân vật đi bằng 4 nút mũi tên trên màn hình, chạm quái thì " +
+            "đánh theo lượt, thắng được vàng và kinh nghiệm, đủ kinh nghiệm thì lên cấp, có thanh máu và bình hồi máu"
+        else -> null
+    }
+
+    private val sourceWords = Regex("""\b(github|kho ma|ma nguon mo)\b""")
+    private val howTo = Regex("""\b(nhu the nao|the nao|la gi|huong dan|cach nao|co nen)\b""")
+    /** Words that end the name of a game in a sentence ("game nhập vai 2D trên GitHub" → "nhập vai 2D"). */
+    private val nameEnds = setOf("tren", "tu", "de", "va", "roi", "cho", "bang", "voi", "trong", "theo", "nhe", "di", "luon",
+        "github", "kho", "ma", "lien", "chay", "thu", "sau", "giup", "hay", "nhung", "cac", "o", "tai", "la", "thi")
+
+    /**
+     * A05.50, phone 23:25: "Tự tìm và phân tích ít nhất 2 kho mã nguồn mở trên GitHub liên quan đến game nhập vai 2D. So sánh
+     * kỹ thuật, chọn phương án phù hợp rồi tự viết game, chạy thử, phát hiện lỗi và sửa lỗi. Lưu lại kinh nghiệm… Báo cáo kết
+     * quả và nguồn tham khảo." got only the GitHub report: a message that asks both to look at GitHub and to write a web game
+     * is the studio's whole job. (game to name it by, what to build when it is only a kind with a [describe]), or null.
+     * Long and multi-line messages are fine here.
+     */
+    fun researchedGame(text: String): Pair<String, String?>? {
+        // A line break ends a part of the request, as a full stop does.
+        val s = ChatIntent.fold(text.trim()).replace(Regex("\\s*\\n\\s*"), ". ").replace(Regex("\\s+"), " ")
+        if (s.isEmpty() || s.length > 1500 || howTo.containsMatchIn(s)) return null
+        if (!sourceWords.containsMatchIn(s) || !asksToBuild(s) || !isWebGame(text)) return null
+        val topic = CodeTopic.detect(text)
+        val named = gameNames(text).let { all -> all.firstOrNull { it.second } ?: all.firstOrNull() }?.first
+        val generic = topic == null || topic == CodeTopic.CANVAS || topic == CodeTopic.PYGAME || topic == CodeTopic.PYTHON || topic == CodeTopic.COMPOSE
+        val game = when {
+            named != null -> "game $named"
+            !generic -> "game " + topic!!.label.lowercase()
+            else -> "game"
+        }
+        // The kind's description only when the name is just the kind ("nhập vai 2D"); more words are the user's own wishes.
+        val spec = topic?.takeIf { CodeTopic.detect(game) == it && nameWords(game).size <= 3 }?.let(::describe)
+        return game to spec
+    }
+
+    private val verbs = setOf("lam", "tao", "viet", "code", "build", "make", "dung", "ke")
+
+    /**
+     * The games [text] names: the words after each "game"/"trò chơi" up to a word that starts another part of the sentence
+     * (at most 8), and whether a verb that makes it comes just before ("viết game …", "làm một trò chơi …"). Unnamed ones
+     * ("game khác") are left out.
+     */
+    private fun gameNames(text: String): List<Pair<String, Boolean>> {
+        val words = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val bare = words.map { w -> ChatIntent.fold(w).trim { !it.isLetterOrDigit() } }
+        fun ends(w: String) = !w.last().isLetterOrDigit()
+        val out = mutableListOf<Pair<String, Boolean>>()
+        for (i in words.indices) {
+            val last = when {
+                bare[i] == "game" -> i
+                bare[i] == "tro" && i + 1 < words.size && bare[i + 1] == "choi" -> i + 1
+                else -> continue
+            }
+            val name = mutableListOf<String>()
+            if (!ends(words[last])) for (j in last + 1 until minOf(words.size, last + 9)) {
+                if (bare[j].isEmpty() || bare[j] in nameEnds || bare[j] == "game") break
+                name += words[j].trim { !it.isLetterOrDigit() }
+                if (ends(words[j])) break
+            }
+            val made = (i >= 1 && bare[i - 1] in verbs) || (i >= 2 && bare[i - 2] in verbs && bare[i - 1] in setOf("mot", "cai", "1", "con"))
+            val phrase = name.joinToString(" ")
+            if (phrase.isNotEmpty() && !unnamed("game $phrase")) out += phrase to made
+        }
+        return out
+    }
+
+    private val buildVerb = Regex("""\b(lam|tao|viet|xay dung|code|build|make|thiet ke)\b(?=.*\b(game|games|tro choi|trochoi)\b)""")
+    private val clauseStart = Regex("""[.,;:!?\n]|\b(roi|va|sau do|sau khi|xong|tiep theo|cuoi cung)\b""")
+
+    /**
+     * Whether folded [s] asks for a game to be made, not only names the purpose of a search: "… rồi tự viết game",
+     * "Làm game nhập vai…" do; "Tìm kho GitHub để làm game rắn săn mồi" (find repositories *to* make one) does not.
+     */
+    private fun asksToBuild(s: String): Boolean = buildVerb.findAll(s).any { verb ->
+        val before = s.substring(0, verb.range.first)
+        val clause = before.substring(clauseStart.findAll(before).lastOrNull()?.range?.last?.plus(1) ?: 0)
+        !Regex("""\bde\b""").containsMatchIn(clause)
+    }
+
+    /** A05.50: what one studio run made, for the report. */
+    data class Outcome(val slug: String, val lines: Int, val errors: List<String>, val fixes: Int, val lessons: Int)
+
+    /**
+     * A05.50: the report a research-and-build request ends with (Tín: "Báo cáo kết quả và nguồn tham khảo"): the
+     * repositories read, the techniques advised and whether the game's code uses them, the check in the app, the lessons kept.
+     * [report] null: GitHub was not read ([note] says why, when known).
+     */
+    fun researchReport(game: Outcome, report: CodeReport?, code: String, kept: Int, note: String = ""): String = buildString {
+        append("**Báo cáo** · game **${game.slug}**")
+        val sources = report?.sources.orEmpty()
+        if (sources.isEmpty()) {
+            append("\n- Nguồn tham khảo: chưa đọc được kho GitHub nào" + (note.ifBlank { report?.warning.orEmpty() }.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                ". Game viết theo kinh nghiệm sẵn có của AI.")
+        } else {
+            append("\n- Nguồn tham khảo: " + sources.joinToString(", ") { (repo, license, _) -> "[$repo](https://github.com/$repo) ($license)" } + ".")
+            if (sources.size > 1) {
+                val (best, _, most) = sources.first()
+                val least = sources.last().third
+                append(if (most > least) "\n- So sánh: $best có nhiều kỹ thuật nhận diện được hơn ($most so với $least), chọn làm mẫu chính."
+                else "\n- So sánh: các kho có số kỹ thuật nhận diện được như nhau ($most).")
+            }
+            val applied = report!!.applied(code)
+            val used = applied.filter { it.second != null }
+            val missing = applied.filter { it.second == null }
+            if (applied.isEmpty()) append("\n- Kỹ thuật: chưa nhận diện được kỹ thuật nào trong mã đã đọc.")
+            else {
+                if (used.isNotEmpty()) append("\n- Kỹ thuật đã áp dụng: " + used.joinToString(", ") { "${it.first.name} (dòng ${it.second})" } + ".")
+                if (missing.isNotEmpty()) append("\n- Chưa có trong mã game: " + missing.joinToString(", ") { it.first.name } + ".")
+            }
+        }
+        val fixed = if (game.fixes > 0) ", AI tự sửa ${game.fixes} lần" else ""
+        append("\n- Chạy thử trong app: " + (if (game.errors.isEmpty()) "không thấy lỗi$fixed" else "còn lỗi: ${game.errors.first()}$fixed") + ".")
+        val lessons = game.lessons + kept
+        append("\n- Kinh nghiệm: " + (if (lessons > 0) "đã ghi $lessons bài học vào Sổ kinh nghiệm (Bộ nhớ → Sổ kinh nghiệm)" else "không có bài học mới") + ".")
+        append("\nNhắn **chạy thử** để chơi.")
+    }
+
     /** The kind to make for an unnamed request: the first not in [existing] (games keep their kind's name as slug). */
     fun idea(existing: Set<String>): Pair<String, String> =
         IDEAS.firstOrNull { (kind, _) -> existing.none { it == kind || it.startsWith("$kind-") } } ?: IDEAS[existing.size % IDEAS.size]
@@ -152,7 +283,7 @@ internal object GameStudio {
      * [lessons] (A05.46): what the AI learnt from earlier games (LessonBook.prompt), empty when nothing.
      */
     fun createPrompt(request: String, art: String = "", lessons: String = ""): String =
-        "Viết trò chơi HTML5: \"${request.take(160)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n${extra(art)}${extra(lessons)}$ANSWER"
+        "Viết trò chơi HTML5: \"${request.take(300)}\". Nếu chưa rõ, tự chọn một trò chơi đơn giản.\n$RULES\n$LOOK\n${extra(art)}${extra(lessons)}$ANSWER"
 
     private fun extra(art: String) = if (art.isBlank()) "" else art.trim() + "\n"
 

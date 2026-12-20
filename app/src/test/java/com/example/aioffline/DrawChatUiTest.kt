@@ -65,13 +65,20 @@ class DrawChatUiTest {
         compose.waitForIdle()
     }
 
-    /** Waits for [text], letting the app's timers run (the game check waits on the main looper). */
-    private fun waitFor(text: String, ms: Long = 20_000) = runCatching {
+    /**
+     * Waits for [text], letting the app's timers run (the game check waits on the main looper). A05.50: up to 60 s;
+     * aRequestBeyondTheTemplateHasTheAiChangeIt takes about 6 s alone and passed 20 s in a full run on 4 workers.
+     */
+    private fun waitFor(text: String, ms: Long = 60_000) = runCatching {
         compose.waitUntil(ms) {
             ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
             compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-    }.onFailure { println(compose.onRoot(useUnmergedTree = true).printToString()); throw it }
+    }.onFailure {
+        // A05.50: printing waits for the UI to be idle, which it is not while the AI still works: keep the real failure.
+        runCatching { println(compose.onRoot(useUnmergedTree = true).printToString()) }
+        throw it
+    }
 
     @Test fun drawingAskedInTheChatIsMadeInTheStudio() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")

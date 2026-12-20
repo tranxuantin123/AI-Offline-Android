@@ -1001,7 +1001,7 @@
 - Ảnh 23:25 (2 ảnh): Tín dán yêu cầu "Tự tìm và phân tích ít nhất 2 kho mã nguồn mở trên GitHub liên quan đến game nhập vai 2D… tự viết game, chạy thử, phát hiện lỗi và sửa lỗi. Lưu lại kinh nghiệm… Báo cáo kết quả và nguồn tham khảo."
   - App chỉ hiện báo cáo GitHub "Nhập vai 2D" (fatihturgut/react-tilemaps-examples, error311/vimmonsters-academy), hiện 2 lần, không viết game.
   - LIVE-VERIFIED: tra GitHub thật chạy trên RedMagic.
-  - Nguyên nhân: `send()` gặp câu đòi tra GitHub (`CodeTopic.asks`) thì chỉ báo cáo rồi dừng. Câu dài hơn 300 ký tự nên `wantsNewGame` cũng không nhận.
+  - Nguyên nhân: `send()` gặp câu đòi tra GitHub (`CodeTopic.asks`) thì chỉ báo cáo rồi dừng. (Ghi chú cũ "câu dài hơn 300 ký tự" là sai: câu dài 266 ký tự, `wantsNewGame` nhận được, nhưng nhánh tra GitHub đứng trước.)
 - Ảnh 23:30 và 23:37: Gemma 4 E4B chạy được trên điện thoại (LIVE-VERIFIED: nhập tệp, trả lời; 3 phút 09 giây và 2 phút 52 giây).
   - Lỗi: in phần suy nghĩ bằng tiếng Anh, rồi ký hiệu `<channel|>`, rồi mới đến câu trả lời tiếng Việt. Ảnh 23:30 bị cắt ở "**Thiết kế".
   - Nguyên nhân: Gemma vẫn suy nghĩ dù lời nhắc đã đóng sẵn kênh suy nghĩ (giống mẫu chính thức). App chưa lọc phần suy nghĩ và ký hiệu điều khiển. Suy nghĩ ăn hết 512 token nên câu trả lời bị cắt.
@@ -1013,4 +1013,28 @@
   1. A05.50: lọc suy nghĩ của Gemma, tăng token cho Gemma. Yêu cầu "tra GitHub rồi viết game" vào Xưởng game: tra (hiện báo cáo), viết, chạy thử thật, sửa lỗi, lưu kinh nghiệm, báo cáo nguồn.
   2. A05.51: bộ chạy mã trong app (mục trên). Python chạy thật trong app; pygame có thể chạy bằng gói pygame-ce của Pyodide, cần kiểm.
   3. Sau đó: nâng bộ điều phối (chia việc, nhiều tệp, viết tiếp khi hết token).
+- 23:41 (ảnh ChatGPT, Tín chuyển): GPT chẩn đoán giống Claude và gợi ý Tín nhắn "Làm game nhập vai 2D, áp dụng những kỹ thuật vừa nghiên cứu trên GitHub".
+- Khoảng 23:50, Tín: "Song thì tets hết tất cả chức năng lại còn sai sót gì thiếu gì thì sử lí luôn… tôi đi ngỉ tới 6h sáng", "Làm chắc nhé ko để mắc kỗi lòng vòng", "Ko có làm 30 song mất là ko đc", "Làm tới 6h sáng ko nghĩ sớm". Claude làm liên tục tới 6h, mỗi bước kiểm thử rồi mới phát hành.
 
+### 20/12 (đêm): A05.50 — Gemma trả lời thẳng, không "suy nghĩ" tiếng Anh; "tra GitHub rồi viết game" chạy trọn quy trình
+- Gemma 4: nguyên nhân thật và cách sửa (đã chạy mô hình thật):
+  - Claude tải đúng tệp Tín dùng (Gemma 4 E4B Q4_K_M, 4.977.171.584 byte; lấy từ Docker Hub `ai/gemma4:e4b-q4_K_M`, là bản Unsloth, SHA-256 khớp) và dựng bộ máy C++ của app cho máy phát triển. Chạy đúng như điện thoại: lời nhắc của app, giải mã tham lam.
+  - Lời nhắc A05.47 chép theo mẫu cũ trong tệp từ vựng của llama.cpp (bản 31B): cuối lời nhắc có sẵn một kênh suy nghĩ rỗng (`<|channel>thought` rồi `<channel|>`). Mẫu nằm trong chính tệp E4B (mới hơn) không có phần này.
+  - Với lời nhắc cũ, E4B tái hiện đúng ảnh 23:37: viết suy luận tiếng Anh, rồi `<channel|>`, rồi mới trả lời. Hỏi "Xin chào, bạn là ai?" thì nó trả một khối JSON "action: respond", lặp hai lần.
+  - Với lời nhắc theo mẫu của tệp E4B (đối chiếu bằng jinja2): trả lời ngay bằng tiếng Việt, không có chữ suy nghĩ nào. "Xin chào" mất 8 giây thay vì 15 giây. Đã sửa `GemmaPrompt.build` theo mẫu này.
+  - Đã thử thêm cách cấm token `<|channel>` trong bộ máy C++: không giúp gì (mô hình vẫn suy luận mà không cần token đó) và còn làm mất dấu để ẩn suy luận. Đã bỏ, bộ máy C++ giữ nguyên như A05.49.
+  - Phía app vẫn lọc phòng hờ: chỉ hiện phần trả lời (sau `<channel|>` cuối cùng; dừng ở `<|channel>` hay `<|tool_call>` mới), cả lúc đang viết và bản cuối. Câu trả lời cũ trong lịch sử bỏ phần suy nghĩ khi gửi lại cho Gemma (giống mẫu chính thức). Nếu chỉ có suy nghĩ mà hết lượt chữ: báo rõ.
+  - Gemma được viết dài hơn: 768 token khi trò chuyện, 1024 khi lập trình (Qwen giữ 512/768). Gemma trả lời dài: bài rắn pygame vượt 900 token.
+- "Tra GitHub rồi viết game":
+  - `GameStudio.researchedGame`: câu vừa nhắc GitHub/kho mã/mã nguồn mở vừa đòi làm game web thì vào Xưởng game, kể cả câu dài, nhiều dòng.
+  - "Tìm kho GitHub để làm game…" (để = mục đích) vẫn chỉ tìm kho như A05.48 của GPT.
+  - Tên game lấy từ câu ("game nhập vai 2D"). Loại game quen (nhập vai, đi cảnh, rắn, bắn gạch…) có mô tả ngắn để mô hình nhỏ viết tốt hơn.
+  - Quy trình: tra GitHub (luôn hiện báo cáo, không cần bật AI tự hành; thiếu quyền hay mạng thì nói rõ rồi vẫn viết game) → viết → chạy thử thật trong WebView → tự sửa tối đa 2 lần → lưu → ghi bài học (lỗi gặp khi chạy thử, kỹ thuật thấy trên GitHub bằng lời của app) → **Báo cáo**.
+  - Báo cáo gồm: nguồn (kho, giấy phép); so sánh kho; kỹ thuật đã áp dụng (có trong mã game, kèm số dòng) và kỹ thuật chưa có; kết quả chạy thử; số bài học đã ghi.
+- Kiểm thử (TESTED):
+  - NativeModelLiveTest (mới, chạy khi có AXT_HOST_LIB và AXT_GGUF): bộ máy C++ của app + Gemma 4 E4B thật. Câu lập trình và câu chào: không có dấu kênh, toàn bộ đầu ra là câu trả lời, tiếng Việt từ dòng đầu, không trả JSON. 2/2 đạt.
+  - Bài mới: GemmaTest (lời nhắc khớp mẫu E4B; lọc suy nghĩ theo đúng mẫu ảnh 23:30/23:37; lịch sử; độ dài), GameStudioTest (câu của Tín, câu GPT gợi ý, câu chỉ tìm kho, báo cáo), ResearchGameUiTest (cả quy trình trong giao diện với cổng GPT giả, không mạng).
+  - Toàn bộ JVM có native (uiTest): 268/268 đạt, 15 bỏ qua (bài cần mô hình thật). Bản debug: 268/268 đạt, 35 bỏ qua; cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3 đều đạt.
+  - RealModelUiTest (mới, chạy khi có mô hình): chạy cả app trên máy phát triển với Gemma thật (chat, Xưởng game, sửa game, tra GitHub rồi làm game, vẽ). Dùng cho đợt kiểm thử toàn bộ đêm 20/12.
+  - DrawChatUiTest từng trượt chập chờn (A05.49 và lần chạy đầu A05.50): một bài mất khoảng 6 giây khi chạy riêng, vượt mức chờ 20 giây khi chạy cả bộ trên 4 luồng. Nâng mức chờ lên 60 giây; khi trượt thì in lỗi thật thay vì lỗi "giao diện chưa rảnh".
+  - Phiên bản 1.3-a05.50.

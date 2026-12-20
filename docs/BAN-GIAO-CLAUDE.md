@@ -1,12 +1,22 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.49 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.50 (nhánh `claude/ui-chatgpt-20261216`)
+- Sửa hai lỗi trong ảnh 23:25–23:37 của Tín (chi tiết: PROGRESS.md mục A05.50).
+  - Gemma 4 E4B không còn viết suy luận tiếng Anh và `<channel|>` ra chat. Nguyên nhân thật: lời nhắc A05.47 theo mẫu cũ (bản 31B) có sẵn kênh suy nghĩ rỗng; mẫu trong chính tệp E4B không có. Claude đã chạy Gemma E4B thật (cùng tệp với Tín) trên bộ máy C++ của app ở máy phát triển: lời nhắc cũ tái hiện đúng lỗi; lời nhắc mới trả lời ngay bằng tiếng Việt. App vẫn lọc phòng hờ nếu mô hình khác còn suy nghĩ.
+  - Câu "tìm/tra GitHub … rồi làm game …" giờ chạy trọn: tra GitHub → viết game → chạy thử, tự sửa → lưu → ghi bài học → Báo cáo (nguồn, so sánh, kỹ thuật đã áp dụng kèm số dòng, kết quả chạy thử, số bài học). Câu chỉ tìm kho ("Tìm kho GitHub để làm game…") vẫn chỉ tìm như trước.
+- Gợi ý cho Tín thử A05.50:
+  1. Cài đặt → Cập nhật ứng dụng → cài 1.3-a05.50.
+  2. Hỏi Gemma "Xin chào, bạn là ai?" rồi "Code game rắn săn mồi bằng Python": phải trả lời ngay bằng tiếng Việt, không có đoạn tiếng Anh.
+  3. Bật Internet và GitHub trong Quyền của AI, gửi lại câu nhập vai 2D lúc 23:25. App phải viết game, chạy thử rồi hiện "Báo cáo · game nhap-vai-2d". Nhắn "chạy thử" để chơi.
+- GPT sửa phần này: EmbeddedModelGateway.kt (GemmaPrompt), GameStudio.kt (researchedGame, researchReport), `buildNewGame` trong MainActivity.kt. Chạy GemmaTest, GameStudioTest, ResearchGameUiTest; Gemma thật: NativeModelLiveTest (cách dựng ghi trong tệp).
+
+## A05.49 (nhánh `claude/ui-chatgpt-20261216`)
 - 20/12, ảnh 23:14 của Tín: màn Chơi thử trắng, bảng "Chơi lại" bị cắt ở mép trên. Nguyên nhân: game được nạp khi khung còn 0×0. Đã sửa: chỉ nạp khi khung có kích thước; bảng lỗi đè lên game thay vì đẩy game xuống.
   - TESTED 260/260. GIT-VERIFIED CI run 34 (57bfe4d), APK sha 5f954066…, chứng chỉ a420f913…, 1.3-a05.49. Chưa LIVE.
 - Ảnh 23:25–23:37 (PROGRESS.md mục cuối): tra GitHub và Gemma 4 E4B chạy thật trên điện thoại. Hai lỗi:
   - Gemma in suy nghĩ tiếng Anh và `<channel|>` ra chat, câu trả lời bị cắt.
   - Yêu cầu "tra GitHub rồi viết game nhập vai" chỉ ra báo cáo GitHub, không viết game.
-- Claude đang làm A05.50: sửa hai lỗi trên. Sau đó A05.51: bộ chạy mã cách ly trong app (Tín quyết "cho nó chạy đc tất cả các loại mã, dung lượng không quan trọng"; Python, JavaScript, TypeScript, SQL, Lua trước; C/C++, Ruby, PHP sau).
+- Đã sửa trong A05.50 (mục trên). Tiếp theo A05.51: bộ chạy mã cách ly trong app (Tín quyết "cho nó chạy đc tất cả các loại mã, dung lượng không quan trọng"; Python, JavaScript, TypeScript, SQL, Lua trước; C/C++, Ruby, PHP sau).
 - Gợi ý cho Tín thử A05.49: cài bản mới, mở game cũ bằng Chơi thử. Game phải hiện đủ, nền tối, nút ở dưới.
 
 ## A05.48 (nhánh `claude/ui-chatgpt-20261216`)

@@ -64,12 +64,16 @@ class LearnChatUiTest {
         compose.waitForIdle()
     }
 
-    private fun waitFor(text: String, ms: Long = 20_000) = runCatching {
+    private fun waitFor(text: String, ms: Long = 60_000) = runCatching {
         compose.waitUntil(ms) {
             ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
             compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-    }.onFailure { println(compose.onRoot(useUnmergedTree = true).printToString()); throw it }
+    }.onFailure {
+        // A05.50: printing waits for the UI to be idle, which it is not while the AI still works: keep the real failure.
+        runCatching { println(compose.onRoot(useUnmergedTree = true).printToString()) }
+        throw it
+    }
 
     @Test fun theAiLearnsFromWhatItIsToldAndFromItsMistakes() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")

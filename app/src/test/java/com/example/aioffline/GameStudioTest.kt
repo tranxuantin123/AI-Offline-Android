@@ -17,6 +17,73 @@ class GameStudioTest {
         assertEquals("game-2", GameStudio.slug("làm một game", setOf("game")))
     }
 
+    /** A05.50, phone 23:25: a request to study GitHub and then write a game is the studio's whole job. */
+    @Test fun aGitHubStudyThatAsksForAGameGoesToTheStudio() {
+        val tin = "Tự tìm và phân tích ít nhất 2 kho mã nguồn mở trên GitHub liên quan đến game nhập vai 2D. So sánh kỹ thuật, " +
+            "chọn phương án phù hợp rồi tự viết game, chạy thử, phát hiện lỗi và sửa lỗi. Lưu lại kinh nghiệm để sử dụng cho dự án sau. " +
+            "Báo cáo kết quả và nguồn tham khảo."
+        val rpg = GameStudio.describe(CodeTopic.RPG)!!
+        assertEquals("game nhập vai 2D" to rpg, GameStudio.researchedGame(tin))
+        // Before A05.50 the GitHub search took it (CodeTopic.asks comes first), although it asks for a game too.
+        assertTrue(CodeTopic.asks(tin) && GameStudio.wantsNewGame(tin))
+        // Pasted over several lines.
+        assertEquals("game nhập vai 2D" to rpg, GameStudio.researchedGame(tin.replace(". ", ".\n")))
+        // GPT's suggestion (ảnh 23:41).
+        assertEquals("game nhập vai 2D" to rpg, GameStudio.researchedGame("Làm game nhập vai 2D, áp dụng những kỹ thuật vừa nghiên cứu trên GitHub"))
+        assertEquals("game rắn săn mồi" to GameStudio.IDEAS[0].second, GameStudio.researchedGame("Tìm github rồi làm game rắn săn mồi cho tôi"))
+        // More than the kind's name: the user's own words are what to build.
+        assertEquals("game rắn săn mồi có 3 mạng" to null,
+            GameStudio.researchedGame("Tìm GitHub game rắn săn mồi, rồi viết game rắn săn mồi có 3 mạng"))
+        assertEquals("game đua xe" to null, GameStudio.researchedGame("Tham khảo mã nguồn mở rồi viết game đua xe"))
+        // No game named: the studio picks a kind not made yet.
+        assertEquals("game" to null, GameStudio.researchedGame("Tìm trên GitHub rồi tạo game"))
+        assertEquals("ran-san-moi", GameStudio.plan("game", emptySet()).first)
+        assertEquals("nhap-vai-2d", GameStudio.plan("game nhập vai 2D", emptySet()).first)
+        // A search only, also for a game (GPT's A05.48 feature), stays a search.
+        for (search in listOf("Tìm kho GitHub game rắn săn mồi", "Tìm kho GitHub để làm game rắn săn mồi",
+                "Tự tìm và phân tích kho GitHub game rắn săn mồi", "Phân tích mã nguồn mở để học cách làm game")) {
+            assertNull(search, GameStudio.researchedGame(search))
+        }
+        // Not a web game, a question, or no GitHub at all: not this route.
+        assertNull(GameStudio.researchedGame("Tìm GitHub rồi viết game pygame"))
+        assertNull(GameStudio.researchedGame("Tìm GitHub rồi viết game rắn bằng Python"))
+        assertNull(GameStudio.researchedGame("Hướng dẫn làm game rắn trên GitHub như thế nào"))
+        assertNull(GameStudio.researchedGame("Làm game nhập vai 2D"))
+        // The description a small model gets fits the prompt.
+        assertTrue(GameStudio.createPrompt(rpg).contains(rpg))
+    }
+
+    @Test fun theReportNamesSourcesTechniquesTheCheckAndLessons() {
+        val frame = CodeFinding("Đồng bộ khung hình", Regex("""\brequestAnimationFrame\s*\("""), "Cập nhật theo thời gian.")
+        val touch = CodeFinding("Điều khiển cảm ứng", Regex("""\b(pointerdown|touchstart)\b"""), "Xử lý cả khi nhả.")
+        val report = CodeReport(CodeTopic.RPG, listOf(
+            CodeSample("b/two", "Unlicense", 1, listOf(CodeEvidence(frame, "https://github.com/b/two/blob/x/a.js#L7", 7))),
+            CodeSample("a/one", "MIT", 2, listOf(CodeEvidence(frame, "https://github.com/a/one/blob/x/g.js#L3", 3),
+                CodeEvidence(touch, "https://github.com/a/one/blob/x/g.js#L9", 9)))))
+        // The comment on line 3 does not count; the call on line 4 does.
+        val code = "<!DOCTYPE html>\n<script>\n// requestAnimationFrame(loop) later\nfunction loop(){ requestAnimationFrame(loop); }\n</script>"
+        val text = GameStudio.researchReport(GameStudio.Outcome("nhap-vai-2d", 5, emptyList(), 1, 2), report, code, 2)
+        assertTrue(text, text.startsWith("**Báo cáo** · game **nhap-vai-2d**"))
+        assertTrue(text, "Nguồn tham khảo: [a/one](https://github.com/a/one) (MIT), [b/two](https://github.com/b/two) (Unlicense)." in text)
+        assertTrue(text, "So sánh: a/one có nhiều kỹ thuật nhận diện được hơn (2 so với 1), chọn làm mẫu chính." in text)
+        assertTrue(text, "Kỹ thuật đã áp dụng: Đồng bộ khung hình (dòng 4)." in text)
+        assertTrue(text, "Chưa có trong mã game: Điều khiển cảm ứng." in text)
+        assertTrue(text, "Chạy thử trong app: không thấy lỗi, AI tự sửa 1 lần." in text)
+        assertTrue(text, "đã ghi 4 bài học vào Sổ kinh nghiệm" in text)
+        assertEquals(listOf(frame to 4, touch to null), report.applied(code))
+        // GitHub not read: why, and the game is still reported.
+        val none = GameStudio.researchReport(GameStudio.Outcome("g", 9, listOf("dòng 3: x is not defined"), 2, 0), null, code, 0,
+            "Chưa có mạng để tra GitHub.")
+        assertTrue(none, "chưa đọc được kho GitHub nào (Chưa có mạng để tra GitHub.)" in none)
+        assertTrue(none, "còn lỗi: dòng 3: x is not defined, AI tự sửa 2 lần." in none)
+        assertTrue(none, "không có bài học mới" in none)
+        // Read, but nothing found (GitHub's limit): its warning.
+        val limited = GameStudio.researchReport(GameStudio.Outcome("g", 9, emptyList(), 0, 0),
+            CodeReport(CodeTopic.RPG, emptyList(), "GitHub đang giới hạn lượt tra cứu, hãy thử lại sau."), code, 0)
+        assertTrue(limited, "chưa đọc được kho GitHub nào (GitHub đang giới hạn lượt tra cứu, hãy thử lại sau.)" in limited)
+        assertTrue(limited, "Chạy thử trong app: không thấy lỗi." in limited)
+    }
+
     @Test fun extractsTheFileFromFencedOrBareOrCutReplies() {
         assertEquals(game, GameStudio.extract("Đây là game:\n```html\n$game\n```\nChúc vui!"))
         assertEquals(game, GameStudio.extract("Mã:\n$game\nHết."))

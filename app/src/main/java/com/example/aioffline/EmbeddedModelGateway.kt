@@ -61,6 +61,14 @@ internal object QwenArch {
     /** The prompt in the model's own format. */
     fun prompt(turns: List<Turn>, arch: String): String =
         if (gemma(arch)) GemmaPrompt.build(turns) else QwenPrompt.build(turns, skipsThinking(arch))
+    /** What the user sees of the model's output so far (A05.50: Gemma's thinking is left out). */
+    fun visible(raw: String, arch: String): String = if (gemma(arch)) GemmaPrompt.answer(raw) else raw.trim()
+    /**
+     * New tokens for one answer: [maxTokens] when asked (Xưởng game, up to the native 2048), else 768 for coding, 512 for
+     * chat. A05.50: Gemma gets 1024/768 (phone 23:30: its answer was cut at 512 tokens).
+     */
+    fun tokens(arch: String, coding: Boolean, maxTokens: Int?): Int =
+        maxTokens?.coerceIn(64, 2048) ?: if (gemma(arch)) (if (coding) 1024 else 768) else if (coding) 768 else 512
 }
 
 /** Qwen2.5-Coder, Qwen3 and Qwen3.5 use ChatML. Escape control-token spellings in untrusted chat text.
@@ -98,8 +106,33 @@ internal object GemmaPrompt {
         append("<|turn>system\n").append(QwenPrompt.SYSTEM).append("<turn|>\n")
         turns.filter { it.role == "user" || it.role == "assistant" }.takeLast(7).forEach {
             append("<|turn>").append(if (it.role == "assistant") "model" else "user").append('\n')
-            append(escape(it.text).trim()).append("<turn|>\n")
+            // Earlier answers without their thinking, as the template's strip_thinking does (A05.50: older replies kept it).
+            append(escape(if (it.role == "assistant") answer(it.text) else it.text).trim()).append("<turn|>\n")
         }
-        append("<|turn>model\n<|channel>thought\n<channel|>")
+        // A05.50: as the E2B/E4B model files' own template (thinking off) ends. A05.47 followed llama.cpp's
+        // ggml-vocab-gemma-4.gguf, an earlier template that also wrote an empty thought ("<|channel>thought\n<channel|>"):
+        // run with the real E4B (host build of this engine, greedy), that made it reason in English and close with
+        // "<channel|>" before answering (the phone, 23:30 and 23:37), or answer "Xin chào" with a JSON action twice.
+        append("<|turn>model\n")
+    }
+
+    private const val OPEN = "<|channel>"
+    private const val CLOSE = "<channel|>"
+    private val toolOpen = Regex("<\\|tool(?:_call|_response)?>")
+
+    /**
+     * A05.50, phone 23:30 and 23:37: Gemma 4 E4B thought in English, wrote "<channel|>", then answered; its channel tokens
+     * are printable, so the chat showed all of it. The prompt no longer leads it there (see [build]); if a model still
+     * thinks, this keeps only the answer, as llama.cpp's Gemma 4 parser does: what follows the last "<channel|>", up to
+     * where another channel or a tool call opens. While a thought is still open (no answer yet) it is "".
+     */
+    fun answer(raw: String): String {
+        var text = raw
+        val close = text.lastIndexOf(CLOSE)
+        if (close >= 0) text = text.substring(close + CLOSE.length)
+        val open = text.indexOf(OPEN)
+        if (open >= 0) text = text.substring(0, open)
+        toolOpen.find(text)?.let { text = text.substring(0, it.range.first) }
+        return text.trim()
     }
 }
