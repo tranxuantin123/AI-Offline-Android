@@ -913,3 +913,11 @@
 - Nhánh duy nhất có commit riêng là `ai/sua-1712-1727` (app sửa README ngày 17/12, không phải của GPT); vẫn chờ Tín quyết xóa hay giữ.
 - GitHub không có hoạt động mới sau lần đẩy A05.47 (18/12). Drive cũng không có tệp mới của dự án.
 - Kết quả: chưa có gì mới để hợp nhất. Cách GPT gửi việc ghi ở đầu BAN-GIAO-CLAUDE.md.
+
+### 20/12: Tải Gemma 4 E4B trên điện thoại Tín
+- Ảnh chụp Termux 22:37: lệnh `curl` tải `ggml-org/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf` báo lỗi 404 hai lần. Tên tệp Claude đoán theo kết quả tìm kiếm là sai: máy phát triển không vào được huggingface.co để kiểm.
+- Lệnh mới không đoán tên tệp:
+  - hỏi danh sách tệp qua API của Hugging Face, lần lượt ở ggml-org, unsloth, bartowski;
+  - lấy tệp `…Q4_K_M.gguf` đầu tiên (bỏ tệp mmproj) rồi tải về Download, có tải tiếp nếu đứt.
+  - Claude chạy thử phần lọc tên tệp với dữ liệu giả (có Q4_K_M, không có Q4_K_M): đúng.
+- Chưa biết kết quả trên điện thoại.

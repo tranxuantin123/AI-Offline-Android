@@ -17,7 +17,7 @@
   - GPT sửa phần này: EmbeddedModelGateway.kt (QwenArch, GemmaPrompt), GgufInfo.kt, cpp/qwen_jni.cpp. Chạy GemmaTest, EmbeddedModelGatewayTest.
   - CI run 31: job build lỗi một lần ở GameEditUiTest (test chập chờn, không tái hiện được). Đã làm test chắc hơn; run 32 qua hết.
   - Gợi ý cho Tín thử A05.47:
-    1. Tải tệp gemma-4-E4B-it-Q4_K_M.gguf (~5,3 GB) từ kho ggml-org/gemma-4-E4B-it-GGUF.
+    1. Tải tệp Q4_K_M (~5,3 GB). Tên tệp đoán trước báo 404 trên máy Tín (20/12). Lệnh mới tự hỏi API Hugging Face lấy tên tệp có thật (ggml-org → unsloth → bartowski); xem PROGRESS.md mục 20/12.
     2. Cài đặt → Qwen trong ứng dụng → Thay GGUF trò chuyện → chọn tệp. Muốn thử làm game bằng Gemma thì nhập vào ô lập trình; tệp Qwen gốc vẫn ở Download để nhập lại.
     3. Trò chuyện, làm game, so tốc độ và chất lượng với Qwen3.5-9B.
   - Chi tiết: PROGRESS.md mục A05.47.
