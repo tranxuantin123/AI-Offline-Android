@@ -1100,11 +1100,13 @@
   - Thí nghiệm (chưa đưa vào app): thêm vào lời nhắc sửa dòng "Trước dòng 152 còn ngoặc chưa đóng: { mở ở dòng 132, { mở ở dòng 142." Gemma vẫn sửa sai (đổi "};" thành "}" và chép lại cả khối SPRITES vào một dòng; 151 giây). Kết luận: chỉ ra vị trí ngoặc chưa đủ với mô hình nhỏ này.
   - Đề xuất A05.53 (chưa làm): app tự sửa lỗi cú pháp đơn giản không cần AI: thử chèn dấu đóng (} ) ]) quanh dòng báo lỗi, dùng chính WebView kiểm cú pháp (new Function) từng cách, giữ cách đầu tiên biên dịch được; chỉ khi không được mới giao AI. Ở game này đã thử bằng Node/Chromium: 6 cách chèn ( } ) ] ở đầu dòng 152 hoặc cuối dòng 151), 2 cách chèn "}" biên dịch được; chèn "}" cuối dòng 151 thì game chạy tốt trong Chromium (không lỗi, 4 nút có tác dụng, khung hình chuyển động, không thua ngay). Cân nhắc thêm lời dặn trong lời nhắc tạo game "lúc bắt đầu vật di chuyển phải có hướng đi". Bộ chạy mã (Python…) vẫn trong kế hoạch.
 
-### 20/12 (đêm): A05.53 — app tự sửa lỗi cú pháp một dấu ngoặc, không cần AI (DEVELOPMENT)
+### 20/12 (đêm): A05.53 — app tự sửa lỗi cú pháp một dấu ngoặc, không cần AI (TESTED)
 - Vấn đề (A05.52, Gemma thật): game web dựng lại từ Python (414 dòng) lỗi "dòng 152: Uncaught SyntaxError: Unexpected token ';'" vì thiếu một "}" trong bảng hình vẽ tự định nghĩa; hai vòng AI sửa không tìm ra, game không chạy.
 - Sửa: chạy thử thấy SyntaxError có số dòng thì app thử các cách đổi một ký tự ở dòng đó: thêm "}" ")" "]" ở cuối dòng trước hoặc đầu dòng, hoặc bỏ một dấu đóng trong dòng (tối đa 9 cách). Mỗi cách được chạy thử lại trong sandbox; cách đầu tiên làm bớt lỗi cú pháp được giữ, kèm tin nhắn "App đã tự sửa (một dấu ngoặc), không cần AI." Không cách nào hợp thì như cũ: AI sửa (tối đa 2 lần). Mỗi cách thử mất vài giây.
 - Kiểm trên đúng game lỗi thật của Gemma (hàm Kotlin của app sinh 7 cách): cách đầu tiên (thêm "}" cuối dòng 151) hết lỗi cú pháp (node vm.Script, số dòng như WebView báo). Chromium chạy game đó: không lỗi, 5 nút hiện và có tác dụng, khung hình chuyển động, không thua ngay (o=0).
 - Kiểm thử đơn vị mới: GameStudioTest.aMissingBracketAtASyntaxErrorIsAmongTheRepairs.
 - Giới hạn: Robolectric không chạy JavaScript nên đoạn "WebView báo lỗi → app tự sửa" chưa chạy được trong kiểm thử tự động; cần thử trên điện thoại.
+- Mỗi cách thử chờ 2,5 giây trong sandbox: nếu không cách nào hợp (ví dụ WebView báo số dòng khác), app mất thêm tối đa ~25 giây rồi chuyển sang AI sửa như cũ.
+- TESTED: uiTest 279/279 (21 bỏ qua có chủ đích), debug 279/279 (41 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest cục bộ có chuỗi "App đã tự sửa".
 - Phiên bản 1.3-a05.53. Còn lại cho bản sau: lời nhắc tạo game dặn "lúc bắt đầu vật phải có hướng đi"; bộ chạy mã (Python…).
 

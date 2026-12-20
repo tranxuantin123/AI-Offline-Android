@@ -1,9 +1,10 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.53 (nhánh `claude/ui-chatgpt-20261216`) — DEVELOPMENT
+## Bản hiện tại: A05.53 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
 - Game có lỗi cú pháp do thiếu hoặc thừa một dấu ngoặc (như game web dựng từ Python của Gemma thật, lỗi dòng 152): app tự thử thêm/bỏ một dấu } ) ] quanh dòng lỗi, chạy thử từng cách trong sandbox, giữ cách chạy được và báo "App đã tự sửa (một dấu ngoặc), không cần AI." Không được thì AI sửa như cũ.
 - Kiểm trên đúng game lỗi thật: cách đầu tiên sửa được, game chạy tốt trong Chromium. Robolectric không chạy JavaScript nên cần thử trên điện thoại.
 - Cách thử: Chat "Code game rắn săn mồi bằng Python", rồi "chạy thử". Nếu game có lỗi ngoặc, sẽ thấy tin nhắn app tự sửa, rồi game chơi được.
+- TESTED: uiTest 279/279, debug 279/279, cổng Termux thật đạt. Chưa LIVE.
 - Còn lại: lời nhắc "vật phải có hướng đi lúc bắt đầu"; bộ chạy mã (Python…).
 
 ## A05.52 (nhánh `claude/ui-chatgpt-20261216`)
