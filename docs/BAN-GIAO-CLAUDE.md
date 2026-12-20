@@ -1,6 +1,11 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.51 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.52 (nhánh `claude/ui-chatgpt-20261216`)
+- A05.51 (mục dưới) cộng một sửa nhỏ: game Gemma thật viết dài 13.940 ký tự, sát giới hạn 14.000 cũ; nay giới hạn 16.000 để game dài không bị bắt sửa vô ích. Thử trọn luồng trong app bằng Gemma thật: tạo game rắn rồi "cho rắn chạy chậm hơn" đều đạt, game chạy được trong Chromium.
+- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt. Chưa GIT-VERIFIED (chờ CI), chưa LIVE.
+- Tín thử theo các bước của A05.51 bên dưới, cài bản 1.3-a05.52.
+
+## A05.51 (nhánh `claude/ui-chatgpt-20261216`)
 - Đêm 20/12, Tín đi ngủ và giao kiểm thử toàn bộ. Claude chạy Gemma 4 E4B thật (cùng tệp với Tín) trên bộ máy C++ của app ở máy phát triển, với lời nhắc thật của app. Tìm và sửa (chi tiết: PROGRESS.md mục A05.51):
   - Game mới luôn bị cắt: game rắn của Gemma dài 3.725 token (378 dòng), A05.50 chỉ cho 2048. Nay ngữ cảnh 8192, tối đa 6144 token mới; viết xong (đóng khối html) thì dừng ngay.
   - Sửa game và vòng tự sửa lỗi không chạy được với Gemma: lời nhắc (tệp đánh số dòng 3.300–5.600 token) cộng phần trả lời vượt ngữ cảnh 4096 cũ; app báo nhầm "Qwen chưa trả lời được". Nay đủ chỗ; quá dài thì báo rõ.

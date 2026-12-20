@@ -8,7 +8,12 @@ import java.io.File
  * write the file → run it → send real errors back → rewrite (small models cannot follow a tool protocol).
  */
 internal object GameStudio {
-    const val MAX_HTML = 14_000
+    /**
+     * The longest game file kept without a "too long" fix. A05.52: 16,000 (was 14,000 from A05.30, a 4096 context). The real
+     * Gemma 4 E4B's snake games were 13,229 and 13,940 characters (378 and 395 lines); numbered for changes, 16,000 characters
+     * (~450 lines) are ~6,900 tokens, which still leaves ~1,300 of the 8192 context for the edits.
+     */
+    const val MAX_HTML = 16_000
     const val MAX_FIXES = 2
     /**
      * Output tokens for one whole file. A05.51: up to 3072 (context 8192): the real Gemma 4 E4B's snake game passed 2048
@@ -446,7 +451,7 @@ internal object GameStudio {
 
     /** Problems found without running the file; [sprites] (A05.41) the studio's picture names, to catch SPRITES.x that does not exist. */
     fun problems(html: String, sprites: Set<String>? = null): List<String> = buildList {
-        if (html.length > MAX_HTML) add("Mã quá dài (${html.length} ký tự), cần gọn hơn dưới 150 dòng.")
+        if (html.length > MAX_HTML) add("Mã quá dài (${html.length} ký tự, tối đa $MAX_HTML): bỏ bớt chú thích, dòng trống và phần lặp lại.")
         val opens = Regex("(?i)<script").findAll(html).count()
         val closes = Regex("(?i)</script\\s*>").findAll(html).count()
         if (opens == 0) add("Thiếu mã JavaScript trong thẻ <script>.")

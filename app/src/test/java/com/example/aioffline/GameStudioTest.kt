@@ -109,6 +109,8 @@ class GameStudioTest {
         assertTrue(GameStudio.problems(game.replace("<script>", "<script src=\"https://cdn.example/p5.js\"></script><script>")).any { "mạng" in it })
         assertTrue(GameStudio.problems("<html><canvas></canvas></html>").any { "JavaScript" in it })
         assertTrue(GameStudio.problems(game + "x".repeat(GameStudio.MAX_HTML)).any { "quá dài" in it })
+        // A05.52: a game a little longer than the real Gemma's snake (13,940 characters) is not "too long" (it was over 14,000).
+        assertTrue(GameStudio.problems(game.replace("let s=0;", "let s=0;" + " ".repeat(15_000))).none { "quá dài" in it })
     }
 
     // A05.38, phone 23:57: the snake game had arrow keys only ("thiếu nút di chuyển"); the AI must write the buttons itself.

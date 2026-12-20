@@ -80,16 +80,24 @@ class RealModelUiTest {
 
     private fun screen(): String = runCatching { compose.onRoot(useUnmergedTree = true).printToString(Int.MAX_VALUE) }.getOrDefault("")
 
-    /** Waits for [done]; meanwhile the screen is written to AXT_OUT/live.txt every 20 s, to follow a long run. */
+    /**
+     * Waits for [done]; meanwhile the saved chat is written to AXT_OUT/live.txt every 20 s, to follow a long run. A05.51: the
+     * screen is read at most every 5 s, and a read that races Compose's layout while the AI streams ("Detected multithreaded
+     * access to SnapshotStateObserver", once after 32 s) is tried again later.
+     */
     private fun waitFor(minutes: Long, done: () -> Boolean) {
         val started = System.nanoTime()
         var shown = 0L
+        var read = 0L
         runCatching {
             compose.waitUntil(minutes * 60_000) {
                 ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
                 val now = System.nanoTime()
-                if (now - shown > 20_000_000_000L) { shown = now; File(out, "live.txt").writeText(screen()) }
-                done()
+                if (now - shown > 20_000_000_000L) {
+                    shown = now
+                    File(out, "live.txt").writeText(File(app.filesDir, "conversations.json").takeIf { it.isFile }?.readText().orEmpty())
+                }
+                if (now - read < 5_000_000_000L) false else { read = now; runCatching(done).getOrDefault(false) }
             }
         }.onFailure { println(screen()); throw it }
         println("waited ${(System.nanoTime() - started) / 1_000_000_000} s")
