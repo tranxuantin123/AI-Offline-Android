@@ -26,8 +26,10 @@ class CommunityChatUiTest {
             compose.waitForIdle()
             compose.onNode(hasSetTextAction()).performTextInput("Tìm kho GitHub để làm game rắn săn mồi")
             compose.onNodeWithContentDescription("Gửi").performClick()
-            compose.waitForIdle()
-            compose.onNodeWithText("bật Internet và GitHub", substring = true).assertExists()
+            // runTurn launches a coroutine. An idle frame may precede the reply in the chat list.
+            val reply = androidx.compose.ui.test.hasText("bật Internet và GitHub", substring = true)
+            compose.waitUntil(10_000) { compose.onAllNodes(reply).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(reply).assertExists()
             compose.onNodeWithText("Xưởng game:", substring = true).assertDoesNotExist()
         }
     }
