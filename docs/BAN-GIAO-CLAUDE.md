@@ -1,5 +1,11 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
 
+## 20/12/2026 · GPT gửi tính năng tham khảo mã cộng đồng trên nền A05.47
+
+- Nhánh dev/gpt/community-research-20261220 tách từ ca7dbb7 để CI chạy cả bản thường và ARM64. Chờ duyệt, chưa phát hành, chưa thử trên RedMagic. Giữ nguyên số phiên bản để Claude chốt khi hợp nhất.
+- Bật Internet và GitHub trong Quyền của AI. Thử nhắn “Tìm và phân tích kho GitHub game rắn săn mồi”. Chạm tên kho hoặc dòng kỹ thuật để đối chiếu. Thử tắt quyền GitHub rồi hỏi lại.
+- Bật AI tự hành và nhắn “Làm game rắn săn mồi”. Kiểm tra gợi ý trong Chat, chơi thử, sửa game và thử lại với “không dùng mạng”. Tìm kiếm chỉ đọc, không chạy mã tải về. Xem mục ngày 20/12 ở cuối PROGRESS.md.
+
 ## A05.29 · Gói thử nghiệm ngày 17/12/2026
 
 - TESTED trên máy phát triển, chưa LIVE trên RedMagic. Nhánh `dev/gpt/a05-29-on-device-20261217` tách từ A05.23 tại `6dba50b`. Xem [cách dùng và nghiệm thu A05.29](A05-29-NHIEM-VU.md).

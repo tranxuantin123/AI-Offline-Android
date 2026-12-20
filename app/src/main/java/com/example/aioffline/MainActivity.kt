@@ -251,8 +251,39 @@ private fun AppRoot(
         status = partial(),
         remainingMs = if (since == 0L) 120_000L else 120_000L - (System.currentTimeMillis() - since)
     )
+    val community = remember { CommunityResearch() }
+
+    /** An explicit lookup never enters an edit/terminal turn. Automatic advice uses the existing opt-in. */
+    suspend fun communityHint(request: String, explicit: Boolean = false, fallback: String = ""): String {
+        fun allowed() = permissions.allows(AiPermission.GITHUB) && permissions.allows(AiPermission.INTERNET) &&
+            (explicit || autoEnabled())
+        fun say(text: String) { messages += ChatMessage(nextMessageId++, text, false, COMMUNITY_SOURCE) }
+        val selected = CodeTopic.detect(request)
+        val topic = selected?.takeUnless { it == CodeTopic.CANVAS } ?: CodeTopic.detect(fallback) ?: selected
+        val problem = when {
+            CodeTopic.localOnly(request) -> "Đã giữ yêu cầu trên máy, không tra GitHub."
+            !allowed() -> "Để tra kho công khai, bật Internet và GitHub trong Cài đặt → Quyền của AI."
+            topic == null -> "Thử “Tìm kho GitHub game rắn săn mồi”, hoặc chọn chủ đề Android Compose, Python, Pygame, game web."
+            !AutoTaskService.connected(appContext) -> "Chưa có mạng để tra GitHub."
+            else -> null
+        }
+        if (problem != null || topic == null) {
+            if (explicit && problem != null) say(problem)
+            return ""
+        }
+        val update = partial()
+        update("Đang tìm và phân tích mã công khai trên GitHub · " + topic.label)
+        val report = try { community.lookup(topic, ::allowed) } finally { update("") }
+        if (report == null || !allowed()) {
+            if (explicit) say("Đã dừng tra cứu vì quyền đã tắt.")
+            return ""
+        }
+        say(report.describe())
+        return report.hint
+    }
+
     suspend fun reference(forTask: String, network: NetworkWindow?): String {
-        if (network == null) return ""
+        if (network == null || CodeTopic.localOnly(forTask)) return ""
         val request = AutoPlan.plan(forTask, project = true) ?: return ""
         val research = network.lookup(request)
         liveText.value = ""
@@ -261,8 +292,10 @@ private fun AppRoot(
         messages += ChatMessage(nextMessageId++, note, false, "AI tự hành")
         return research.hint
     }
-    fun withReference(prompt: String, hint: String): String =
-        if (hint.isEmpty()) prompt else ("Tham khảo: $hint\n" + prompt).take(2000)
+    fun withReference(prompt: String, hint: String, advice: String): String {
+        val base = if (hint.isEmpty()) prompt else ("Tham khảo: $hint\n" + prompt).take(2000)
+        return if (advice.isBlank() || base.length + advice.length + 12 > 2000) base else "Gợi ý: $advice\n" + base
+    }
     val activeService = remember { arrayOfNulls<String>(1) }
     DisposableEffect(Unit) {
         onDispose {
@@ -482,6 +515,7 @@ private fun AppRoot(
         val start = startAt ?: resume?.root ?: localState.path ?: previous?.root ?: "~"
         val automatic = autoEnabled()
         val hint = reference(task, if (automatic) networkWindow() else null)
+        val advice = if (automatic && resume == null) communityHint(task) else ""
         val client = GatewayClient(pairing)
         var approvedTest: Pair<String, String>? = null
         suspend fun allowTest(command: String, root: String): Boolean {
@@ -495,7 +529,7 @@ private fun AppRoot(
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint)) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint, advice)) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
@@ -576,6 +610,7 @@ private fun AppRoot(
         }
         val network = if (autoEnabled()) networkWindow() else null
         val hint = if (expectedCommit == null) reference(question, network) else ""
+        val advice = if (network != null && expectedCommit == null) communityHint(question) else ""
         val workspace = GitHubWorkspace(GitHubClient(githubToken), repo, branch, pinFiles = expectedCommit != null)
         val client = GatewayClient(pairing)
         pendingChanges = null
@@ -584,7 +619,7 @@ private fun AppRoot(
             ask = { prompt ->
                 liveText.value = ""
                 withContext(Dispatchers.IO) {
-                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint)) }
+                    runCatching { HybridAssistant(engine, models(client, coding = true)).reply(question, emptyList(), selectedMode, partial(), withReference(prompt, hint, advice)) }
                         .getOrElse { AssistantReply("Mình gặp lỗi kết nối. Hãy thử lại.", "Cục bộ") }
                 }
             },
@@ -860,12 +895,13 @@ private fun AppRoot(
         val (slug, what) = GameStudio.plan(request, withContext(Dispatchers.IO) { games.list() })
         // A05.46: what the AI learnt from earlier games (its mistakes, the user's reminders and rules, notes from the web).
         val learnt = lessonsFor(LessonKind.GAME, "$request $what", 520)
+        val advice = communityHint(request, fallback = what)
         val used = learnt.lines().count { it.startsWith("- ") }
         messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').take(80)}* chạy ngay trong app (không cần Termux)" +
             (if (used > 0) ", dùng $used kinh nghiệm đã học" else "") + ". Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
         // A05.42: the Xưởng's pictures that fit the game ("rắn săn mồi" → apple…) are named as the ones to use.
         val prefer = drawn + Sprites.relevant("$request $what", art).take(4)
-        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer), learnt), null)
+        buildGame(what, slug, GameStudio.createPrompt(what, Sprites.promptList(art, prefer), gameHints(learnt, advice)), null)
     }
 
     fun startGame(request: String) {
@@ -1005,7 +1041,8 @@ private fun AppRoot(
         persist()
         val names = if (Sprites.wantsArt(change) || "SPRITES" in html) Sprites.promptNames(art) else ""
         runTurn {
-            val learnt = lessonsFor(LessonKind.GAME, change, 360)
+            val learnt = gameHints(lessonsFor(LessonKind.GAME, change, 360),
+                communityHint(change, fallback = slug.replace('-', ' ') + " game"))
             // A05.46 (Tín had to say "ko có nút duy chuyển"): what the user had to ask for, the next games do by themselves.
             if (LearnIntent.complaint(change)) learn(LessonKind.GAME, LessonFrom.USER, change)
             buildGame(change, slug, GameStudio.editPrompt(change, html, names, learnt), html)
@@ -1139,6 +1176,11 @@ private fun AppRoot(
         val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
         if (!restore && !queued) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        if (!restore && !hasAttachment && CodeTopic.asks(question)) {
+            persist()
+            runTurn { communityHint(question, explicit = true) }
+            return
+        }
         val github = onGitHub()
         val projectReady = !restore && projectOn && projectAllowed()
         val terminalReady = agentOn && permissions.allows(AiPermission.RUN_TERMUX)
@@ -1729,6 +1771,7 @@ private fun AppRoot(
         "Bật AI tự hành?",
         if (permissions.paused) "Quyền đang tạm dừng. Mở Quyền của AI để tiếp tục."
         else "Dùng Qwen trên máy, tắt GPT. Tra chủ đề ngắn trên Wikipedia, thêm Wikidata khi chọn đối chiếu. Chỉ đọc liên kết tài liệu được hỗ trợ. " +
+            "Khi có quyền GitHub, AI tìm mẫu công khai theo chủ đề cố định lúc lập trình. Chỉ gửi từ khóa chung. " +
             "Lưu cấu trúc dự án trên máy. Theo dõi bản dựng khi bạn gửi mã A05. Sửa và kiểm thử tệp trên máy cần Termux.\n\n" +
             "AI làm đến khi xong, kể cả khi tắt màn hình; chỉ tự dừng khi 20 phút không có tiến triển hoặc sau 3 giờ. Mất mạng chờ tối đa 2 phút. Bấm Dừng trong Chat hoặc trên thông báo.",
         if (permissions.paused) "Đóng" else "Cho phép và bật",

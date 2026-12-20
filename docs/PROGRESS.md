@@ -913,3 +913,11 @@
 - Nhánh duy nhất có commit riêng là `ai/sua-1712-1727` (app sửa README ngày 17/12, không phải của GPT); vẫn chờ Tín quyết xóa hay giữ.
 - GitHub không có hoạt động mới sau lần đẩy A05.47 (18/12). Drive cũng không có tệp mới của dự án.
 - Kết quả: chưa có gì mới để hợp nhất. Cách GPT gửi việc ghi ở đầu BAN-GIAO-CLAUDE.md.
+
+### 20/12/2026 · Tham khảo mã cộng đồng trong Chat, Xưởng game và dự án
+
+- Bản thử trên nền A05.47. Khi có cả quyền GitHub và Internet, có thể hỏi trực tiếp “Tìm kho GitHub game rắn săn mồi”. AI tự hành tự tra chủ đề hỗ trợ khi tạo hoặc sửa game và khi làm dự án trên máy hoặc GitHub. Không cần đăng nhập GitHub để tra cứu.
+- Chỉ gửi truy vấn có sẵn theo chủ đề, không gửi lời nhắn, tệp hay token. Đọc tối đa hai kho công khai, hai tệp mỗi kho, mỗi tệp tối đa 64 KiB. Lọc liên kết tượng trưng, thư viện đóng gói và đường dẫn bất thường. Giới hạn lượt đọc theo thời gian và lưu kết quả trong RAM 15 phút.
+- Phân tích tĩnh theo mẫu API. Hiện giấy phép nếu GitHub cung cấp, kỹ thuật và liên kết đến dòng tại đúng phiên bản. Chỉ chuyển gợi ý có sẵn trên máy cho mô hình khi đủ chỗ. Không tải cả dự án, sao chép mã vào lời nhắc hay thực thi mẫu. Không thay đổi luồng duyệt sửa tệp.
+- Giới hạn: nhận diện theo từ khóa cho game web, Python, Pygame và Android Compose. Có thể bỏ sót hoặc nhận nhầm kỹ thuật. Không đo tốc độ hoặc chứng minh tính đúng của mã bên ngoài. Hết lượt API hay mất mạng thì vẫn có thể tiếp tục lập trình trên máy.
+- Đã thử cục bộ với dữ liệu lấy từ hai kho công khai kubowania/Nokia3310-Snake và CodeExplainedRepo/Snake-JavaScript (bốn tệp). Nhận diện được hẹn giờ, vẽ ảnh và va chạm. Không đưa tệp mẫu bên ngoài vào kho. Chưa thử trên điện thoại. Xem kết quả CI của nhánh trước khi hợp nhất.
