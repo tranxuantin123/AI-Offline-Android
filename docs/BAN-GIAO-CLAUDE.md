@@ -2,7 +2,7 @@
 
 ## Bản hiện tại: A05.52 (nhánh `claude/ui-chatgpt-20261216`)
 - A05.51 (mục dưới) cộng một sửa nhỏ: game Gemma thật viết dài 13.940 ký tự, sát giới hạn 14.000 cũ; nay giới hạn 16.000 để game dài không bị bắt sửa vô ích. Thử trọn luồng trong app bằng Gemma thật: tạo game rắn rồi "cho rắn chạy chậm hơn" đều đạt, game chạy được trong Chromium.
-- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt. Chưa GIT-VERIFIED (chờ CI), chưa LIVE.
+- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt. GIT-VERIFIED CI run 37 (013e152), APK sha ed36e5fe…, chứng chỉ a420f913…, 1.3-a05.52. Chưa LIVE.
 - Tín thử theo các bước của A05.51 bên dưới, cài bản 1.3-a05.52.
 
 ## A05.51 (nhánh `claude/ui-chatgpt-20261216`)

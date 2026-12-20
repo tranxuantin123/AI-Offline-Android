@@ -1083,7 +1083,8 @@
 - TESTED: uiTest 278/278 (21 bỏ qua có chủ đích), debug 278/278 (41 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest 1.3-a05.51 có chuỗi mới.
   - Lần chạy uiTest đầu có 1 bài trượt chập chờn: LearnChatUiTest.theAiStudiesOnTheWebAndUsesItsNotes (lỗi trạng thái Compose đọc từ luồng nền, trượt sau 0,2 giây, nghi coroutine của bài trước còn chạy). Chạy riêng lại 3 lần: 1 trượt, 2 đạt; chạy lại cả bộ: 278/278. Không liên quan thay đổi A05.51 (cùng loại với AutoUiTest và DrawChatUiTest trước đây). Ghi lại để xử lý sau.
 
-### 20/12 (đêm): A05.52 — game dài của Gemma không bị coi là "quá dài" (TESTED)
+### 20/12 (đêm): A05.52 — game dài của Gemma không bị coi là "quá dài" (TESTED, GIT-VERIFIED)
+- GIT-VERIFIED: CI run 37, commit 013e152. APK 28.736.289 byte, SHA-256 ed36e5fe938bea3baeeeb93f8b4003be2036d75f7f36338df056b1b9bbafd457, chứng chỉ a420f913…, versionName 1.3-a05.52, có libaxt_qwen.so; dex có lời báo mới ("bỏ bớt chú thích, dòng trống") và các chuỗi A05.51. Chưa LIVE.
 - Thử trọn luồng trong app bằng Gemma 4 E4B thật (RealModelUiTest.makeAndEditASnakeGame, bộ máy A05.51 dựng cho máy chủ, Robolectric):
   - "Làm game rắn săn mồi" → "Đã tạo game ran-san-moi · 396 dòng · chạy thử không thấy lỗi" (1.661 giây, trong đó ~16 phút máy chủ bị chia CPU cho lượt thử vẽ chạy cùng lúc; chạy riêng ~11 phút). Robolectric không chạy JavaScript nên phần chạy thử ở đây không có tác dụng; game được kiểm riêng trong Chromium: chạy, đủ 4 nút, không thua ngay (o=0).
   - "cho rắn chạy chậm hơn" → "Đã sửa game ran-san-moi · 396 dòng, sửa 2 chỗ" (140 giây): tốc độ 100 → 150 ms mỗi bước, và mỗi lần ăn mồi chậm đi 5 ms thay vì nhanh lên 2 ms. Chromium: vẫn chạy (o=0). Dòng sửa mất thụt lề (chỉ là hình thức).
@@ -1091,3 +1092,4 @@
 - Game thật của Gemma dài 13.940 ký tự, chỉ dưới giới hạn 14.000 (đặt từ A05.30, khi ngữ cảnh còn 4096) đúng 60 ký tự; game dài hơn chút sẽ bị báo "Mã quá dài … cần gọn hơn dưới 150 dòng" và AI bị bắt sửa vô ích (sửa theo dòng không rút được 400 dòng xuống 150). Nâng giới hạn lên 16.000 ký tự (đánh số dòng ~6.900 token, còn ~1.300 token ngữ cảnh cho phần sửa); lời báo mới: "bỏ bớt chú thích, dòng trống và phần lặp lại".
 - Phiên bản 1.3-a05.52. Bộ chạy mã dời sang A05.53.
 - TESTED: uiTest 278/278 (21 bỏ qua có chủ đích), debug 278/278 (41 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3.
+- Gemma thật vẽ "con kỳ lân" (đúng lời nhắc SVG của app, nhiệt độ 0,7, giới hạn 1500 token): viết xong trong 1.066 token (167 giây trên máy chủ), 18 hình, có ghi chú tên bộ phận, không bị cắt. Hình còn thô: thân và đầu tròn màu vàng nhạt, sừng tối màu, không có bờm; nhìn chưa ra kỳ lân. Giới hạn ở khả năng vẽ của mô hình nhỏ, không phải lỗi app. Với con vật phổ biến, nên dùng thư viện mẫu (A05.45).
