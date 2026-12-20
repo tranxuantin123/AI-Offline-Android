@@ -1038,3 +1038,4 @@
   - RealModelUiTest (mới, chạy khi có mô hình): chạy cả app trên máy phát triển với Gemma thật (chat, Xưởng game, sửa game, tra GitHub rồi làm game, vẽ). Dùng cho đợt kiểm thử toàn bộ đêm 20/12.
   - DrawChatUiTest từng trượt chập chờn (A05.49 và lần chạy đầu A05.50): một bài mất khoảng 6 giây khi chạy riêng, vượt mức chờ 20 giây khi chạy cả bộ trên 4 luồng. Nâng mức chờ lên 60 giây; khi trượt thì in lỗi thật thay vì lỗi "giao diện chưa rảnh".
   - Phiên bản 1.3-a05.50.
+- GIT-VERIFIED: CI run 35 (649ec73), cả 3 job đạt. APK 28.736.289 byte, SHA-256 8091ad6876e56d7afc2f4d62d01218f1aa4590205d3670104cc087cc27603a43, chứng chỉ a420f913…3b1a, versionName 1.3-a05.50, có libaxt_qwen.so. Trong dex có researchedGame, researchReport; không còn chuỗi lời nhắc cũ (kênh suy nghĩ rỗng). Chưa LIVE trên điện thoại.

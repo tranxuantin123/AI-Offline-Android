@@ -4,6 +4,7 @@
 - Sửa hai lỗi trong ảnh 23:25–23:37 của Tín (chi tiết: PROGRESS.md mục A05.50).
   - Gemma 4 E4B không còn viết suy luận tiếng Anh và `<channel|>` ra chat. Nguyên nhân thật: lời nhắc A05.47 theo mẫu cũ (bản 31B) có sẵn kênh suy nghĩ rỗng; mẫu trong chính tệp E4B không có. Claude đã chạy Gemma E4B thật (cùng tệp với Tín) trên bộ máy C++ của app ở máy phát triển: lời nhắc cũ tái hiện đúng lỗi; lời nhắc mới trả lời ngay bằng tiếng Việt. App vẫn lọc phòng hờ nếu mô hình khác còn suy nghĩ.
   - Câu "tìm/tra GitHub … rồi làm game …" giờ chạy trọn: tra GitHub → viết game → chạy thử, tự sửa → lưu → ghi bài học → Báo cáo (nguồn, so sánh, kỹ thuật đã áp dụng kèm số dòng, kết quả chạy thử, số bài học). Câu chỉ tìm kho ("Tìm kho GitHub để làm game…") vẫn chỉ tìm như trước.
+- TESTED: uiTest 268/268, debug 268/268, cổng Termux thật đạt, Gemma E4B thật 2/2. GIT-VERIFIED CI run 35 (649ec73), APK sha 8091ad68…, chứng chỉ a420f913…, 1.3-a05.50. Chưa LIVE.
 - Gợi ý cho Tín thử A05.50:
   1. Cài đặt → Cập nhật ứng dụng → cài 1.3-a05.50.
   2. Hỏi Gemma "Xin chào, bạn là ai?" rồi "Code game rắn săn mồi bằng Python": phải trả lời ngay bằng tiếng Việt, không có đoạn tiếng Anh.
