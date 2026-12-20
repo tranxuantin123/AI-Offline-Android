@@ -15,6 +15,7 @@
   3. Nhắn "Tìm kho GitHub game rắn săn mồi". Chạm tên kho hoặc dòng kỹ thuật để mở GitHub.
   4. Bật AI tự hành, nhắn "Làm game rắn săn mồi". Xem gợi ý trong Chat rồi chơi thử. Thêm "không dùng mạng" thì AI không tra.
   5. Nếu app báo "GitHub đang giới hạn lượt tra cứu": khi không đăng nhập, GitHub cho khoảng 7 chủ đề mới mỗi giờ. Chờ rồi thử lại.
+- Việc chờ Tín: cài A05.48; kiểm SHA-256 tệp Gemma rồi nhập vào ô trò chuyện và so với Qwen3.5-9B (mục A05.47 bên dưới).
 - GPT sửa phần này: CommunityResearch.kt, `communityHint` trong MainActivity.kt. Chạy CommunityResearchTest, CommunityChatUiTest. Tra GitHub thật: `LIVE_GITHUB=1` (CommunityLiveTest).
 - Chi tiết: PROGRESS.md mục A05.48.
 
@@ -42,7 +43,7 @@
   - GPT sửa phần này: EmbeddedModelGateway.kt (QwenArch, GemmaPrompt), GgufInfo.kt, cpp/qwen_jni.cpp. Chạy GemmaTest, EmbeddedModelGatewayTest.
   - CI run 31: job build lỗi một lần ở GameEditUiTest (test chập chờn, không tái hiện được). Đã làm test chắc hơn; run 32 qua hết.
   - Gợi ý cho Tín thử A05.47:
-    1. Tải tệp Q4_K_M (~5,3 GB). Tên tệp đoán trước báo 404 trên máy Tín (20/12). Lệnh mới tự hỏi API Hugging Face lấy tên tệp có thật (ggml-org → unsloth → bartowski); xem PROGRESS.md mục 20/12.
+    1. ĐÃ TẢI (20/12, 22:44): `unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf`, 4,63 GiB, nằm ở Download. Tải tiếp sau một lần đứng; chờ Tín chạy lệnh kiểm SHA-256 (PROGRESS.md mục 20/12).
     2. Cài đặt → Qwen trong ứng dụng → Thay GGUF trò chuyện → chọn tệp. Muốn thử làm game bằng Gemma thì nhập vào ô lập trình; tệp Qwen gốc vẫn ở Download để nhập lại.
     3. Trò chuyện, làm game, so tốc độ và chất lượng với Qwen3.5-9B.
   - Chi tiết: PROGRESS.md mục A05.47.
