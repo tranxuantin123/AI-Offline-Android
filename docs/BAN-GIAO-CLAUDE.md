@@ -1,6 +1,12 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.52 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.53 (nhánh `claude/ui-chatgpt-20261216`) — DEVELOPMENT
+- Game có lỗi cú pháp do thiếu hoặc thừa một dấu ngoặc (như game web dựng từ Python của Gemma thật, lỗi dòng 152): app tự thử thêm/bỏ một dấu } ) ] quanh dòng lỗi, chạy thử từng cách trong sandbox, giữ cách chạy được và báo "App đã tự sửa (một dấu ngoặc), không cần AI." Không được thì AI sửa như cũ.
+- Kiểm trên đúng game lỗi thật: cách đầu tiên sửa được, game chạy tốt trong Chromium. Robolectric không chạy JavaScript nên cần thử trên điện thoại.
+- Cách thử: Chat "Code game rắn săn mồi bằng Python", rồi "chạy thử". Nếu game có lỗi ngoặc, sẽ thấy tin nhắn app tự sửa, rồi game chơi được.
+- Còn lại: lời nhắc "vật phải có hướng đi lúc bắt đầu"; bộ chạy mã (Python…).
+
+## A05.52 (nhánh `claude/ui-chatgpt-20261216`)
 - A05.51 (mục dưới) cộng một sửa nhỏ: game Gemma thật viết dài 13.940 ký tự, sát giới hạn 14.000 cũ; nay giới hạn 16.000 để game dài không bị bắt sửa vô ích. Thử trọn luồng trong app bằng Gemma thật: tạo game rắn rồi "cho rắn chạy chậm hơn" đều đạt, game chạy được trong Chromium.
 - TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt. GIT-VERIFIED CI run 37 (013e152), APK sha ed36e5fe…, chứng chỉ a420f913…, 1.3-a05.52. Chưa LIVE.
 - Tín thử theo các bước của A05.51 bên dưới, cài bản 1.3-a05.52.

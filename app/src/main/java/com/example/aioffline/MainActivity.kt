@@ -868,6 +868,16 @@ private fun AppRoot(
             // A05.41: the pictures the game names are put in for the run (the saved file stays short).
             errors = GameStudio.problems(html, art.map { it.name }.toSet()).ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, Sprites.inject(html, art)) }
             if (attempt == 0) firstErrors = errors.filterNot { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }
+            // A05.53: a bracket missing or extra at the line of a SyntaxError is put right by the app (seconds, no AI round).
+            val syntax = errors.firstOrNull(GameStudio::isSyntaxError)
+            syntax?.let { GameStudio.syntaxRepairs(html, it) }.orEmpty().firstNotNullOfOrNull { candidate ->
+                val found = GameStudio.problems(candidate, art.map { it.name }.toSet())
+                    .ifEmpty { com.example.aioffline.ui.GameSandbox.check(appContext, Sprites.inject(candidate, art)) }
+                (candidate to found).takeIf { found.count(GameStudio::isSyntaxError) < errors.count(GameStudio::isSyntaxError) }
+            }?.let { (candidate, found) ->
+                messages += ChatMessage(nextMessageId++, "Chạy thử thấy lỗi: $syntax\nApp đã tự sửa (một dấu ngoặc), không cần AI.", false, "Xưởng game")
+                html = candidate; errors = found; edits++; fixes++
+            }
             // The page not loading at all is the app's sandbox, not the AI's code: don't spend a fix round on it.
             if (errors.isEmpty() || attempt == GameStudio.MAX_FIXES ||
                 errors.all { it.startsWith(com.example.aioffline.ui.GameSandbox.LOAD_FAILED) }) break

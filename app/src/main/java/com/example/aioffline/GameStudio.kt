@@ -487,6 +487,35 @@ internal object GameStudio {
     const val LOST_AT_ONCE = "Vừa bắt đầu, chưa bấm gì mà game đã thua ngay (chưa tới 1 giây đã hiện chữ thua hoặc \"Chơi lại\"): " +
         "lúc bắt đầu vật phải có sẵn hướng đi (ví dụ rắn đi sang phải, không đứng yên), kiểm tra va chạm với chính nó và vị trí xuất phát."
 
+    /**
+     * A05.53: the real Gemma's Python-to-web snake (414 lines) stopped at "dòng 152: Uncaught SyntaxError", one "}" missing in
+     * its own SPRITES object, and two AI fix rounds did not find it; one "}" at the end of line 151 made it run (Chromium).
+     * The one-character changes at the line of a SyntaxError, for the app to check in the sandbox before an AI round: a "}",
+     * ")" or "]" at the end of the line before or at the start of the line, or one of them taken out of the line.
+     */
+    fun syntaxRepairs(html: String, error: String): List<String> {
+        val at = syntaxError.find(error)?.groupValues?.get(1)?.toIntOrNull() ?: return emptyList()
+        val lines = html.split("\n")
+        if (at < 1 || at > lines.size) return emptyList()
+        val i = at - 1
+        fun with(line: Int, text: String) = lines.toMutableList().also { it[line] = text }.joinToString("\n")
+        val out = LinkedHashSet<String>()
+        val cur = lines[i]
+        val lead = cur.length - cur.trimStart().length
+        for (c in "})]") {
+            if (i > 0) out += with(i - 1, lines[i - 1].trimEnd() + c)
+            out += with(i, cur.substring(0, lead) + c + cur.substring(lead))
+        }
+        for (c in "})]") cur.indexOf(c).takeIf { it >= 0 }?.let { out += with(i, cur.removeRange(it, it + 1)) }
+        out.remove(html)
+        return out.toList()
+    }
+
+    /** "dòng 152: Uncaught SyntaxError: …" from the sandbox check: the line of a syntax error in the game. */
+    private val syntaxError = Regex("""^dòng (\d+): .*SyntaxError""")
+
+    fun isSyntaxError(error: String): Boolean = syntaxError.containsMatchIn(error)
+
     fun pageProblems(probe: String, html: String): List<String> {
         val f = probe.trim('"').split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
         val w = f["w"]?.toIntOrNull() ?: 0

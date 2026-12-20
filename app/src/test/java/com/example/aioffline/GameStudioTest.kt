@@ -19,6 +19,25 @@ class GameStudioTest {
 
     /** A05.50, phone 23:25: a request to study GitHub and then write a game is the studio's whole job. */
     /** A05.50 campaign (real Gemma in the app): the studio said "AI viết game Làm game rắn săn mồi". */
+    @Test fun aMissingBracketAtASyntaxErrorIsAmongTheRepairs() {
+        // The real Gemma's case, small: "}" closing nhan_vat is missing, the sandbox says line 6.
+        val html = "<script>\nconst SPRITES = {\n  ran: {\n    nhan_vat: {\n      w: 2\n};\nlet x = 1;\n</script>"
+        val err = "dòng 6: Uncaught SyntaxError: Unexpected token ';'"
+        val repairs = GameStudio.syntaxRepairs(html, err)
+        assertTrue(GameStudio.isSyntaxError(err))
+        assertTrue(repairs.contains(html.replace("      w: 2\n", "      w: 2}\n")))
+        assertTrue(repairs.contains(html.replace("\n};", "\n}};")))
+        assertTrue(repairs.all { it.length == html.length + 1 || it.length == html.length - 1 })
+        assertFalse(repairs.contains(html))
+        // Only a syntax error with a line in the file.
+        assertTrue(GameStudio.syntaxRepairs(html, "dòng 6: Uncaught ReferenceError: x is not defined").isEmpty())
+        assertTrue(GameStudio.syntaxRepairs(html, "dòng 99: Uncaught SyntaxError: Unexpected end of input").isEmpty())
+        assertFalse(GameStudio.isSyntaxError("dòng 3: Uncaught TypeError: a is null"))
+        // An extra closer can be taken out.
+        val extra = "<script>\nf(1));\n</script>"
+        assertTrue(GameStudio.syntaxRepairs(extra, "dòng 2: Uncaught SyntaxError: Unexpected token ')'").contains("<script>\nf(1);\n</script>"))
+    }
+
     @Test fun theStudioNamesTheGameNotTheRequest() {
         assertEquals("rắn săn mồi", GameStudio.title("Làm game rắn săn mồi"))
         assertEquals("bắn gà có 3 mạng", GameStudio.title("viết cho tôi một trò chơi bắn gà có 3 mạng"))
