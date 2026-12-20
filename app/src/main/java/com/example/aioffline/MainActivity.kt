@@ -1063,7 +1063,9 @@ private fun AppRoot(
         runTurn {
             messages += ChatMessage(nextMessageId++, "Mình tự tạo dự án: *${request.take(80)}* trong Termux (`~`). " +
                 "Mỗi tệp sẽ hiện để anh xem, bấm **Ghi tất cả** nếu muốn AI làm liền một mạch.", false, "Dự án")
-            val task = if (autoEnabled()) AutoPlan.projectTask(request) else ChatIntent.newProjectTask(request)
+            // The project plan shortens the message. Preserve a local-only instruction even at the end.
+            val plan = if (autoEnabled()) AutoPlan.projectTask(request) else ChatIntent.newProjectTask(request)
+            val task = if (CodeTopic.localOnly(request)) "Offline. $plan" else plan
             runProject(task, mode, startAt = "~")
         }
     }

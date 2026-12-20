@@ -41,7 +41,7 @@ class CommunityResearchTest {
         assertNull(CodeTopic.detect("Xin chào"))
         assertFalse(CodeTopic.localOnly("Dùng GitHub để tìm game"))
         assertTrue(CodeTopic.localOnly("Không dùng GitHub"))
-        listOf("offline", "chỉ trên máy", "ko vào mạng", "đừng tra GitHub", "không dùng Internet").forEach {
+        listOf("offline", "chỉ trên máy", "chỉ dùng trên máy", "tắt mạng", "ko vào mạng", "đừng tra GitHub", "không dùng Internet").forEach {
             assertTrue(it, CodeTopic.localOnly("Làm game " + it))
         }
     }

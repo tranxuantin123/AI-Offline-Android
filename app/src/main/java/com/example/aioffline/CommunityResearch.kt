@@ -33,10 +33,10 @@ internal enum class CodeTopic(val label: String, val query: String, words: Strin
     private val pattern = Regex("""\b($words)\b""")
 
     companion object {
-        private val stop = Regex("""\b(offline|ngoai tuyen|chi (dung )?(cuc bo|tren may)|(?:khong|ko|k|dung|khoi|cam)(?: [a-z0-9]+){0,6} (?:mang|web|internet|github|tra cuu|tham khao|tim kiem|online))\b""")
+        private val stop = Regex("""\b(offline|ngoai tuyen|chi ((?:dung|use|chay|lam) )?(cuc bo|tren may)|(?:khong|ko|k|dung|khoi|cam|tat)(?: [a-z0-9]+){0,6} (?:mang|web|internet|github|tra cuu|tham khao|tim kiem|online))\b""")
         fun localOnly(text: String): Boolean {
             // "Dùng GitHub" and "đừng GitHub" would otherwise fold to the same words.
-            val normalized = text.lowercase().replace("dùng", "use")
+            val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFC).replace("dùng", "use")
             return stop.containsMatchIn(ChatIntent.fold(normalized).replace(Regex("""\s+"""), " "))
         }
         fun detect(text: String): CodeTopic? {
