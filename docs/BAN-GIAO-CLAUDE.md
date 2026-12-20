@@ -8,7 +8,7 @@
   - Gemma viết EDIT không có ``` và kèm chỗ sửa lệch ngoặc. App nay đọc được kiểu này và bỏ chỗ sửa làm hỏng ngoặc.
   - Lỗi ẩn từ bản cũ: chạy thử báo lỗi giả "Identifier 'c' has already been declared" với game có biến `c`. Đã sửa.
   - Câu trả lời code dài chạm giới hạn: nay ghi rõ "còn dở". Tiêu đề Xưởng game không lặp chữ.
-- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt, Gemma thật 3/3, game của Gemma chạy thử trong Chromium. Chưa GIT-VERIFIED (chờ CI), chưa LIVE.
+- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt, Gemma thật 3/3, game của Gemma chạy thử trong Chromium. GIT-VERIFIED CI run 36 (6b63894), APK sha 5393bb79…, chứng chỉ a420f913…, 1.3-a05.51. Chưa LIVE.
 - Gợi ý cho Tín thử A05.51:
   1. Cài đặt → Cập nhật ứng dụng → cài 1.3-a05.51.
   2. Nhắn "Làm game rắn săn mồi". Máy phát triển mất khoảng 11 phút để viết và 3 phút để sửa; điện thoại có thể nhanh hoặc chậm hơn. Có thể thấy "Chạy thử thấy lỗi: Vừa bắt đầu…" rồi AI tự sửa. Cuối cùng là "Đã tạo game". Chạm Chơi thử.

@@ -1052,7 +1052,8 @@
 - Đo token Gemma (bộ đếm dùng đúng từ vựng trong tệp): tệp game 7 KB = 2.063 token; lời nhắc sửa đánh số dòng 3.320 token (~2,7 ký tự/token). Ước lượng cũ của app (3 ký tự/token, ngữ cảnh 4096) không đủ cho Gemma.
 - 18:02–20:16 UTC phiên bị treo rồi máy chủ khởi động lại; bài thử đang chạy bị mất, làm lại từ 20:16.
 
-### 20/12 (đêm): A05.51 — Xưởng game đủ chỗ cho Gemma (TESTED)
+### 20/12 (đêm): A05.51 — Xưởng game đủ chỗ cho Gemma (TESTED, GIT-VERIFIED)
+- GIT-VERIFIED: CI run 36, commit 6b63894. APK 28.736.289 byte, SHA-256 5393bb791b76f9e5a6575a06ce121db99edb8b64e3518114117afe0e7251205a, chứng chỉ a420f913…, versionName 1.3-a05.51, có libaxt_qwen.so; dex có các chuỗi mới ("Vừa bắt đầu, chưa bấm gì", "__axtLost", "Yêu cầu quá dài cho AI trong máy", "còn dở", "Mã game quá dài cho AI trong máy"). Chưa LIVE.
 - Bộ máy C++ (qwen_jni.cpp):
   - Ngữ cảnh tối đa 8192 token (trước 4096), mỗi lượt chỉ cấp đúng phần cần (lời nhắc + phần trả lời, làm tròn 256) nên lượt chat ngắn tốn ít RAM hơn trước. Gemma 4 E4B ở 8192 chỉ thêm khoảng 64 MB (chỉ 4/42 lớp giữ toàn bộ khóa/giá trị); Qwen3.5 là kiến trúc lai.
   - Tối đa 6144 token mới (trước 2048). Lần đầu đặt 4096 rồi 3072 cho game mới, nhưng chạy thử Gemma thật (máy chủ, lời nhắc thật "Làm game rắn săn mồi"): tới 3072 token (317 dòng, 11 KB) game vẫn đang viết dở phần điều khiển, nên nâng lên 6144.
