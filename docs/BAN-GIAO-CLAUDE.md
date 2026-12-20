@@ -7,6 +7,8 @@
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
 ## Bản hiện tại: A05.47 (nhánh `claude/ui-chatgpt-20261216`)
+- 20/12, Tín: "Hợp nhất phần gpt". Claude kiểm GitHub: không có PR đang mở; mọi nhánh `gpt/*` và `dev/gpt/*` đã nằm trong nhánh này (PR #4–#8 hợp nhất ngày 16–17/12); GitHub không có hoạt động mới sau 18/12. Chưa có gì mới để hợp nhất.
+  - GPT gửi việc: tạo nhánh `gpt/<việc>-<ngày>` từ `claude/ui-chatgpt-20261216` mới nhất (A05.47, sau eb27d58), đẩy lên, mở PR vào `claude/ui-chatgpt-20261216`. Claude xem mã, hợp nhất, chạy kiểm thử, build và kiểm APK.
 - A05.47 "AI trong app chạy được Gemma 4" (TESTED 248/248, GIT-VERIFIED CI run 32 2fff5eb sha dc271ef2…, chưa LIVE). Tín trả lời "Oke" khi được hỏi có làm hay không.
   - Nạp được GGUF gemma4 (E4B). Lời nhắc khớp mẫu chat chính thức trong llama.cpp, kiểm bằng jinja2. Native thêm BOS. Qwen không đổi.
   - Nhập tệp: đọc kiến trúc ở đầu tệp, từ chối ngay tệp không chạy được (mmproj, Llama…). Cài đặt ghi "Gemma 4 · … GiB".

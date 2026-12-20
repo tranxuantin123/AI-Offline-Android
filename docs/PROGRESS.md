@@ -906,3 +906,10 @@
   - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.47.
   - Có lớp GemmaPrompt và GgufInfo trong dex; libaxt_qwen.so có "gemma4".
   - Chưa LIVE: chưa chạy Gemma thật.
+
+### 20/12: Tín: "Hợp nhất phần gpt"
+- Claude kiểm GitHub: không có PR đang mở (mọi PR của GPT, #4–#8, đã hợp nhất ngày 16–17/12).
+- Mọi nhánh `gpt/*`, `dev/gpt/*` không còn commit nào ngoài `claude/ui-chatgpt-20261216`.
+- Nhánh duy nhất có commit riêng là `ai/sua-1712-1727` (app sửa README ngày 17/12, không phải của GPT); vẫn chờ Tín quyết xóa hay giữ.
+- GitHub không có hoạt động mới sau lần đẩy A05.47 (18/12). Drive cũng không có tệp mới của dự án.
+- Kết quả: chưa có gì mới để hợp nhất. Cách GPT gửi việc ghi ở đầu BAN-GIAO-CLAUDE.md.
