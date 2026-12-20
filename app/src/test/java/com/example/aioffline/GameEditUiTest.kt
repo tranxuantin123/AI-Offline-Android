@@ -58,8 +58,10 @@ class GameEditUiTest {
                 "${it.boundsInRoot} ${it.config}" }, gone)
             compose.onNode(hasSetTextAction()).performTextInput("ko có nút duy chuyển")
             compose.onNodeWithContentDescription("Gửi").performClick()
-            compose.waitForIdle()
-            compose.onNodeWithText("Xưởng game cần Qwen", substring = true).assertExists()
+            // runTurn launches a coroutine. An idle frame may precede the reply in the chat list.
+            val reply = androidx.compose.ui.test.hasText("Xưởng game cần Qwen", substring = true)
+            compose.waitUntil(10_000) { compose.onAllNodes(reply).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(reply).assertExists()
             compose.onNodeWithText("Sửa game: ran-san-moi").assertExists()
         }
     }

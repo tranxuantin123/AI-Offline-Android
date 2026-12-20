@@ -51,7 +51,15 @@ import kotlinx.coroutines.delay
 
 /** [live]: the reply is still being written (long code shows its last lines only). */
 @Composable
-internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
+internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boolean = false, community: Boolean = false) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    // One source per row, only in locally generated reports. Never turn model output into actions.
+    fun sourceLink(row: String): Modifier {
+        if (!community) return Modifier
+        val url = Markdown.inline(row).mapNotNull { it.link }.distinct().singleOrNull()
+            ?.takeIf { it.startsWith("https://github.com/") } ?: return Modifier
+        return Modifier.clickable(onClickLabel = "Xem nguồn trên GitHub") { runCatching { uri.openUri(url) } }
+    }
     val blocks = remember(text) { Markdown.parse(text) }
     val c = LocalChatColors.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -67,7 +75,7 @@ internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boo
                     color = c.text,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                is MdBlock.Paragraph -> Text(styled(block.text, c.codeBackground), style = MaterialTheme.typography.bodyLarge, color = c.text)
+                is MdBlock.Paragraph -> Text(styled(block.text, c.codeBackground), modifier = sourceLink(block.text), style = MaterialTheme.typography.bodyLarge, color = c.text)
                 is MdBlock.ListBlock -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     block.items.forEachIndexed { n, item ->
                         Row {
@@ -76,7 +84,7 @@ internal fun MarkdownView(text: String, modifier: Modifier = Modifier, live: Boo
                                 style = MaterialTheme.typography.bodyLarge, color = c.text,
                                 modifier = Modifier.width(if (block.ordered) 28.dp else 18.dp)
                             )
-                            Text(styled(item, c.codeBackground), style = MaterialTheme.typography.bodyLarge, color = c.text)
+                            Text(styled(item, c.codeBackground), modifier = sourceLink(item), style = MaterialTheme.typography.bodyLarge, color = c.text)
                         }
                     }
                 }

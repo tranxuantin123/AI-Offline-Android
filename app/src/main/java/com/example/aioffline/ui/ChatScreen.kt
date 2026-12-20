@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aioffline.AssistantMode
 import com.example.aioffline.ConnectionState
 import com.example.aioffline.Conversation
+import com.example.aioffline.COMMUNITY_SOURCE
 import com.example.aioffline.Markdown
 import com.example.aioffline.OfflineEngine
 import com.example.aioffline.description
@@ -448,7 +449,7 @@ private fun AssistantMessage(
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Column(Modifier.fillMaxWidth()) {
-        SelectionContainer { MarkdownView(shown) }
+        SelectionContainer { MarkdownView(shown, community = m.source == COMMUNITY_SOURCE) }
         if (shown.length == m.text.length && m.projectActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 PillButton(if (projectOn) "Đã bật AI đọc & sửa" else "Bật AI đọc & sửa dự án", primary = !projectOn, enabled = !projectOn, onClick = onToggleProject)
@@ -469,7 +470,7 @@ private fun AssistantMessage(
         }
         if (shown.length == m.text.length) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                IconButton(onClick = { clipboard.setText(AnnotatedString(Markdown.toPlainText(m.text))); copied = true }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { clipboard.setText(AnnotatedString(if (m.source == COMMUNITY_SOURCE) m.text else Markdown.toPlainText(m.text))); copied = true }, modifier = Modifier.size(36.dp)) {
                     Icon(if (copied) AppIcons.Check else AppIcons.Copy, "Sao chép", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = onSpeak, modifier = Modifier.size(36.dp)) {
