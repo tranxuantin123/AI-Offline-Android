@@ -81,7 +81,7 @@ internal fun PermissionsScreen(settings: PermissionSettings, onChange: (Permissi
                             else if (p == AiPermission.READ_FILES) Text("Kho mã → Trên máy: xem tệp trong Termux", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (p == AiPermission.WRITE_CODE) Text("Lưu tệp sau khi xem khác biệt, có sao lưu", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (p == AiPermission.RUN_TERMUX) Text("Terminal: cần ai-on --allow-run trong Termux", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                            else if (p == AiPermission.GITHUB) Text("Chat: “Tìm kho GitHub game rắn săn mồi”. AI tự hành tự tra khi lập trình nếu có Internet.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            else if (p == AiPermission.GITHUB) Text("Kho mã: xem kho, đọc tệp (chỉ đọc). Chat: “Tìm kho GitHub game rắn săn mồi”; AI tự hành tự tra khi lập trình nếu có Internet.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             else if (!p.available) Text("Chưa khả dụng trong bản này", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
                         Switch(

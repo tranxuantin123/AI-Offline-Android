@@ -252,6 +252,8 @@ private fun AppRoot(
         remainingMs = if (since == 0L) 120_000L else 120_000L - (System.currentTimeMillis() - since)
     )
     val community = remember { CommunityResearch() }
+    /** The report last shown for each topic: a lookup from the cache is not shown again on every game change. */
+    val communityShown = remember { HashMap<CodeTopic, CodeReport>() }
 
     /** An explicit lookup never enters an edit/terminal turn. Automatic advice uses the existing opt-in. */
     suspend fun communityHint(request: String, explicit: Boolean = false, fallback: String = ""): String {
@@ -278,7 +280,9 @@ private fun AppRoot(
             if (explicit) say("Đã dừng tra cứu vì quyền đã tắt.")
             return ""
         }
-        say(report.describe())
+        // Asked for: always shown. Looked up by itself while working: shown once per new result, and not when nothing was read.
+        if (explicit || (communityShown[topic] !== report && report.samples.isNotEmpty())) say(report.describe())
+        communityShown[topic] = report
         return report.hint
     }
 

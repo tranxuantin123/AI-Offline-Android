@@ -1,6 +1,25 @@
-# Bàn giao Claude → GPT / phiên sau — cập nhật 16/12/2026
+# Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
+
+## Bản hiện tại: A05.48 (nhánh `claude/ui-chatgpt-20261216`)
+- 20/12, Tín gửi ảnh ChatGPT báo PR #9 đã xong. Claude hợp nhất PR #9 (b4ac69a), sửa thêm hai chỗ nhỏ, nâng bản 1.3-a05.48.
+  - TESTED: 255/255 JVM, cổng thật 20/20, đọc API GitHub thật đạt. Chưa có kết quả CI, chưa LIVE.
+- Tính năng mới: AI tự tìm và phân tích mã GitHub công khai.
+  - Chat: "Tìm kho GitHub game rắn săn mồi" → 2 kho, kỹ thuật nhận diện được, liên kết đến đúng dòng, gợi ý áp dụng.
+  - AI tự hành tự tra khi làm game, sửa game, làm dự án (cần quyền Internet và GitHub). Cùng kết quả thì không báo lại.
+  - Không gửi lời nhắn, tệp hay token. Không chạy mã tải về. Mô hình chỉ nhận gợi ý viết sẵn trên máy.
+- Claude sửa thêm: mô tả quyền GitHub; khi AI tự tra, cùng kết quả hoặc không đọc được tệp nào thì không báo.
+- Để nguyên (hiếm gặp): "tự tìm hiểu về github …" đi vào tìm kho GitHub, không vào AI tự học.
+- Gợi ý cho Tín thử A05.48:
+  1. Cài đặt → Cập nhật ứng dụng → cài 1.3-a05.48.
+  2. Cài đặt → Quyền của AI: bật Internet và GitHub.
+  3. Nhắn "Tìm kho GitHub game rắn săn mồi". Chạm tên kho hoặc dòng kỹ thuật để mở GitHub.
+  4. Bật AI tự hành, nhắn "Làm game rắn săn mồi". Xem gợi ý trong Chat rồi chơi thử. Thêm "không dùng mạng" thì AI không tra.
+  5. Nếu app báo "GitHub đang giới hạn lượt tra cứu": khi không đăng nhập, GitHub cho khoảng 7 chủ đề mới mỗi giờ. Chờ rồi thử lại.
+- GPT sửa phần này: CommunityResearch.kt, `communityHint` trong MainActivity.kt. Chạy CommunityResearchTest, CommunityChatUiTest. Tra GitHub thật: `LIVE_GITHUB=1` (CommunityLiveTest).
+- Chi tiết: PROGRESS.md mục A05.48.
 
 ## 20/12/2026 · GPT gửi tính năng tham khảo mã cộng đồng trên nền A05.47
+- Đã hợp nhất vào A05.48 (b4ac69a). Ghi chú gốc của GPT bên dưới.
 
 - Nhánh dev/gpt/community-research-20261220 tách từ ca7dbb7 để CI chạy cả bản thường và ARM64. Chờ duyệt, chưa phát hành, chưa thử trên RedMagic. Giữ nguyên số phiên bản để Claude chốt khi hợp nhất.
 - Bật Internet và GitHub trong Quyền của AI. Thử nhắn “Tìm và phân tích kho GitHub game rắn săn mồi”. Chạm tên kho hoặc dòng kỹ thuật để đối chiếu. Thử tắt quyền GitHub rồi hỏi lại.
@@ -12,7 +31,7 @@
 - Chat → + → Nhiệm vụ. Tiếp tục theo mốc cục bộ, đối chiếu web, đề xuất sửa lỗi Actions, bộ nhớ theo dự án, điều chỉnh tải Qwen và hẹn giờ chỉ đọc. Chỉ gửi lên nhánh mới sau khi duyệt. Tác vụ đêm không có công cụ chạy mã.
 - 152/152 bài uiTest trên JVM, 34/34 bài cổng kết nối đạt. APK debug và uiTest lite đã dựng trên máy phát triển. Cần duyệt kết quả CI ARM64, hợp nhất nếu đạt, ký bằng khóa A05 hiện tại rồi thử trên điện thoại.
 
-## Bản hiện tại: A05.47 (nhánh `claude/ui-chatgpt-20261216`)
+## A05.47 (nhánh `claude/ui-chatgpt-20261216`)
 - 20/12, Tín: "Hợp nhất phần gpt". Claude kiểm GitHub: không có PR đang mở; mọi nhánh `gpt/*` và `dev/gpt/*` đã nằm trong nhánh này (PR #4–#8 hợp nhất ngày 16–17/12); GitHub không có hoạt động mới sau 18/12. Chưa có gì mới để hợp nhất.
   - GPT gửi việc: tạo nhánh `gpt/<việc>-<ngày>` từ `claude/ui-chatgpt-20261216` mới nhất (A05.47, sau eb27d58), đẩy lên, mở PR vào `claude/ui-chatgpt-20261216`. Claude xem mã, hợp nhất, chạy kiểm thử, build và kiểm APK.
 - A05.47 "AI trong app chạy được Gemma 4" (TESTED 248/248, GIT-VERIFIED CI run 32 2fff5eb sha dc271ef2…, chưa LIVE). Tín trả lời "Oke" khi được hỏi có làm hay không.

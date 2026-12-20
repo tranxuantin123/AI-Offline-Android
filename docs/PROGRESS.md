@@ -929,3 +929,27 @@
 - Phân tích tĩnh theo mẫu API. Hiện giấy phép nếu GitHub cung cấp, kỹ thuật và liên kết đến dòng tại đúng phiên bản. Chỉ chuyển gợi ý có sẵn trên máy cho mô hình khi đủ chỗ. Không tải cả dự án, sao chép mã vào lời nhắc hay thực thi mẫu. Không thay đổi luồng duyệt sửa tệp.
 - Giới hạn: nhận diện theo từ khóa cho game web, Python, Pygame và Android Compose. Có thể bỏ sót hoặc nhận nhầm kỹ thuật. Không đo tốc độ hoặc chứng minh tính đúng của mã bên ngoài. Hết lượt API hay mất mạng thì vẫn có thể tiếp tục lập trình trên máy.
 - Đã thử cục bộ với dữ liệu lấy từ hai kho công khai kubowania/Nokia3310-Snake và CodeExplainedRepo/Snake-JavaScript (bốn tệp). Nhận diện được hẹn giờ, vẽ ảnh và va chạm. Không đưa tệp mẫu bên ngoài vào kho. Chưa thử trên điện thoại. Xem kết quả CI của nhánh trước khi hợp nhất.
+
+### 20/12: A05.48 — Hợp nhất PR #9 (GPT): tự tìm và phân tích mã GitHub công khai
+- Tín gửi ảnh ChatGPT lúc 22:48: GPT đã mở PR #9 và đề nghị Claude hợp nhất rồi ký APK mới. Cùng với lời dặn trước "Hợp nhất phần gpt", Claude hợp nhất.
+- PR #9: nhánh `dev/gpt/community-research-20261220` tại fccc94e, 4 commit, 10 tệp (+485/−16). Hợp nhất bằng commit b4ac69a (giữ nguyên lịch sử của GPT).
+- Claude xem mã (DEVELOPMENT → TESTED):
+  - An toàn: chỉ gửi truy vấn cố định theo 12 chủ đề, không gửi lời nhắn, tệp hay token. Gọi api.github.com không đăng nhập, không theo chuyển hướng. Kiểm tên kho và đường dẫn tệp. Không chạy mã tải về, không đưa mã ngoài vào lời nhắc, chỉ đưa gợi ý viết sẵn trên máy.
+  - Giới hạn có sẵn: 2 kho, 2 tệp mỗi kho, tệp tối đa 64 KiB, 12 giây mỗi lần tra, nhớ kết quả 15 phút, dừng khi GitHub báo hết lượt.
+- Claude sửa thêm sau khi hợp nhất:
+  - Quyền GitHub: mô tả mới, nêu cả cách hỏi trong Chat và việc AI tự hành tự tra khi lập trình.
+  - AI tự hành tự tra khi làm việc: cùng một kết quả (lấy lại từ bộ nhớ 15 phút) không báo lại mỗi lần sửa game; không báo khi không đọc được tệp nào. Tín hỏi trực tiếp thì luôn hiện.
+  - Phiên bản 1.3-a05.48.
+- Để nguyên (hiếm gặp): câu "tự tìm hiểu về github …" đi vào tìm kho GitHub, không vào AI tự học.
+- Kiểm thử (TESTED):
+  - JVM uiTest có native: 255/255 đạt, 11 bỏ qua. Gồm 7 bài mới của GPT: CommunityResearchTest 6 (dữ liệu mẫu, không dùng mạng), CommunityChatUiTest 1.
+  - Cổng kết nối thật: CodeEdit, ProjectAgent, Terminal 20/20.
+  - testDebugUnitTest: 255/255 đạt, 35 bỏ qua.
+  - APK uiTest có native: có libaxt_qwen.so; dex có CommunityResearch và mô tả quyền mới.
+- Kiểm với API GitHub thật (bài mới CommunityLiveTest, 2 bài, chỉ chạy khi `LIVE_GITHUB=1`; CI bỏ qua):
+  - Máy phát triển chỉ được đọc kho của dự án: proxy của phiên chặn kho khác bằng mã 403. App báo "GitHub đang giới hạn lượt tra cứu" và không bịa kết quả. Bài tra kho cộng đồng vì vậy bị bỏ qua.
+  - Đọc thật kho dự án, nhánh `claude/ui-chatgpt-20261216` (commit d5fa143): lấy commit mới nhất, cây thư mục, 2 tệp Kotlin. Nhận diện 2 kỹ thuật, liên kết trỏ đúng dòng (đã đối chiếu dòng 19 và 158 của AutoResearch.kt). Đạt.
+  - Nhánh `main` không có tệp Kotlin nên báo "Chưa đọc được tệp mã phù hợp": đúng.
+  - Chú ý: nhận diện theo từ khóa, chữ trong chuỗi ký tự cũng được tính (dòng 19 là chuỗi "remember").
+- Giới hạn GitHub khi không đăng nhập (trên điện thoại dùng IP riêng): mỗi lần tra tối đa 1 lượt tìm và 8 lượt đọc. GitHub cho 10 lượt tìm mỗi phút và 60 lượt đọc mỗi giờ, nên khoảng 7 chủ đề mới mỗi giờ. Kết quả được nhớ 15 phút.
+- Chưa LIVE: chưa thử trên RedMagic. Chưa tra kho cộng đồng thật từ máy phát triển (GPT đã thử với hai kho công khai, xem mục trên).
