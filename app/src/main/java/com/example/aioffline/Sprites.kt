@@ -310,7 +310,7 @@ internal object Sprites {
     fun inject(html: String, sprites: List<Sprite>): String {
         val use = used(html, sprites)
         if (use.isEmpty()) return html
-        val at = (Regex("(?i)<head[^>]*>").find(html) ?: Regex("(?i)<html[^>]*>").find(html))?.range?.last?.plus(1) ?: 0
+        val at = GameStudio.headAt(html)
         return html.substring(0, at) + script(use) + html.substring(at)
     }
 

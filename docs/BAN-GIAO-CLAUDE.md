@@ -1,6 +1,11 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.48 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.49 (nhánh `claude/ui-chatgpt-20261216`)
+- 20/12, ảnh 23:14 của Tín: màn Chơi thử trắng, bảng "Chơi lại" bị cắt ở mép trên. Nguyên nhân: game được nạp khi khung còn 0×0. Đã sửa: chỉ nạp khi khung có kích thước; bảng lỗi đè lên game thay vì đẩy game xuống. TESTED 260/260, chưa CI, chưa LIVE.
+- Tín quyết (20/12): "cho nó chạy đc tất cả các loại mã, dung lượng không quan trọng". Claude đang làm A05.50: bộ chạy mã cách ly trong app (Python, JavaScript, TypeScript, SQL, Lua trước; C/C++, Ruby, PHP sau). Kế hoạch: PROGRESS.md mục 20/12.
+- Gợi ý cho Tín thử A05.49: cài bản mới, mở game cũ bằng Chơi thử. Game phải hiện đủ, nền tối, nút ở dưới.
+
+## A05.48 (nhánh `claude/ui-chatgpt-20261216`)
 - 20/12, Tín gửi ảnh ChatGPT báo PR #9 đã xong. Claude hợp nhất PR #9 (b4ac69a), sửa thêm hai chỗ nhỏ, nâng bản 1.3-a05.48.
   - TESTED: 255/255 JVM, cổng thật 20/20, đọc API GitHub thật đạt. GIT-VERIFIED CI run 33 (254c300), APK sha 830100fa…, chứng chỉ a420f913…, 1.3-a05.48. Chưa LIVE.
 - Tính năng mới: AI tự tìm và phân tích mã GitHub công khai.

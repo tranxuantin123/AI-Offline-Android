@@ -89,6 +89,13 @@ internal object GameStudio {
         return s.length <= 40 && play.matches(s)
     }
 
+    /**
+     * A05.49: where a script goes to run before the game's own: after <head>, else after <html>, else after the doctype.
+     * Never in front of the doctype: a page that does not start with it is laid out the old way ("quirks mode").
+     */
+    fun headAt(html: String): Int = (Regex("(?i)<head(?:\\s[^>]*)?>").find(html) ?: Regex("(?i)<html(?:\\s[^>]*)?>").find(html)
+        ?: Regex("(?i)^\\s*<!doctype[^>]*>").find(html))?.range?.last?.plus(1) ?: 0
+
     /** The playable web page in an AI reply (a ```html block with a script or canvas), or null. */
     fun htmlIn(reply: String): String? = fence.findAll(reply)
         .map { it.groupValues[1] to it.groupValues[2].trim() }

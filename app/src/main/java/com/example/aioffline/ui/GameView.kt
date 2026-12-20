@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -78,12 +79,32 @@ internal object GameSandbox {
 
     fun load(web: WebView, html: String) = web.loadDataWithBaseURL(BASE, html, "text/html", "utf-8", null)
 
+    /**
+     * A05.49 (phone 23:14: white screen, "Chơi lại" cut off at the top edge): a game sizes itself from innerWidth and
+     * innerHeight when it starts. Loaded before the view had its size, it saw 0×0: an empty canvas, game over at once,
+     * everything centred on the top edge, a background 0 px tall. Load once the view has been laid out, as [check] does.
+     */
+    fun loadWhenSized(web: WebView, html: String) = whenSized(web) { load(web, html) }
+
+    /** Runs [action] once, as soon as [view] is laid out with a width and a height (at once if it already is). */
+    fun whenSized(view: View, action: () -> Unit) {
+        if (view.width > 0 && view.height > 0) { action(); return }
+        view.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, left: Int, top: Int, right: Int, bottom: Int,
+                                        oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int) {
+                if (right <= left || bottom <= top) return
+                v.removeOnLayoutChangeListener(this)
+                action()
+            }
+        })
+    }
+
     /** A05.39: runs before the game's scripts (check only) to note which elements listen for taps or keys. */
     private const val RECORD = "<script>(function(){var L=window.__axt=[];var a=EventTarget.prototype.addEventListener;" +
         "EventTarget.prototype.addEventListener=function(t,f,o){try{L.push([this,String(t)])}catch(e){}return a.call(this,t,f,o)}})();</script>"
 
     fun recorded(html: String): String {
-        val at = (Regex("(?i)<head[^>]*>").find(html) ?: Regex("(?i)<html[^>]*>").find(html))?.range?.last?.plus(1) ?: 0
+        val at = com.example.aioffline.GameStudio.headAt(html)
         return html.substring(0, at) + RECORD + html.substring(at)
     }
 
@@ -157,17 +178,25 @@ internal fun GameScreen(name: String, html: String, onFix: (List<String>) -> Uni
                 Spacer(Modifier.width(8.dp))
                 PillButton("Đóng", onClick = onDismiss)
             }
-            if (errors.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Text("Lỗi khi chạy: " + errors.first(), style = MaterialTheme.typography.bodySmall,
-                    color = com.example.aioffline.StatusLight.RED.color(), maxLines = 3)
-                PillButton("AI sửa lỗi này", primary = true) { onFix(errors.distinct().take(4)) }
-            }
-            key(reload) {
-                AndroidView(
-                    factory = { ctx -> WebView(ctx).also { web -> GameSandbox.configure(web) { e -> if (e !in errors) errors += e }; GameSandbox.load(web, html) } },
-                    onRelease = { it.destroy() },
-                    modifier = Modifier.fillMaxSize()
-                )
+            // A05.49: the errors lie over the top of the game instead of pushing it down: a game that measured the screen
+            // when it started keeps the size it measured (its buttons at the bottom stay on screen).
+            Box(Modifier.fillMaxSize()) {
+                key(reload) {
+                    AndroidView(
+                        factory = { ctx -> WebView(ctx).also { web -> GameSandbox.configure(web) { e -> if (e !in errors) errors += e }; GameSandbox.loadWhenSized(web, html) } },
+                        onRelease = { it.destroy() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                if (errors.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().background(c.background.copy(alpha = 0.94f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Lỗi khi chạy: " + errors.first(), style = MaterialTheme.typography.bodySmall,
+                        color = com.example.aioffline.StatusLight.RED.color(), maxLines = 3, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    PillButton("AI sửa lỗi này", primary = true) { onFix(errors.distinct().take(4)) }
+                }
             }
         }
     }

@@ -965,3 +965,30 @@
   - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.48, có libaxt_qwen.so.
   - Dex có CommunityResearch và mô tả quyền GitHub mới.
   - PR #9 trên GitHub đã chuyển sang trạng thái đã hợp nhất (b4ac69a).
+
+### 20/12: A05.49 — Chơi thử: nạp game khi khung đã có kích thước
+- Tín gửi ảnh 23:14 kèm lời "Phần chơi tets chưa được tốt": màn Chơi thử trắng, bảng "Chơi lại" bị cắt ở mép trên, 4 nút tròn trắng trên nền trắng.
+- Nguyên nhân:
+  - GameScreen nạp trang ngay lúc tạo WebView, khi khung còn 0×0. Game đọc innerWidth/innerHeight lúc khởi động nên canvas 0×0, rắn chết ngay.
+  - Thân trang cao 0 px nên nền tối không được vẽ, mọi thứ canh giữa quanh mép trên.
+  - Bước kiểm tự động đặt kích thước trước khi nạp, nên game qua kiểm mà vẫn hỏng khi chơi.
+- Tái hiện bằng Chromium (Playwright): nạp ở 1×1 rồi mở rộng ra đúng hình như ảnh của Tín. Nạp đúng kích thước thì game bình thường.
+- Sửa:
+  - Chỉ nạp game khi WebView đã có chiều rộng và chiều cao (`GameSandbox.loadWhenSized`), giống bước kiểm.
+  - Bảng "Lỗi khi chạy" nằm đè lên phần trên của game thay vì đẩy game xuống. Game giữ kích thước đã đo, nút ở dưới không bị cắt.
+  - Mã app chèn vào trang (ảnh của Xưởng, bộ ghi sự kiện khi kiểm) không còn đứng trước `<!DOCTYPE>` khi trang thiếu `<head>`/`<html>`. Trước đây trang khi đó chạy ở chế độ cũ (quirks).
+  - Phiên bản 1.3-a05.49.
+- Kiểm thử (TESTED):
+  - GameViewTest, 3 bài mới: chờ kích thước; chèn sau DOCTYPE; bảng lỗi không làm co khung game. Trả bố cục cũ về thì bài cuối trượt (1593 → 1467 px).
+  - Toàn bộ JVM có native: 260/260 đạt, 13 bỏ qua.
+  - Lần chạy đầu, DrawChatUiTest hết giờ chờ khi máy tải nặng. Chạy riêng đạt 5/5, chạy lại toàn bộ cũng đạt.
+- Chưa LIVE: cần Tín mở lại game bằng Chơi thử trên bản A05.49.
+
+### 20/12: Tín hỏi "Cái này chạy đc mã python không" rồi quyết: "Ok cho nó chạy đc tất cả cac loại mã dung lượng không quang trọng"
+- Hiện tại: Chơi thử chỉ chạy HTML/JavaScript. Python chạy qua Termux (tab Terminal hoặc "Tạo dự án Python"). Game pygame được Xưởng viết lại thành game web.
+- Kế hoạch A05.50 (Claude chọn hướng kỹ thuật):
+  - Bộ chạy mã trong app, không cần mạng hay Termux. Mỗi lần chạy trong một WebView cách ly (WebAssembly, không mạng, không đọc tệp của app), có giới hạn thời gian.
+  - Đợt 1: Python (Pyodide, CPython 3.14), JavaScript, TypeScript, SQL (SQLite), Lua. Đợt 2: C/C++ (clang), Ruby, PHP. Đợt 3: Java…
+  - Nút "Chạy" trên khối mã trong chat, màn kết quả có "AI sửa lỗi này", và lệnh "chạy thử" chạy mã mới nhất.
+  - Không chạy mã trực tiếp trong tiến trình app vì mã sẽ đọc hoặc xóa được mô hình và khóa của app.
+- Đã thử Pyodide 314.0.8 (npm) trong Node: Python 3.14.2, nạp khoảng 2 giây, in tiếng Việt và báo lỗi đúng.
