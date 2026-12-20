@@ -982,13 +982,35 @@
   - GameViewTest, 3 bài mới: chờ kích thước; chèn sau DOCTYPE; bảng lỗi không làm co khung game. Trả bố cục cũ về thì bài cuối trượt (1593 → 1467 px).
   - Toàn bộ JVM có native: 260/260 đạt, 13 bỏ qua.
   - Lần chạy đầu, DrawChatUiTest hết giờ chờ khi máy tải nặng. Chạy riêng đạt 5/5, chạy lại toàn bộ cũng đạt.
+- GIT-VERIFIED (CI run 34, commit 57bfe4d):
+  - Các job build, apk và a05-native đều đạt.
+  - APK phát hành 28.719.905 byte, SHA-256 5f954066b869aed9f606eb53dffdb70d3e4994e18ec6bb6d77da8fdba222a705.
+  - Chứng chỉ a420f913…3b1a, versionName 1.3-a05.49, có libaxt_qwen.so. Dex có GameSandbox.whenSized/loadWhenSized và GameStudio.headAt.
 - Chưa LIVE: cần Tín mở lại game bằng Chơi thử trên bản A05.49.
 
 ### 20/12: Tín hỏi "Cái này chạy đc mã python không" rồi quyết: "Ok cho nó chạy đc tất cả cac loại mã dung lượng không quang trọng"
 - Hiện tại: Chơi thử chỉ chạy HTML/JavaScript. Python chạy qua Termux (tab Terminal hoặc "Tạo dự án Python"). Game pygame được Xưởng viết lại thành game web.
-- Kế hoạch A05.50 (Claude chọn hướng kỹ thuật):
+- Kế hoạch A05.51 (trước ghi là A05.50; A05.50 nay dành cho lỗi Gemma và yêu cầu tra GitHub rồi viết game, xem mục dưới). Claude chọn hướng kỹ thuật:
   - Bộ chạy mã trong app, không cần mạng hay Termux. Mỗi lần chạy trong một WebView cách ly (WebAssembly, không mạng, không đọc tệp của app), có giới hạn thời gian.
   - Đợt 1: Python (Pyodide, CPython 3.14), JavaScript, TypeScript, SQL (SQLite), Lua. Đợt 2: C/C++ (clang), Ruby, PHP. Đợt 3: Java…
   - Nút "Chạy" trên khối mã trong chat, màn kết quả có "AI sửa lỗi này", và lệnh "chạy thử" chạy mã mới nhất.
   - Không chạy mã trực tiếp trong tiến trình app vì mã sẽ đọc hoặc xóa được mô hình và khóa của app.
 - Đã thử Pyodide 314.0.8 (npm) trong Node: Python 3.14.2, nạp khoảng 2 giây, in tiếng Việt và báo lỗi đúng.
+
+### 20/12: ảnh 23:25–23:37 của Tín, phân tích của GPT (ảnh 23:34)
+- Ảnh 23:25 (2 ảnh): Tín dán yêu cầu "Tự tìm và phân tích ít nhất 2 kho mã nguồn mở trên GitHub liên quan đến game nhập vai 2D… tự viết game, chạy thử, phát hiện lỗi và sửa lỗi. Lưu lại kinh nghiệm… Báo cáo kết quả và nguồn tham khảo."
+  - App chỉ hiện báo cáo GitHub "Nhập vai 2D" (fatihturgut/react-tilemaps-examples, error311/vimmonsters-academy), hiện 2 lần, không viết game.
+  - LIVE-VERIFIED: tra GitHub thật chạy trên RedMagic.
+  - Nguyên nhân: `send()` gặp câu đòi tra GitHub (`CodeTopic.asks`) thì chỉ báo cáo rồi dừng. Câu dài hơn 300 ký tự nên `wantsNewGame` cũng không nhận.
+- Ảnh 23:30 và 23:37: Gemma 4 E4B chạy được trên điện thoại (LIVE-VERIFIED: nhập tệp, trả lời; 3 phút 09 giây và 2 phút 52 giây).
+  - Lỗi: in phần suy nghĩ bằng tiếng Anh, rồi ký hiệu `<channel|>`, rồi mới đến câu trả lời tiếng Việt. Ảnh 23:30 bị cắt ở "**Thiết kế".
+  - Nguyên nhân: Gemma vẫn suy nghĩ dù lời nhắc đã đóng sẵn kênh suy nghĩ (giống mẫu chính thức). App chưa lọc phần suy nghĩ và ký hiệu điều khiển. Suy nghĩ ăn hết 512 token nên câu trả lời bị cắt.
+- Ảnh 23:37: sau mã pygame, Tín nhắn "chạy thử". Xưởng báo pygame không chạy được trên điện thoại, viết lại thành game web và tự tra GitHub (epidemian/snake, 2 kỹ thuật). LIVE-VERIFIED: AI tự hành tự tra GitHub khi làm game.
+- GPT (Tín chuyển ảnh 23:34) nêu 3 lỗi: sai công cụ (trả lời bằng Chat thay vì Xưởng game), kiểm thử bằng suy luận thay vì chạy thật, lỗi đầu ra.
+  - Quy trình GPT đề xuất: hiểu yêu cầu → tra GitHub → chia việc → viết, lưu từng tệp → chạy thật → tự sửa, chạy lại → lưu kinh nghiệm, báo cáo.
+  - GPT ưu tiên nâng bộ điều phối tự hành.
+- Claude chọn thứ tự:
+  1. A05.50: lọc suy nghĩ của Gemma, tăng token cho Gemma. Yêu cầu "tra GitHub rồi viết game" vào Xưởng game: tra (hiện báo cáo), viết, chạy thử thật, sửa lỗi, lưu kinh nghiệm, báo cáo nguồn.
+  2. A05.51: bộ chạy mã trong app (mục trên). Python chạy thật trong app; pygame có thể chạy bằng gói pygame-ce của Pyodide, cần kiểm.
+  3. Sau đó: nâng bộ điều phối (chia việc, nhiều tệp, viết tiếp khi hết token).
+
