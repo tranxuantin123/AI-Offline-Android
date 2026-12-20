@@ -924,7 +924,8 @@
   - ggml-org không có tệp Q4_K_M. Lệnh tìm thấy `unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf`.
   - Tệp nặng 4,63 GiB (khoảng 4,97 GB), không phải ~5,3 GB như Claude ước.
   - Lần đầu đứng ở 64% (2,98 GiB, tốc độ 0). Tín bấm Ctrl+C rồi chạy lại lệnh: curl tải tiếp từ byte 3.207.225.344 và đến 100%. Tổng kích thước khớp với máy chủ.
-  - Chưa kiểm SHA-256 (tải tiếp sau khi đứng nên nên kiểm). Claude gửi lệnh so SHA-256 với mã Hugging Face ghi trong tiêu đề `x-linked-etag`; đã chạy thử với dữ liệu giả (đúng, lỗi, không lấy được mã): đúng cả ba.
+  - Claude gửi lệnh so SHA-256 với mã Hugging Face ghi trong tiêu đề `x-linked-etag`; đã chạy thử với dữ liệu giả (đúng, lỗi, không lấy được mã): đúng cả ba.
+  - LIVE-VERIFIED (ảnh Termux 23:13): lệnh in "Tệp đúng". SHA-256 của tệp trên điện thoại khớp mã của Hugging Face, tệp nguyên vẹn dù đã tải tiếp.
   - Chưa nhập vào app, chưa chạy Gemma.
 
 ### 20/12/2026 · Tham khảo mã cộng đồng trong Chat, Xưởng game và dự án
