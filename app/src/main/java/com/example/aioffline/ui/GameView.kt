@@ -125,9 +125,30 @@ internal object GameSandbox {
         "var v=r.width>=16&&r.height>=16&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&s.display!='none'&&s.visibility!='hidden'&&parseFloat(s.opacity)>0.1;" +
         "if(v&&b[i].tagName=='BUTTON'&&s.backgroundColor==rb&&s.borderTopLeftRadius==rr)d++;" +
         "o.push((v?'1':'0')+(handled(b[i])?'1':'0'))}" +
-        "return 'w='+innerWidth+';h='+innerHeight+';b='+o.join(',')+';bg='+bg+';cw='+cw+';d='+d})()"
+        "return 'w='+innerWidth+';h='+innerHeight+';b='+o.join(',')+';bg='+bg+';cw='+cw+';d='+d+';o='+(window.__axtLost||0)})()"
 
-    /** Runs the game off screen for a moment, presses a key and taps, and returns the JavaScript errors seen. */
+    /** A05.51: the page shows a lost game (its text only: a "Game over" drawn on the canvas is not seen). */
+    private const val LOST = "(function(){var t=document.body?document.body.innerText||'':'';return /game\\s*over|thua|kết thúc|chơi lại/i.test(t)})()"
+
+    /**
+     * A05.51 (host run, the real Gemma's snake: it stood still at the start and "bit its tail" 0.2 s after "Bắt Đầu", which
+     * the check never pressed, so the game passed): notes whether a lost game shows already, presses a visible start button
+     * (not an arrow), and taps the canvas as before. Inside a function: the old "var c=…" ran in the page's global scope, so
+     * a game with its own top-level "const c" got a made-up error ("Identifier 'c' has already been declared") to fix.
+     */
+    private const val START = "(function(){try{window.__axtO0=" + LOST + ";" +
+        "var bs=document.querySelectorAll('button,[role=button]');for(var i=0;i<bs.length&&i<20;i++){" +
+        "var r=bs[i].getBoundingClientRect(),s=getComputedStyle(bs[i]),t=(bs[i].innerText||'').trim();" +
+        "if(r.width>0&&r.height>0&&s.display!='none'&&s.visibility!='hidden'&&/bắt đầu|^chơi(?! lại)|start|play/i.test(t)&&!/[◀▲▼▶←↑↓→]/.test(t)){bs[i].click();break}}" +
+        "var c=document.querySelector('canvas')||document.body;c.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:300}));" +
+        "}catch(e){console.error(String(e))}})()"
+
+    /** 0.6 s after the start, before any key or button: lost by now, untouched, is a broken game ([MEASURE] o=1). Then a key. */
+    private const val STEER = "(function(){try{window.__axtLost=(!window.__axtO0&&" + LOST + ")?1:0;" +
+        "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',keyCode:39,bubbles:true}));" +
+        "}catch(e){console.error(String(e))}})()"
+
+    /** Runs the game off screen for a moment, starts it, presses a key and taps, and returns the JavaScript errors seen. */
     suspend fun check(context: Context, html: String, waitMs: Long = 2500): List<String> = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
             val errors = mutableListOf<String>()
@@ -145,13 +166,8 @@ internal object GameSandbox {
             val dm = context.resources.displayMetrics
             web.layout(0, 0, dm.widthPixels.coerceAtLeast(720), (dm.heightPixels - (64 * dm.density).toInt()).coerceAtLeast(1280))
             load(web, recorded(html))
-            handler.postDelayed({
-                if (!done) web.evaluateJavascript(
-                    "try{var c=document.querySelector('canvas')||document.body;" +
-                        "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',keyCode:39,bubbles:true}));" +
-                        "c.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:200,clientY:300}));}catch(e){console.error(String(e))}", null
-                )
-            }, waitMs / 2)
+            handler.postDelayed({ if (!done) web.evaluateJavascript(START, null) }, waitMs / 2)
+            handler.postDelayed({ if (!done) web.evaluateJavascript(STEER, null) }, waitMs / 2 + 600)
             handler.postDelayed({
                 if (!done) web.evaluateJavascript(MEASURE) { probe ->
                     errors += com.example.aioffline.GameStudio.pageProblems(probe ?: "", html)

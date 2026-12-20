@@ -17,9 +17,18 @@ using Model = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using Context = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using Sampler = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
 std::once_flag init;
-constexpr int CTX = 4096;
+// A05.51: up to 8192 (was 4096 for every answer). With Gemma 4 E4B a numbered game file to change is ~3,300 tokens before
+// the answer, and a new game runs past 2048 tokens (host run with the real model: cut mid-code, then the fix and the edit
+// did not fit). Each answer gets the context it needs (prompt + new tokens, in steps of 256), so a short chat now holds
+// less memory than before. At 8192, E4B's cache is small (full keys and values in 4 of 42 layers, ~16 KB a token);
+// Qwen3.5 is hybrid (few attention layers); dense Qwen2.5/Qwen3 7-8B hold 0.5-1.2 GB.
+constexpr int CTX = 8192;
+// New tokens at most (was 2048). 6144: a whole game from Gemma (host run: "Làm game rắn săn mồi" was still mid-code at 3072
+// tokens, 317 lines); an answer stops at its end anyway, and the room the prompt leaves caps it below.
+constexpr int MAX_NEW = 6144;
+constexpr int MIN_NEW = 64;     // a prompt must leave at least this much room for the answer
 constexpr int BATCH = 128;
-constexpr size_t MAX_OUTPUT = 32000;
+constexpr size_t MAX_OUTPUT = 65536;
 constexpr int STALL = 180;   // A05.42: seconds allowed for one new token; a slow phone writes 1-3 tokens a second
 
 void fail(JNIEnv *env, const char *message, const char *kind = "java/lang/IllegalStateException") {
@@ -112,11 +121,12 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         const llama_token bos = arch_of(model) == "gemma4" ? llama_vocab_bos(vocab) : LLAMA_TOKEN_NULL;
         const int lead = bos != LLAMA_TOKEN_NULL ? 1 : 0;
         const int wanted = llama_tokenize(vocab, prompt.data(), n, nullptr, 0, false, true);
-        // A05.30: up to 2048 new tokens so one whole game file fits (chat keeps 512/768 from Kotlin).
-        const int max_new = std::clamp<int>(limit, 1, 2048);
-        if (wanted >= 0 || -wanted + lead > CTX - max_new) {
+        if (wanted >= 0 || -wanted + lead > CTX - MIN_NEW) {
             fail(env, "Prompt exceeds context", "java/lang/IllegalArgumentException"); return nullptr;
         }
+        // A05.30: a whole game file in one answer. A05.51: the answer gets the room the prompt leaves (it used to fail when
+        // prompt + limit passed the context, which the app showed as a model error).
+        const int max_new = std::min(std::clamp<int>(limit, 1, MAX_NEW), CTX - (-wanted + lead));
         std::vector<llama_token> tokens(-wanted + lead);
         if (lead) tokens[0] = bos;
         const int written = llama_tokenize(vocab, prompt.data(), n, tokens.data() + lead, tokens.size() - lead, false, true);
@@ -126,7 +136,7 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
         // after that only a stall stops it: STALL seconds without a new token.
         Deadline deadline = Clock::now() + std::chrono::seconds(std::clamp(120 + count / 4, 300, 900));
         auto cp = llama_context_default_params();
-        cp.n_ctx = CTX;
+        cp.n_ctx = std::min(CTX, (count + max_new + 255) / 256 * 256);
         cp.n_batch = cp.n_ubatch = BATCH;
         cp.n_threads = cp.n_threads_batch = std::clamp<int>(threads, 1, 6);
         cp.offload_kqv = false;
@@ -161,9 +171,8 @@ Java_com_example_aioffline_QwenNative_generate(JNIEnv *env, jobject, jlong handl
                 piece.resize(-len);
                 len = llama_token_to_piece(vocab, token, piece.data(), piece.size(), 0, false);
             }
-            if (len < 0 || output.size() + static_cast<size_t>(len) > MAX_OUTPUT) {
-                fail(env, "Output limit"); return nullptr;
-            }
+            if (len < 0) { fail(env, "Bad token"); return nullptr; }
+            if (output.size() + static_cast<size_t>(len) > MAX_OUTPUT) break;   // A05.51: keep what was written
             output.append(piece.data(), len);
             if (on_text) {
                 jbyteArray so_far = env->NewByteArray(output.size());

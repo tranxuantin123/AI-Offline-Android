@@ -12,6 +12,11 @@ class EmbeddedModelGatewayTest {
         }
     }
     private val turns = listOf(Turn("user", "Xin chào"))
+    private object NoMemory : AnswerMemory {
+        override fun get(key: String): String? = null
+        override fun put(key: String, answer: String) = true
+        override fun remove(key: String) = true
+    }
 
     @Test fun embeddedOfflineNeverCallsRemote() {
         val remote = Remote()
@@ -29,6 +34,19 @@ class EmbeddedModelGatewayTest {
         assertTrue(called)
         assertTrue(remote.calls.isEmpty())
         assertEquals("AI trong ứng dụng", gateway.localSource)
+    }
+
+    /** A05.50 campaign: an answer cut at its length limit says so in the chat (the real Gemma's Python snake). */
+    @Test fun aCutAnswerIsMarked() {
+        val gateway = EmbeddedModelGateway(Remote(), EmbeddedInference { _, _, _ -> ModelResult("```python\nimport pygame", cut = true) }, true, true)
+        val reply = HybridAssistant(OfflineEngine(NoMemory), gateway)
+            .reply("Code game rắn bằng Python", emptyList(), AssistantMode.OFFLINE)
+        assertEquals("```python\nimport pygame", reply.text)
+        assertTrue(reply.cut)
+        assertTrue(AssistantReply.CUT_NOTE.contains("còn dở"))
+        val whole = EmbeddedModelGateway(Remote(), EmbeddedInference { _, _, _ -> ModelResult("Xong.") }, true, true)
+        assertFalse(HybridAssistant(OfflineEngine(NoMemory), whole)
+            .reply("Chào", emptyList(), AssistantMode.OFFLINE).cut)
     }
 
     @Test fun failureIsNotSilentlySentToTermux() {

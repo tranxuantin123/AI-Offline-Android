@@ -11,3 +11,5 @@ __pycache__/
 
 .deps/
 **/.cxx/
+# Host builds of the app engine for opt-in real-model tests (RealModelUiTest); never committed.
+app/src/test*/jniLibs/

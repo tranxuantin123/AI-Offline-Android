@@ -28,7 +28,7 @@ class NativeModelLiveTest {
     private val gguf = System.getenv("AXT_GGUF")
 
     /** Runs one chat turn as the app does; (what native wrote, what the chat showed while it wrote, what it shows at the end). */
-    private fun turn(question: String, tokens: Int? = null): Triple<String, List<String>, String> {
+    private fun turn(question: String, tokens: Int? = null, stopAfter: Int = Int.MAX_VALUE): Triple<String, List<String>, String> {
         System.load(lib)
         val handle = QwenNative.load(gguf)
         assertNotEquals("the model did not load", 0L, handle)
@@ -38,7 +38,7 @@ class NativeModelLiveTest {
             val started = System.nanoTime()
             val bytes = QwenNative.generate(handle, QwenArch.prompt(listOf(Turn("user", question)), arch).toByteArray(Charsets.UTF_8),
                 Runtime.getRuntime().availableProcessors().coerceIn(1, 6), tokens ?: QwenArch.tokens(arch, QwenPrompt.isCoding(question), null), 0f) {
-                shown += QwenArch.visible(Utf8.complete(it), arch); true
+                shown += QwenArch.visible(Utf8.complete(it), arch); shown.size < stopAfter
             }
             val raw = Utf8.complete(bytes)
             println("[$arch] ${(System.nanoTime() - started) / 1_000_000_000} s, ${bytes.size} bytes\n--- raw ---\n$raw\n--- end ---")
@@ -73,5 +73,22 @@ class NativeModelLiveTest {
         assumeTrue("set AXT_HOST_LIB and AXT_GGUF", lib != null && gguf != null)
         val answer = answersAtOnce("Xin chào, bạn là ai?")
         assertTrue(answer, "A XT AI" in answer)
+    }
+
+    /**
+     * A05.51 (host run: "cho rắn chạy chậm hơn" on a 200-line game failed at once): a numbered game file to change, ~3,300
+     * Gemma tokens, asked with more new tokens than the context has left (the 4096 limit). Native answers within the room
+     * instead of refusing the prompt.
+     */
+    @Test fun aLongPromptGetsTheRoomThatIsLeft() {
+        assumeTrue("set AXT_HOST_LIB and AXT_GGUF", lib != null && gguf != null)
+        // 100 such lines: ~5,100 Gemma tokens numbered, ~5,600 with the edit rules (counted with the GGUF's own vocab);
+        // more than the old 4096 context on its own, less than 8192 (150 lines, ~8,400, is refused as too long).
+        val game = (1..100).joinToString("\n") { "        if (snake[$it].x === food.x && snake[$it].y === food.y) { score += $it; speed = Math.max(60, speed - 2); }" }
+        val prompt = GameStudio.editPrompt("cho rắn chạy chậm hơn", "<!DOCTYPE html><html><body><canvas></canvas><script>\n$game\n</script></body></html>")
+        assertTrue(prompt.length > 12_000)
+        // Once it writes, the point is made: stop after 40 tokens (a whole answer takes minutes here).
+        val (raw, shown, _) = turn(prompt, QwenArch.MAX_NEW, stopAfter = 40)
+        assertTrue(raw, raw.isNotBlank() && shown.size in 1..40)
     }
 }

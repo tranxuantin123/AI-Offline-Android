@@ -1,6 +1,22 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.50 (nhánh `claude/ui-chatgpt-20261216`)
+## Bản hiện tại: A05.51 (nhánh `claude/ui-chatgpt-20261216`)
+- Đêm 20/12, Tín đi ngủ và giao kiểm thử toàn bộ. Claude chạy Gemma 4 E4B thật (cùng tệp với Tín) trên bộ máy C++ của app ở máy phát triển, với lời nhắc thật của app. Tìm và sửa (chi tiết: PROGRESS.md mục A05.51):
+  - Game mới luôn bị cắt: game rắn của Gemma dài 3.725 token (378 dòng), A05.50 chỉ cho 2048. Nay ngữ cảnh 8192, tối đa 6144 token mới; viết xong (đóng khối html) thì dừng ngay.
+  - Sửa game và vòng tự sửa lỗi không chạy được với Gemma: lời nhắc (tệp đánh số dòng 3.300–5.600 token) cộng phần trả lời vượt ngữ cảnh 4096 cũ; app báo nhầm "Qwen chưa trả lời được". Nay đủ chỗ; quá dài thì báo rõ.
+  - Chạy thử không thấy game thua ngay khi bắt đầu (rắn của Gemma đứng yên rồi tự cắn đuôi). Nay app bấm nút "Bắt đầu" và bắt lỗi này để AI sửa. Gemma thật sửa đúng.
+  - Gemma viết EDIT không có ``` và kèm chỗ sửa lệch ngoặc. App nay đọc được kiểu này và bỏ chỗ sửa làm hỏng ngoặc.
+  - Lỗi ẩn từ bản cũ: chạy thử báo lỗi giả "Identifier 'c' has already been declared" với game có biến `c`. Đã sửa.
+  - Câu trả lời code dài chạm giới hạn: nay ghi rõ "còn dở". Tiêu đề Xưởng game không lặp chữ.
+- TESTED: uiTest 278/278, debug 278/278, cổng Termux thật đạt, Gemma thật 3/3, game của Gemma chạy thử trong Chromium. Chưa GIT-VERIFIED (chờ CI), chưa LIVE.
+- Gợi ý cho Tín thử A05.51:
+  1. Cài đặt → Cập nhật ứng dụng → cài 1.3-a05.51.
+  2. Nhắn "Làm game rắn săn mồi". Máy phát triển mất khoảng 11 phút để viết và 3 phút để sửa; điện thoại có thể nhanh hoặc chậm hơn. Có thể thấy "Chạy thử thấy lỗi: Vừa bắt đầu…" rồi AI tự sửa. Cuối cùng là "Đã tạo game". Chạm Chơi thử.
+  3. Nhắn "cho rắn chạy chậm hơn" để thử sửa game.
+  4. Hỏi "Code game rắn săn mồi bằng Python": trả lời dài hơn trước; nếu chạm giới hạn, cuối câu ghi "còn dở".
+- GPT sửa phần này: qwen_jni.cpp (CTX, MAX_NEW), EmbeddedModels.inferWhile (done, cut, TOO_LONG), GameStudio.kt (tokensFor, wholeFileDone, lineEdits, wellFormed, LOST_AT_ONCE, title), GameView.kt (GameSandbox: START, STEER, LOST). Chạy GameStudioTest, GemmaTest, EmbeddedModelGatewayTest; Gemma thật: NativeModelLiveTest, RealModelUiTest (cách dựng ghi trong tệp).
+
+## A05.50 (nhánh `claude/ui-chatgpt-20261216`)
 - Sửa hai lỗi trong ảnh 23:25–23:37 của Tín (chi tiết: PROGRESS.md mục A05.50).
   - Gemma 4 E4B không còn viết suy luận tiếng Anh và `<channel|>` ra chat. Nguyên nhân thật: lời nhắc A05.47 theo mẫu cũ (bản 31B) có sẵn kênh suy nghĩ rỗng; mẫu trong chính tệp E4B không có. Claude đã chạy Gemma E4B thật (cùng tệp với Tín) trên bộ máy C++ của app ở máy phát triển: lời nhắc cũ tái hiện đúng lỗi; lời nhắc mới trả lời ngay bằng tiếng Việt. App vẫn lọc phòng hờ nếu mô hình khác còn suy nghĩ.
   - Câu "tìm/tra GitHub … rồi làm game …" giờ chạy trọn: tra GitHub → viết game → chạy thử, tự sửa → lưu → ghi bài học → Báo cáo (nguồn, so sánh, kỹ thuật đã áp dụng kèm số dòng, kết quả chạy thử, số bài học). Câu chỉ tìm kho ("Tìm kho GitHub để làm game…") vẫn chỉ tìm như trước.

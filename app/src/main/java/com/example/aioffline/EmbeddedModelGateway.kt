@@ -64,11 +64,15 @@ internal object QwenArch {
     /** What the user sees of the model's output so far (A05.50: Gemma's thinking is left out). */
     fun visible(raw: String, arch: String): String = if (gemma(arch)) GemmaPrompt.answer(raw) else raw.trim()
     /**
-     * New tokens for one answer: [maxTokens] when asked (Xưởng game, up to the native 2048), else 768 for coding, 512 for
-     * chat. A05.50: Gemma gets 1024/768 (phone 23:30: its answer was cut at 512 tokens).
+     * New tokens for one answer: [maxTokens] when asked (Xưởng game, up to the native 6144), else 768 for coding, 512 for
+     * chat. A05.50: Gemma gets 768 for chat (phone 23:30: its answer was cut at 512 tokens). A05.51: 2048 for coding (the
+     * real E4B's Python snake was cut at 1024, mid-code; the context is 8192 now).
      */
     fun tokens(arch: String, coding: Boolean, maxTokens: Int?): Int =
-        maxTokens?.coerceIn(64, 2048) ?: if (gemma(arch)) (if (coding) 1024 else 768) else if (coding) 768 else 512
+        maxTokens?.coerceIn(64, MAX_NEW) ?: if (gemma(arch)) (if (coding) 2048 else 768) else if (coding) 768 else 512
+    /** The native limits (qwen_jni.cpp): context and new tokens. */
+    const val CONTEXT = 8192
+    const val MAX_NEW = 6144
 }
 
 /** Qwen2.5-Coder, Qwen3 and Qwen3.5 use ChatML. Escape control-token spellings in untrusted chat text.

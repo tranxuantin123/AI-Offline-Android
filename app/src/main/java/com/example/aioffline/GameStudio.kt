@@ -10,8 +10,16 @@ import java.io.File
 internal object GameStudio {
     const val MAX_HTML = 14_000
     const val MAX_FIXES = 2
-    /** Output tokens for one whole file (the native limit is 2048; context 4096). */
-    fun tokensFor(prompt: String): Int = (3800 - prompt.length / 3).coerceIn(600, 2048)
+    /**
+     * Output tokens for one whole file. A05.51: up to 3072 (context 8192): the real Gemma 4 E4B's snake game passed 2048
+     * tokens and was cut mid-code. A model that is done earlier stops by itself; native also keeps it inside the context.
+     */
+    /**
+     * New tokens for a whole file: what the context leaves after the prompt (about 3 characters a token), at most the native
+     * 6144. A05.51: Gemma's snake was still mid-code at 3072 tokens (host run, 317 lines); the answer stops when the file is
+     * done ([wholeFileDone]), so a high cap costs nothing on a short game.
+     */
+    fun tokensFor(prompt: String): Int = (QwenArch.CONTEXT - 300 - prompt.length / 3).coerceIn(600, QwenArch.MAX_NEW)
 
     fun isGame(request: String): Boolean =
         Regex("""\b(game|games|tro choi|trochoi)\b""").containsMatchIn(ChatIntent.fold(request))
@@ -147,6 +155,18 @@ internal object GameStudio {
             if (phrase.isNotEmpty() && !unnamed("game $phrase")) out += phrase to made
         }
         return out
+    }
+
+    /**
+     * The game's name for the chat: "Làm game rắn săn mồi" → "rắn săn mồi" (A05.50 campaign: the studio said "AI viết game
+     * Làm game rắn săn mồi"), "game nhập vai 2D" or a kind's description ("nhập vai 2D: bản đồ…") → "nhập vai 2D".
+     */
+    fun title(what: String): String {
+        val head = what.substringBefore(':').trim()
+        val folded = ChatIntent.fold(head)
+        if (folded.startsWith("game ")) return head.substring(5).trim().take(80)
+        val names = gameNames(head)
+        return ((names.firstOrNull { it.second } ?: names.firstOrNull())?.first ?: head).take(80)
     }
 
     private val buildVerb = Regex("""\b(lam|tao|viet|xay dung|code|build|make|thiet ke)\b(?=.*\b(game|games|tro choi|trochoi)\b)""")
@@ -301,8 +321,11 @@ internal object GameStudio {
     fun improvePrompt(change: String, html: String, art: String = ""): String =
         "Đây là trò chơi hiện tại. Sửa theo yêu cầu: \"${change.take(200)}\". Giữ phần còn lại chạy được. $RULES\n$LOOK\n${extra(art)}$ANSWER\n```html\n$html\n```"
 
-    /** Output tokens for line edits: far fewer than a whole file. */
-    fun editTokens(prompt: String): Int = (3800 - prompt.length / 3).coerceIn(300, 1200)
+    /**
+     * Output tokens for line edits: far fewer than a whole file. A05.51: up to 1600; with Gemma a numbered 200-line game is
+     * ~3,300 tokens, which with 796 more did not fit the old 4096 context ("cho rắn chạy chậm hơn" failed at once).
+     */
+    fun editTokens(prompt: String): Int = (QwenArch.CONTEXT - 300 - prompt.length / 3).coerceIn(300, 1600)
 
     data class LineEdit(val from: Int, val to: Int, val lines: List<String>)
     data class Revision(val html: String, val edits: Int)
@@ -310,14 +333,56 @@ internal object GameStudio {
     private val editBlock = Regex("""(?m)^[ \t*#>-]*(?:EDIT|SỬA|SUA)\s+(?:dòng\s+|dong\s+)?(\d{1,4})(?:\s*[-–]\s*(\d{1,4}))?[^\n]*\n\s*```[\w+-]*[ \t]*\r?\n([\s\S]*?)```""")
     private val numberPrefix = Regex("""^\s{0,3}\d{1,4}\| """)
 
-    /** "EDIT 12-14" + ```…``` blocks in a reply (line numbers the model copied from the prompt are taken off). */
-    fun lineEdits(reply: String): List<LineEdit> = editBlock.findAll(reply).map { m ->
-        val from = m.groupValues[1].toInt()
-        val to = m.groupValues[2].toIntOrNull() ?: from
-        val body = m.groupValues[3].trimEnd('\n', '\r', ' ').split("\n").map { it.trimEnd('\r') }
-        val lines = body.map { it.replace(numberPrefix, "") }
-        LineEdit(from, to, if (lines.size == 1 && lines[0].isEmpty()) emptyList() else lines)
-    }.toList()
+    /**
+     * "EDIT 12-14" + ```…``` blocks in a reply (line numbers the model copied from the prompt are taken off). A05.51: with no
+     * such block, "EDIT 12-14" and the lines after it up to the next EDIT (the real Gemma's fix came without ```).
+     */
+    fun lineEdits(reply: String): List<LineEdit> {
+        val fenced = editBlock.findAll(reply).map { m ->
+            val from = m.groupValues[1].toInt()
+            val to = m.groupValues[2].toIntOrNull() ?: from
+            val body = m.groupValues[3].trimEnd('\n', '\r', ' ').split("\n").map { it.trimEnd('\r') }
+            val lines = body.map { it.replace(numberPrefix, "") }
+            LineEdit(from, to, if (lines.size == 1 && lines[0].isEmpty()) emptyList() else lines)
+        }.toList()
+        if (fenced.isNotEmpty()) return fenced
+        val lines = reply.split("\n").map { it.trimEnd('\r') }
+        val heads = lines.indices.filter { editHead.matches(lines[it]) }
+        return heads.mapIndexed { k, at ->
+            val m = editHead.find(lines[at])!!
+            val from = m.groupValues[1].toInt()
+            val body = lines.subList(at + 1, heads.getOrElse(k + 1) { lines.size })
+                .filterNot { it.trimStart().startsWith("```") }.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }
+            LineEdit(from, m.groupValues[2].toIntOrNull() ?: from, body.map { it.replace(numberPrefix, "") })
+        }
+    }
+    private val editHead = Regex("""[ \t*#>-]*(?:EDIT|SỬA|SUA)\s+(?:dòng\s+|dong\s+)?(\d{1,4})(?:\s*[-–]\s*(\d{1,4}))?[^\n]*""")
+
+    /** Net "(", "[" and "{" left open by [lines] (strings and comments are counted too: rare in game code, and both sides alike). */
+    private fun brackets(lines: List<String>): IntArray {
+        val open = IntArray(3)
+        for (line in lines) for (ch in line) when (ch) {
+            '(' -> open[0]++; ')' -> open[0]--; '[' -> open[1]++; ']' -> open[1]--; '{' -> open[2]++; '}' -> open[2]--
+        }
+        return open
+    }
+
+    /**
+     * A05.51: the edits that keep the file's brackets as they are, or bring them closer to closed (a fix for a missing "}").
+     * The real Gemma, asked to fix its snake, sent the right two lines plus "EDIT 326-326" with a whole new keydown handler
+     * for that one line: applied, the old handler's body would stay below it and the file would not run.
+     */
+    fun wellFormed(base: String, edits: List<LineEdit>): List<LineEdit> {
+        val lines = base.split("\n")
+        val file = brackets(lines)
+        val before = file.sumOf { kotlin.math.abs(it) }
+        return edits.filter { e ->
+            if (e.from < 1 || e.to < e.from || e.to > lines.size) return@filter true   // applyEdits refuses the set
+            val old = brackets(lines.subList(e.from - 1, e.to))
+            val new = brackets(e.lines)
+            old.contentEquals(new) || (0..2).sumOf { kotlin.math.abs(file[it] - old[it] + new[it]) } < before
+        }
+    }
 
     /** Applies [edits] (from the bottom up); null when one is out of the file or they overlap. */
     fun applyEdits(html: String, edits: List<LineEdit>): String? {
@@ -338,12 +403,30 @@ internal object GameStudio {
      */
     fun revise(reply: String, base: String?): Revision? {
         if (base != null) {
-            val edits = lineEdits(reply)
-            if (edits.isNotEmpty()) return applyEdits(base, edits)?.let { Revision(it, edits.size) }
+            val found = lineEdits(reply)
+            if (found.isNotEmpty()) {
+                val edits = wellFormed(base, found)
+                return if (edits.isEmpty()) null else applyEdits(base, edits)?.let { Revision(it, edits.size) }
+            }
             return extract(reply)?.takeIf { Regex("(?i)<html|<!doctype").containsMatchIn(it) }?.let { Revision(it, 0) }
         }
         return extract(reply)?.let { Revision(it, 0) }
     }
+
+    /** A05.51: prompts whose answer is one whole file (new game, whole file again), not line edits. */
+    fun wholeFile(prompt: String): Boolean = ANSWER in prompt
+
+    /**
+     * A05.51: a whole-file answer is done once its ```html block is closed after </html>. Nothing after it is used, and on
+     * the phone every token costs time, so the writing stops there.
+     */
+    fun wholeFileDone(text: String): Boolean {
+        val open = text.indexOf("```html", ignoreCase = true)
+        if (open < 0) return false
+        val end = htmlEnd.find(text, open + 7) ?: return false
+        return text.indexOf("```", end.range.last + 1) >= 0
+    }
+    private val htmlEnd = Regex("(?i)</html\\s*>")
 
     /** The HTML file in a reply: a ```html block (even if cut off), else the text from <!DOCTYPE/<html to </html>. */
     fun extract(reply: String): String? {
@@ -392,12 +475,20 @@ internal object GameStudio {
      * buttons (V on screen, H reacts to a tap) for games steered by keys; A05.40 the look (bg page background set, cw canvas
      * width in % of the screen, d buttons still in the browser's default grey look) for every game.
      */
+    /**
+     * A05.51 (host run with the real Gemma: its snake stood still at the start, so 0.2 s after "Bắt Đầu" it "bit its tail"):
+     * the sandbox saw the game lost 0.6 s after starting it, before any key or button.
+     */
+    const val LOST_AT_ONCE = "Vừa bắt đầu, chưa bấm gì mà game đã thua ngay (chưa tới 1 giây đã hiện chữ thua hoặc \"Chơi lại\"): " +
+        "lúc bắt đầu vật phải có sẵn hướng đi (ví dụ rắn đi sang phải, không đứng yên), kiểm tra va chạm với chính nó và vị trí xuất phát."
+
     fun pageProblems(probe: String, html: String): List<String> {
         val f = probe.trim('"').split(';').mapNotNull { it.split('=', limit = 2).takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] } }.toMap()
         val w = f["w"]?.toIntOrNull() ?: 0
         val h = f["h"]?.toIntOrNull() ?: 0
         if (w < 100 || h < 100) return emptyList()      // the page was not laid out: nothing measured
         val out = mutableListOf<String>()
+        if (f["o"] == "1") out += LOST_AT_ONCE
         if (steers.containsMatchIn(html)) {
             val buttons = f["b"].orEmpty().split(',').filter { it.length == 2 }
             val shown = buttons.filter { it[0] == '1' }

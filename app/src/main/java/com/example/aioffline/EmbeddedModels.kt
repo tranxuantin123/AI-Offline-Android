@@ -52,6 +52,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         private const val MIN_BYTES = 1024L * 1024
         private const val HEADROOM = 1024L * 1024 * 1024 // free storage after importing a GGUF
         const val STOPPED = "Đã dừng."
+        val TOO_LONG = "Yêu cầu quá dài cho AI trong máy (vượt ${QwenArch.CONTEXT} token ngữ cảnh). Hãy rút gọn hoặc chia nhỏ yêu cầu."
         @Volatile private var instance: EmbeddedModels? = null
         fun get(context: Context): EmbeddedModels = instance ?: synchronized(this) {
             instance ?: EmbeddedModels(context.applicationContext).also { instance = it }
@@ -73,6 +74,9 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         stopped = true
         if (QwenNative.available) runCatching { QwenNative.cancel() }
     }
+
+    /** The loaded model's family for messages ("Gemma 4", "Qwen3.5"); "AI trong máy" before one is loaded. */
+    private fun name(): String = QwenArch.family(architecture).ifEmpty { "AI trong máy" }
 
     private fun file(slot: ModelSlot) = File(folder, if (slot == ModelSlot.CHAT) "chat.gguf" else "coder.gguf")
     var enabled: Boolean
@@ -183,9 +187,12 @@ internal class EmbeddedModels private constructor(private val context: Context) 
     override fun infer(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit): ModelResult =
         inferWhile(coding, turns, onPartial, active = { true })
 
-    /** [maxTokens]: a longer answer than chat (A05.30 Xưởng game writes a whole file; the native limit is 2048). */
+    /**
+     * [maxTokens]: a longer answer than chat (A05.30 Xưởng game writes a whole file; the native limit is 6144 since A05.51).
+     * [done] (A05.51): the answer so far is complete (a whole game file closed), so the writing stops there, not as "Dừng".
+     */
     fun inferWhile(coding: Boolean, turns: List<Turn>, onPartial: (String) -> Unit, active: () -> Boolean, maxTokens: Int? = null,
-                   temperature: Float = 0f): ModelResult {
+                   temperature: Float = 0f, done: ((String) -> Boolean)? = null): ModelResult {
         if (!QwenNative.available) return ModelResult(error = "APK chưa có bộ máy Qwen trực tiếp; chọn lại Termux trong Cài đặt.")
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
         stopped = false
@@ -217,19 +224,31 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             // Show the answer as it is written; stop when "Dừng" was pressed.
             var nextCheck = 0L
             var interrupted: String? = null
+            var written = 0   // tokens: native calls back once per token
+            val longest = if (maxTokens != null) 24_000 else 8000   // A05.51: 6144 tokens of a game, ~3.6 bytes each
             val listener = QwenListener { bytes ->
+                written++
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now >= nextCheck) {
                     nextCheck = now + 4000L
                     interrupted = DeviceBudget.read(context).stopReason
                 }
-                QwenArch.visible(Utf8.complete(bytes), architecture).takeIf { it.isNotEmpty() }?.let { onPartial(it.take(8000)) }
-                !stopped && interrupted == null && active()
+                var complete = false
+                QwenArch.visible(Utf8.complete(bytes), architecture).takeIf { it.isNotEmpty() }?.let {
+                    onPartial(it.take(longest))
+                    complete = done?.invoke(it) == true
+                }
+                !complete && !stopped && interrupted == null && active()
             }
             val bytes = try {
                 QwenNative.generate(handle, QwenArch.prompt(turns, architecture).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
             } catch (_: IllegalArgumentException) {
-                QwenNative.generate(handle, QwenArch.prompt(turns.takeLast(1), architecture).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
+                // Too long with the history: the newest message alone. A05.51: too long alone says so (it used to show as a
+                // model error, "lỗi mô hình hoặc hết thời gian").
+                if (turns.size <= 1) return ModelResult(error = TOO_LONG)
+                try {
+                    QwenNative.generate(handle, QwenArch.prompt(turns.takeLast(1), architecture).toByteArray(Charsets.UTF_8), threads, tokens, temperature, listener)
+                } catch (_: IllegalArgumentException) { return ModelResult(error = TOO_LONG) }
             }
             if (!active()) return ModelResult(error = STOPPED)
             interrupted?.let {
@@ -239,17 +258,18 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 return ModelResult(error = it)
             }
             val raw = Utf8.complete(bytes)
-            val reply = QwenArch.visible(raw, architecture).take(if (maxTokens != null) 16_000 else 8000)
+            val visible = QwenArch.visible(raw, architecture)
+            val reply = visible.take(longest)
             if (reply.isBlank()) return ModelResult(error = when {
                 stopped -> STOPPED
                 raw.isNotBlank() -> "${QwenArch.family(architecture)} hết lượt chữ khi còn đang suy nghĩ, chưa kịp trả lời. Hãy hỏi lại ngắn hơn."
-                else -> "Qwen không tạo câu trả lời. Hãy thử lại."
+                else -> "${name()} không tạo câu trả lời. Hãy thử lại."
             })
             onPartial(reply)
-            return ModelResult(reply)
+            return ModelResult(reply, cut = written >= tokens || visible.length > longest)
         } catch (_: Exception) {
             release()
-            return ModelResult(error = "Qwen chưa trả lời được (lỗi mô hình hoặc hết thời gian). Thử tệp nhỏ hơn hoặc dùng Termux.")
+            return ModelResult(error = "${name()} chưa trả lời được (lỗi mô hình hoặc hết thời gian). Thử tệp nhỏ hơn hoặc dùng Termux.")
         } catch (_: LinkageError) {
             return ModelResult(error = "Không tương thích thư viện Qwen của APK.")
         } finally { lock.unlock() }

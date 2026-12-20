@@ -29,12 +29,16 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Opt-in, A05.50 test campaign: the whole app on this computer with a real model, as on the phone with "Trực tiếp" on.
- * The app's engine built for this computer (see NativeModelLiveTest) must be found as libaxt_qwen.so in LD_LIBRARY_PATH,
- * AXT_GGUF names the model (it becomes the app's chat model through a link, nothing is copied) and AXT_OUT a folder for
- * what the AI made (chats, games), to be checked outside (the games in a real browser). Minutes per test on 4 cores:
+ * The app's engine built for this computer (see NativeModelLiveTest) goes in app/src/testUiTest/jniLibs/libaxt_qwen.so
+ * (the unit tests' library path; git ignores that folder), AXT_GGUF names the model (it becomes the app's chat model
+ * through a link, nothing is copied) and AXT_OUT a folder for what the AI made (chats, games, pictures), to be checked
+ * outside (the games in a real browser). Minutes per test on 4 cores:
  *
- *   LD_LIBRARY_PATH=/tmp/hostlib AXT_GGUF=/path/gemma-4-E4B-it-Q4_K_M.gguf AXT_OUT=/tmp/out \
- *     gradle :app:testUiTestUnitTest --tests '*RealModelUiTest*'
+ *   ln -s /tmp/libaxt_qwen.so app/src/testUiTest/jniLibs/libaxt_qwen.so
+ *   AXT_GGUF=/path/gemma-4-E4B-it-Q4_K_M.gguf AXT_OUT=/tmp/out gradle :app:testUiTestUnitTest --tests '*RealModelUiTest*'
+ *
+ * Take the link away before running the whole suite: with the engine there, every uiTest sees "Trực tiếp" available,
+ * unlike CI.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w392dp-h850dp-xhdpi")
@@ -47,7 +51,10 @@ class RealModelUiTest {
     private fun ready() {
         assumeTrue(BuildConfig.BUILD_TYPE == "uiTest")
         val gguf = System.getenv("AXT_GGUF")
-        assumeTrue("set AXT_GGUF and LD_LIBRARY_PATH", gguf != null && QwenNative.available)
+        if (gguf != null && !QwenNative.available)
+            println("libaxt_qwen.so not loaded: java.library.path=${System.getProperty("java.library.path")}; " +
+                runCatching { System.loadLibrary("axt_qwen") }.exceptionOrNull())
+        assumeTrue("set AXT_GGUF and add the host libaxt_qwen.so", gguf != null && QwenNative.available)
         app = ApplicationProvider.getApplicationContext()
         UiPrefs(app).apply { toolsAuto = false; mode = AssistantMode.OFFLINE }
         File(app.filesDir, "conversations.json").delete()
@@ -73,10 +80,18 @@ class RealModelUiTest {
 
     private fun screen(): String = runCatching { compose.onRoot(useUnmergedTree = true).printToString(Int.MAX_VALUE) }.getOrDefault("")
 
+    /** Waits for [done]; meanwhile the screen is written to AXT_OUT/live.txt every 20 s, to follow a long run. */
     private fun waitFor(minutes: Long, done: () -> Boolean) {
         val started = System.nanoTime()
-        runCatching { compose.waitUntil(minutes * 60_000) { ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS); done() } }
-            .onFailure { println(screen()); throw it }
+        var shown = 0L
+        runCatching {
+            compose.waitUntil(minutes * 60_000) {
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+                val now = System.nanoTime()
+                if (now - shown > 20_000_000_000L) { shown = now; File(out, "live.txt").writeText(screen()) }
+                done()
+            }
+        }.onFailure { println(screen()); throw it }
         println("waited ${(System.nanoTime() - started) / 1_000_000_000} s")
     }
 
@@ -87,7 +102,7 @@ class RealModelUiTest {
         File(app.filesDir, "games").listFiles()?.forEach { it.copyRecursively(File(out, "$name.games/${it.name}"), overwrite = true) }
     }
 
-    private val replies = "AI trong ứng dụng ·"
+    private val replies = "AI trong ứng dụng •"
 
     @Test fun chatGreetingAndCode() {
         ready()
@@ -99,6 +114,19 @@ class RealModelUiTest {
             save("chat")
             val shown = screen()
             for (mark in listOf("<|channel>", "<channel|>", "<turn|>")) assertFalse(mark, shown.contains(mark))
+        }
+    }
+
+    /** Phone 23:37: a pygame answer, then "chạy thử": the studio rebuilds it as a game that runs in the app. */
+    @Test fun pythonGameThenPlay() {
+        ready()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            send("Code game rắn săn mồi bằng Python")
+            waitFor(20) { count(replies) >= 1 }
+            send("chạy thử")
+            waitFor(40) { count("Đã tạo game") >= 1 || count("AI chưa viết ra mã game") >= 1 }
+            save("python-play")
+            assertTrue(screen(), count("Đã tạo game") == 1)
         }
     }
 

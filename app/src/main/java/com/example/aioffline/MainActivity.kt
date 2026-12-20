@@ -787,8 +787,9 @@ private fun AppRoot(
         return when {
             embedded.enabled && embedded.status().configured -> withContext(Dispatchers.IO) {
                 val r = runCatching {
-                    embedded.inferWhile(true, listOf(Turn("user", prompt)), partial(), { turn.get() == number }, tokens)
-                }.getOrElse { ModelResult(error = "Mã game quá dài cho Qwen trên máy, hãy yêu cầu game nhỏ hơn.") }
+                    embedded.inferWhile(true, listOf(Turn("user", prompt)), partial(), { turn.get() == number }, tokens,
+                        done = if (GameStudio.wholeFile(prompt)) GameStudio::wholeFileDone else null)
+                }.getOrElse { ModelResult(error = "Mã game quá dài cho AI trong máy, hãy yêu cầu game nhỏ hơn.") }
                 r.text?.let { AssistantReply(it, "AI trong ứng dụng") } ?: AssistantReply(r.error, "Cục bộ")
             }
             mode != AssistantMode.OFFLINE -> withContext(Dispatchers.IO) {
@@ -822,7 +823,7 @@ private fun AppRoot(
                 if (inApp) {
                     // Some chance in each token (A05.44): "Vẽ lại" gives another picture, not the same one again.
                     answer(runCatching { embedded.inferWhile(true, listOf(Turn("user", prompt)), onPartial, { job?.isActive != false }, tokens, temperature = 0.7f) }
-                        .getOrElse { ModelResult(error = "Qwen trên máy chưa vẽ được lúc này, thử lại.") })
+                        .getOrElse { ModelResult(error = "AI trong máy chưa vẽ được lúc này, thử lại.") })
                 } else {
                     answer(runCatching { GatewayClient(pairing).chat("gpt", listOf(Turn("user", prompt))) }
                         .getOrElse { ModelResult(error = "Không kết nối được GPT qua cổng Termux.") })
@@ -922,7 +923,7 @@ private fun AppRoot(
         val found = communityReport(research ?: request, explicit = research != null, fallback = what)
         val advice = found?.hint.orEmpty()
         val used = learnt.lines().count { it.startsWith("- ") }
-        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${what.substringBefore(':').removePrefix("game ").take(80)}* chạy ngay trong app (không cần Termux)" +
+        messages += ChatMessage(nextMessageId++, "Xưởng game: AI viết game *${GameStudio.title(what)}* chạy ngay trong app (không cần Termux)" +
             (if (used > 0) ", dùng $used kinh nghiệm đã học" else "") + ". Có thể mất vài phút, mã hiện dần bên dưới.", false, "Xưởng game")
         // A05.42: the Xưởng's pictures that fit the game ("rắn săn mồi" → apple…) are named as the ones to use.
         val prefer = drawn + Sprites.relevant("$request $what", art).take(4)
@@ -1366,7 +1367,8 @@ private fun AppRoot(
                 reply = reply.copy(source = reply.source + " • " + attached.label.take(40))
             }
             val streamed = liveText.value.isNotBlank()
-            messages += ChatMessage(nextMessageId++, reply.text, false, reply.source + heard + took(), animate = !streamed)
+            messages += ChatMessage(nextMessageId++, reply.text + (if (reply.cut) AssistantReply.CUT_NOTE else ""), false,
+                reply.source + heard + took(), animate = !streamed)
         }
     }
 

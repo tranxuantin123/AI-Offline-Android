@@ -76,12 +76,13 @@ class GemmaTest {
 
     @Test fun gemmaMayWriteLongerAnswers() {
         assertEquals(768, QwenArch.tokens("gemma4", coding = false, maxTokens = null))
-        assertEquals(1024, QwenArch.tokens("gemma4", coding = true, maxTokens = null))
+        // A05.51: the real E4B's Python snake was cut at 1024 tokens, mid-code.
+        assertEquals(2048, QwenArch.tokens("gemma4", coding = true, maxTokens = null))
         assertEquals(512, QwenArch.tokens("qwen35", coding = false, maxTokens = null))
         assertEquals(768, QwenArch.tokens("qwen2", coding = true, maxTokens = null))
-        // Xưởng game asks for its own length, within the native limit.
-        assertEquals(2048, QwenArch.tokens("gemma4", coding = true, maxTokens = 2048))
-        assertEquals(2048, QwenArch.tokens("qwen35", coding = true, maxTokens = 9000))
+        // Xưởng game asks for its own length, within the native limit (6144 since A05.51).
+        assertEquals(3072, QwenArch.tokens("gemma4", coding = true, maxTokens = 3072))
+        assertEquals(6144, QwenArch.tokens("qwen35", coding = true, maxTokens = 9000))
         assertEquals(64, QwenArch.tokens("qwen35", coding = false, maxTokens = 3))
     }
 

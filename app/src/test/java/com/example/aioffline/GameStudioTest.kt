@@ -18,6 +18,18 @@ class GameStudioTest {
     }
 
     /** A05.50, phone 23:25: a request to study GitHub and then write a game is the studio's whole job. */
+    /** A05.50 campaign (real Gemma in the app): the studio said "AI viết game Làm game rắn săn mồi". */
+    @Test fun theStudioNamesTheGameNotTheRequest() {
+        assertEquals("rắn săn mồi", GameStudio.title("Làm game rắn săn mồi"))
+        assertEquals("bắn gà có 3 mạng", GameStudio.title("viết cho tôi một trò chơi bắn gà có 3 mạng"))
+        assertEquals("nhập vai 2D", GameStudio.title("game nhập vai 2D"))
+        assertEquals("nhập vai 2D", GameStudio.title(GameStudio.describe(CodeTopic.RPG)!!))
+        assertEquals("rắn săn mồi", GameStudio.title(GameStudio.IDEAS[0].second))
+        assertEquals("cờ caro 3x3", GameStudio.title(GameStudio.IDEAS[7].second))
+        // Nothing to take out: as it was asked.
+        assertEquals("Snake", GameStudio.title("Snake"))
+    }
+
     @Test fun aGitHubStudyThatAsksForAGameGoesToTheStudio() {
         val tin = "Tự tìm và phân tích ít nhất 2 kho mã nguồn mở trên GitHub liên quan đến game nhập vai 2D. So sánh kỹ thuật, " +
             "chọn phương án phù hợp rồi tự viết game, chạy thử, phát hiện lỗi và sửa lỗi. Lưu lại kinh nghiệm để sử dụng cho dự án sau. " +
@@ -118,6 +130,10 @@ class GameStudioTest {
         assertEquals(listOf(GameStudio.NO_BUTTONS), GameStudio.pageProblems("w=392;h=700;b=", snake))
         // Not measured (page not laid out) or a tap-only game: nothing to say.
         assertTrue(GameStudio.pageProblems("w=0;h=0;b=", snake).isEmpty())
+        // A05.51: lost 0.6 s after the check started it, untouched (the real Gemma's snake stood still and bit itself).
+        assertEquals(listOf(GameStudio.LOST_AT_ONCE), GameStudio.pageProblems("w=392;h=700;b=11,11,11,11;bg=1;cw=92;d=0;o=1", snake))
+        assertTrue(GameStudio.pageProblems("w=392;h=700;b=11,11,11,11;bg=1;cw=92;d=0;o=0", snake).isEmpty())
+        assertTrue(GameStudio.LOST_AT_ONCE.startsWith("Vừa bắt đầu") && "hướng đi" in GameStudio.LOST_AT_ONCE)
         assertTrue(GameStudio.pageProblems("", snake).isEmpty())
         assertTrue(GameStudio.pageProblems("w=392;h=700;b=", game).isEmpty())
         val page = com.example.aioffline.ui.GameSandbox.recorded("<!DOCTYPE html><html><head><title>x</title></head><body></body></html>")
@@ -175,8 +191,35 @@ class GameStudioTest {
         assertEquals(0, GameStudio.revise("```html\n$game\n```", base)!!.edits)
         val prompt = GameStudio.editPrompt("cho rắn chậm hơn", game)
         assertTrue("EDIT" in prompt && "1| <!DOCTYPE html>" in prompt && "TOÀN BỘ" !in prompt)
-        assertTrue(GameStudio.editTokens(prompt) <= 1200)
+        assertTrue(GameStudio.editTokens(prompt) <= 1600)
         assertTrue("EDIT" in GameStudio.fixPrompt("game", game, listOf("dòng 2: lỗi")))
+    }
+
+    /**
+     * A05.51, the real Gemma 4 E4B asked to fix its snake ("Vừa bắt đầu… đã thua ngay"): EDITs with no ``` around the lines,
+     * the right two (the start direction), and two that put a whole handler in place of its first line.
+     */
+    @Test fun gemmasFixWithoutFencesKeepsOnlyTheEditsThatFit() {
+        val base = listOf(
+            "let direction = { x: 0, y: 0 };", "function initGame() {", "    direction = { x: 0, y: 0 };", "}",
+            "document.addEventListener('keydown', (e) => {", "    if (e.key === 'ArrowUp') turn(0, -1);", "});",
+        ).joinToString("\n")
+        val reply = "EDIT 1-1\nlet direction = { x: 1, y: 0 };\n\nEDIT 3-3\ndirection = { x: 1, y: 0 };\n\nEDIT 5-5\n" +
+            "document.addEventListener('keydown', (e) => {\n    if (!over) {\n        if (e.key === 'ArrowUp') turn(0, -1);\n    }\n});\n"
+        val edits = GameStudio.lineEdits(reply)
+        assertEquals(listOf(1 to 1, 3 to 3, 5 to 5), edits.map { it.from to it.to })
+        assertEquals(listOf("direction = { x: 1, y: 0 };"), edits[1].lines)
+        assertEquals(5, edits[2].lines.size)
+        assertEquals(edits.take(2), GameStudio.wellFormed(base, edits))
+        val revised = GameStudio.revise(reply, base)!!
+        assertEquals(2, revised.edits)
+        assertEquals(base.replace("{ x: 0, y: 0 }", "{ x: 1, y: 0 }").replace("    direction = { x: 1", "direction = { x: 1"), revised.html)
+        // A fix that closes what was left open is kept; one that opens more is not; none left: no revision.
+        val open = "function f() {\n    x();"
+        assertEquals(1, GameStudio.revise("EDIT 2-2\n```js\n    x();\n}\n```", open)!!.edits)
+        assertNull(GameStudio.revise("EDIT 2-2\n```js\n    x(); if (a) {\n```", open))
+        // Fenced edits still win over the text around them.
+        assertEquals(listOf(GameStudio.LineEdit(2, 2, listOf("b"))), GameStudio.lineEdits("EDIT 2-2\n```html\nb\n```\nxong"))
     }
 
     @Test fun messagesForABusyAiWaitInLineOnePerChat() {
@@ -206,10 +249,37 @@ class GameStudioTest {
     @Test fun promptsFitTheOnDeviceContext() {
         val create = GameStudio.createPrompt("làm một game")
         assertTrue("```html" in create && "Chơi lại" in create)
-        assertEquals(2048, GameStudio.tokensFor(create))
-        val big = GameStudio.improvePrompt("chậm hơn", "x".repeat(6000))
-        assertTrue(GameStudio.tokensFor(big) in 600..1800)
+        // A05.51: a whole game may take 6144 tokens (the real Gemma's snake was cut at 2048, and was still mid-code at 3072).
+        assertEquals(6144, GameStudio.tokensFor(create))
+        val big = GameStudio.improvePrompt("chậm hơn", "x".repeat(18_000))
+        assertTrue(GameStudio.tokensFor(big) in 600..2000)
+        // The real case (host run, Gemma 4 E4B): a 7 KB game numbered for changes, 9,012 characters, ~3,320 tokens; its
+        // edits must fit what the context leaves (8192 - 3,320), which 796 more tokens did not in 4096.
+        val numbered = GameStudio.editPrompt("cho rắn chạy chậm hơn", "        snake.push({ x: 10 * TILE_SIZE, y: 10 });\n".repeat(150))
+        assertTrue(numbered.length in 8000..10_000)
+        val edits = GameStudio.editTokens(numbered)
+        assertTrue("$edits", edits in 1000..1600 && 3320 + edits < QwenArch.CONTEXT)
         assertTrue(GameStudio.fixPrompt("game", game, listOf("dòng 3: Uncaught ReferenceError: x is not defined")).contains("ReferenceError"))
+    }
+
+    /** A05.51: a new game (or the whole file again) stops being written once its ```html block closes after </html>. */
+    @Test fun aWholeGameIsDoneWhenItsBlockCloses() {
+        assertTrue(GameStudio.wholeFile(GameStudio.createPrompt("rắn săn mồi")))
+        assertTrue(GameStudio.wholeFile(GameStudio.improvePrompt("chậm hơn", game)))
+        assertFalse(GameStudio.wholeFile(GameStudio.editPrompt("chậm hơn", game)))
+        assertFalse(GameStudio.wholeFile(GameStudio.fixPrompt("rắn", game, listOf("dòng 3: lỗi"))))
+        val file = "<!DOCTYPE html>\n<html><body><canvas></canvas><script>let x = 1;</script></body></html>"
+        assertFalse(GameStudio.wholeFileDone(""))
+        assertFalse(GameStudio.wholeFileDone("```html\n<!DOCTYPE html>\n<html><body>"))
+        assertFalse(GameStudio.wholeFileDone("```html\n$file"))
+        assertFalse(GameStudio.wholeFileDone("```html\n$file\n`"))
+        assertTrue(GameStudio.wholeFileDone("```html\n$file\n```"))
+        assertTrue(GameStudio.wholeFileDone("Game đây:\n```HTML\n$file\n```\nCách chơi: bấm nút"))
+        // Backticks inside the code (a template string) before </html> do not end it.
+        assertFalse(GameStudio.wholeFileDone("```html\n<html><script>const s = `Điểm: ${'$'}{n}`; const f = '```';</script>"))
+        // Line edits are not one file: their first closed block is not the end.
+        assertFalse(GameStudio.wholeFileDone("EDIT 3-3\n```html\n  speed = 200;\n```\nEDIT 9-9\n```html"))
+        assertEquals(file, GameStudio.extract("```html\n$file\n```"))
     }
 
     @Test fun storeKeepsThePreviousVersionAndRejectsBadNames() {

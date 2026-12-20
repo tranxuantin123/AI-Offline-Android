@@ -1039,3 +1039,45 @@
   - DrawChatUiTest từng trượt chập chờn (A05.49 và lần chạy đầu A05.50): một bài mất khoảng 6 giây khi chạy riêng, vượt mức chờ 20 giây khi chạy cả bộ trên 4 luồng. Nâng mức chờ lên 60 giây; khi trượt thì in lỗi thật thay vì lỗi "giao diện chưa rảnh".
   - Phiên bản 1.3-a05.50.
 - GIT-VERIFIED: CI run 35 (649ec73), cả 3 job đạt. APK 28.736.289 byte, SHA-256 8091ad6876e56d7afc2f4d62d01218f1aa4590205d3670104cc087cc27603a43, chứng chỉ a420f913…3b1a, versionName 1.3-a05.50, có libaxt_qwen.so. Trong dex có researchedGame, researchReport; không còn chuỗi lời nhắc cũ (kênh suy nghĩ rỗng). Chưa LIVE trên điện thoại.
+
+### 20/12 (đêm): đợt kiểm thử toàn bộ bằng app thật + Gemma thật (Tín đi ngủ, Claude làm tới 6h)
+- Cách thử: RealModelUiTest chạy cả app (Robolectric) trên máy phát triển với bộ máy C++ của app dựng cho máy này và tệp Gemma 4 E4B thật (cùng tệp với Tín), chế độ Offline + Trực tiếp như điện thoại. Game làm ra được chạy lại trong Chromium thật (như ô Chơi thử) để xem lỗi, nút, khung hình.
+- Kết quả từng luồng:
+  - Chat "Xin chào, bạn là ai?": trả lời tiếng Việt sau 11 giây, không có chữ suy nghĩ. ĐẠT.
+  - Chat "Code game rắn săn mồi bằng Python": trả lời tiếng Việt có khối mã python, nhưng bị cắt ở 1024 token giữa mã (95 dòng, thiếu phần cuối) và chat không báo. LỖI → sửa trong A05.51.
+  - Xưởng game "Làm game rắn săn mồi": Gemma viết 200 dòng, bị cắt ở 2048 token (thiếu cuối mã). App thấy "Mã bị cắt giữa chừng" và cho AI tự sửa, nhưng lời nhắc sửa (tệp đánh số dòng, 3.153 token) cộng phần trả lời vượt ngữ cảnh 4096 nên lượt sửa hỏng âm thầm. Kết quả "Đã tạo game … còn lỗi". LỖI → A05.51.
+  - Sửa game "cho rắn chạy chậm hơn": lời nhắc 3.320 token + 796 token trả lời > 4096, bộ máy từ chối, app báo "Qwen chưa trả lời được (lỗi mô hình hoặc hết thời gian)" ngay lập tức (sai tên mô hình, sai nguyên nhân). LỖI → A05.51.
+  - Tiêu đề "Xưởng game: AI viết game Làm game rắn săn mồi" lặp chữ. Lỗi nhỏ → A05.51.
+  - Chạy lại với bộ máy A05.51 (17:50–18:01): tiêu đề đúng "AI viết game rắn săn mồi"; màn hình lúc 700 s còn đang hiện "EDIT 303-303" (chưa rõ là lượt sửa hay Gemma viết thừa sau khi đóng khối html) thì phiên bị treo, mất kết quả. Chưa kiểm chứng game xong hay chưa; chạy lại sau (xem mục dưới).
+- Đo token Gemma (bộ đếm dùng đúng từ vựng trong tệp): tệp game 7 KB = 2.063 token; lời nhắc sửa đánh số dòng 3.320 token (~2,7 ký tự/token). Ước lượng cũ của app (3 ký tự/token, ngữ cảnh 4096) không đủ cho Gemma.
+- 18:02–20:16 UTC phiên bị treo rồi máy chủ khởi động lại; bài thử đang chạy bị mất, làm lại từ 20:16.
+
+### 20/12 (đêm): A05.51 — Xưởng game đủ chỗ cho Gemma (TESTED)
+- Bộ máy C++ (qwen_jni.cpp):
+  - Ngữ cảnh tối đa 8192 token (trước 4096), mỗi lượt chỉ cấp đúng phần cần (lời nhắc + phần trả lời, làm tròn 256) nên lượt chat ngắn tốn ít RAM hơn trước. Gemma 4 E4B ở 8192 chỉ thêm khoảng 64 MB (chỉ 4/42 lớp giữ toàn bộ khóa/giá trị); Qwen3.5 là kiến trúc lai.
+  - Tối đa 6144 token mới (trước 2048). Lần đầu đặt 4096 rồi 3072 cho game mới, nhưng chạy thử Gemma thật (máy chủ, lời nhắc thật "Làm game rắn săn mồi"): tới 3072 token (317 dòng, 11 KB) game vẫn đang viết dở phần điều khiển, nên nâng lên 6144.
+  - Lời nhắc dài: phần trả lời co lại vừa chỗ còn lại thay vì báo lỗi. Chỉ từ chối khi lời nhắc chiếm gần hết ngữ cảnh.
+  - Chạm giới hạn độ dài đầu ra: giữ phần đã viết thay vì báo lỗi.
+- App:
+  - Xưởng game: game mới (và viết lại cả tệp) dùng phần ngữ cảnh còn lại, tối đa 6144 token; sửa tối đa 1600 token.
+  - Viết cả tệp game: dừng ngay khi khối ```html đã đóng sau </html> (phần Gemma viết thêm sau đó không dùng, trên điện thoại mỗi token tốn thời gian). Không áp dụng cho trả lời dạng EDIT.
+  - Gemma khi lập trình trong chat: 2048 token (trước 1024).
+  - Câu trả lời chạm giới hạn: chat ghi rõ "Câu trả lời đã dài tới giới hạn của AI trong máy nên còn dở…".
+  - Lời nhắc quá dài: báo "Yêu cầu quá dài cho AI trong máy (vượt 8192 token ngữ cảnh)…" thay vì "lỗi mô hình". Lỗi ghi đúng tên mô hình (Gemma 4/Qwen…), không còn luôn ghi "Qwen".
+  - Tiêu đề Xưởng game ghi tên game ("AI viết game rắn săn mồi"), không lặp cả câu yêu cầu.
+  - Hai lỗi còn ghi "Qwen trên máy" (viết game, vẽ) nay ghi "AI trong máy".
+- Chạy thử game trong app (GameSandbox.check):
+  - Mới: bấm nút bắt đầu đang hiện ("Bắt đầu", "Chơi", "Start", không phải nút mũi tên) rồi 0,6 giây sau, khi chưa bấm gì thêm, xem trang có hiện chữ thua ("Game over", "thua", "kết thúc", "Chơi lại") mà lúc trước chưa có không. Có thì báo lỗi "Vừa bắt đầu, chưa bấm gì mà game đã thua ngay…" để AI sửa. Lý do: game rắn Gemma thật viết (378 dòng) để rắn đứng yên lúc bắt đầu nên 0,2 giây sau tự "cắn đuôi"; bản cũ không bấm "Bắt Đầu" nên không thấy, game qua kiểm tra.
+  - Sửa lỗi ẩn: đoạn mã kiểm tra cũ khai báo biến `c` ở phạm vi toàn cục của trang; game nào có `const c`/`let c` ở ngoài cùng sẽ bị báo lỗi giả "Identifier 'c' has already been declared" và AI bị bắt sửa lỗi không có. Nay chạy trong hàm riêng.
+  - Kiểm bằng Chromium thật (Playwright, chuỗi JS lấy đúng từ GameView.kt): game rắn của Gemma bị bắt (o=1); bản sửa hướng đi ban đầu và 2 game khác không bị báo nhầm (o=0).
+- Đọc chỗ sửa (EDIT) của AI:
+  - Gemma thật, được giao sửa lỗi trên (lời nhắc sửa 5.643 token, 1600 token trả lời, 167 giây trên máy chủ, 327 token): sửa đúng hai dòng (hướng đi ban đầu sang phải) nhưng viết "EDIT 157-157" rồi dòng mới, không có ``` bao quanh. Bộ đọc cũ cần ``` nên bỏ qua cả câu trả lời. Nay: không có khối ``` nào thì lấy các dòng sau mỗi EDIT tới EDIT kế tiếp.
+  - Cũng trong câu đó, Gemma ghi "EDIT 326-326" (một dòng mở hàm xử lý phím) mà viết cả hàm mới 22 dòng; áp vào thì phần thân hàm cũ còn lại bên dưới, game không chạy. Nay app bỏ chỗ sửa làm lệch ngoặc ( [ { so với các dòng nó thay, trừ khi nó làm tệp cân ngoặc hơn (sửa lỗi thiếu "}"). Không còn chỗ sửa nào dùng được thì coi như AI chưa sửa được (luồng sửa theo yêu cầu sẽ viết lại cả tệp như trước).
+  - Áp câu trả lời thật đó vào game thật: giữ 2 chỗ đúng, bỏ 2 chỗ lệch. Chạy trong Chromium: không còn lỗi, rắn tự đi sang phải (o=0).
+- Phiên bản 1.3-a05.51. Kế hoạch "bộ chạy mã" (Python, JS…) dời sang A05.52.
+- Gemma 4 E4B thật trên bộ máy C++ của app (máy chủ 4 lõi), lời nhắc thật của app:
+  - Game mới "Làm game rắn săn mồi": 3.725 token, 378 dòng, 13.229 ký tự (dưới giới hạn 14.000), 639 giây; Gemma tự dừng ngay khi đóng khối html (không viết thêm). Chromium: chạy, có đủ 4 nút, nhưng thua ngay sau "Bắt Đầu" (lỗi đã nêu ở trên) → app A05.51 bắt được và cho sửa; Gemma sửa đúng (167 giây); game sau khi sửa chạy.
+  - NativeModelLiveTest 3/3: lời chào 7 giây; code Python 55 giây (400 token); lời nhắc ~5.600 token (hơn hẳn ngữ cảnh 4096 cũ) được trả lời, phần trả lời co vừa chỗ.
+  - Lần chạy đầu sau khi khởi động lại máy, NativeModelLiveTest báo "the model did not load": tệp 5 GB nạp lúc ổ đĩa còn nguội mất hơn 120 giây (giới hạn nạp của bộ máy). Chạy lại khi tệp đã trong bộ nhớ đệm: đạt. Điện thoại đọc bộ nhớ trong nhanh hơn nhiều; theo dõi khi Tín thử.
+- TESTED: uiTest 278/278 (21 bỏ qua có chủ đích), debug 278/278 (41 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest 1.3-a05.51 có chuỗi mới.
+  - Lần chạy uiTest đầu có 1 bài trượt chập chờn: LearnChatUiTest.theAiStudiesOnTheWebAndUsesItsNotes (lỗi trạng thái Compose đọc từ luồng nền, trượt sau 0,2 giây, nghi coroutine của bài trước còn chạy). Chạy riêng lại 3 lần: 1 trượt, 2 đạt; chạy lại cả bộ: 278/278. Không liên quan thay đổi A05.51 (cùng loại với AutoUiTest và DrawChatUiTest trước đây). Ghi lại để xử lý sau.
