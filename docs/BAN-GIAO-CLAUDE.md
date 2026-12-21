@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 21/12/2026 (tối)
 
-## Bản hiện tại: A05.57 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+## Bản hiện tại: A05.57 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
 - Gồm toàn bộ A05.56 (mục dưới), cộng phần sửa gốc lỗi kiểm thử chập chờn "Index 1, size 1" (CI run 38, run 41 lần 1).
 - Nguyên nhân: trong kiểm thử, thư viện Compose 1.6.5 chạy coroutine giao diện bằng UnconfinedTestDispatcher. Sau withContext(IO), phần còn lại chạy tiếp trên luồng IO và đổi danh sách tin nhắn đúng lúc luồng chính đang đo. Bộ ghi tạm đếm được 296 lần đổi trạng thái từ luồng nền.
 - Sửa:
@@ -11,7 +11,8 @@
   - uiTest 295/295;
   - debug 295/295 với cổng Termux thật;
   - Gemma thật trong app: chào 12 giây, game rắn Python 5 phút 55 giây.
-- Chưa GIT-VERIFIED, chưa LIVE. Chức năng với Tín không đổi so với A05.56.
+- GIT-VERIFIED: CI run 42 (42a3399) đạt ngay lần đầu, APK sha 3460fded…, chứng chỉ a420f913…, 1.3-a05.57, có libaxt_qwen.so. Chưa LIVE. Chức năng với Tín không đổi so với A05.56.
+- Tín: cài 1.3-a05.57 (Cài đặt → Cập nhật ứng dụng), thử "python" và "Làm game rắn săn mồi", gửi ảnh kết quả và màn Cài đặt phần mô hình.
 - Chi tiết: PROGRESS.md mục "21/12 (tối): A05.57".
 
 ## A05.56 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
