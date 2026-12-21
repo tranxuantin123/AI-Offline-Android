@@ -1,6 +1,7 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.54 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+## Bản hiện tại: A05.54 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
+- GIT-VERIFIED CI run 39 (b32c9cf), APK sha 76d819f8…, chứng chỉ a420f913…, 1.3-a05.54. Chưa LIVE.
 - Ảnh 06:41 của Tín: app văng khi Gemma viết game, mất đoạn chat. Chưa rõ nguyên nhân (chưa có nhật ký từ điện thoại; chi tiết đo đạc và nghi vấn ở cuối PROGRESS.md).
 - Nay phần AI đang viết được lưu 5 giây một lần. Nếu app bị đóng, lần mở sau phần đó hiện lại trong chat, kèm lý do Android ghi và chỗ lỗi (lỗi Java, lỗi C++, treo). Chữ AI đang viết được cập nhật trên luồng giao diện.
 - Tín: cài 1.3-a05.54, thử lại "Làm game rắn săn mồi" và để màn hình mở. Nếu app lại văng thì mở lại app, chụp tin nhắn "App bị đóng khi AI đang làm việc… Lý do: …" gửi Claude.

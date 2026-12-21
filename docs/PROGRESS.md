@@ -1112,7 +1112,8 @@
 - TESTED: uiTest 279/279 (21 bỏ qua có chủ đích), debug 279/279 (41 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest cục bộ có chuỗi "App đã tự sửa".
 - Phiên bản 1.3-a05.53. Còn lại cho bản sau: lời nhắc tạo game dặn "lúc bắt đầu vật phải có hướng đi"; bộ chạy mã (Python…).
 
-### 21/12 (sáng): A05.54 — app văng khi Gemma viết game: giữ phần đã viết, báo lý do (TESTED)
+### 21/12 (sáng): A05.54 — app văng khi Gemma viết game: giữ phần đã viết, báo lý do (TESTED, GIT-VERIFIED)
+- GIT-VERIFIED: CI run 39, commit b32c9cf. APK 28.752.673 byte, SHA-256 76d819f870e71df4374db3e3eee2621a8750d928f00f4325340778350e414c3a, chứng chỉ a420f913…, versionName 1.3-a05.54, có libaxt_qwen.so; dex có "App bị đóng khi AI đang làm việc" và các chuỗi của A05.51–53.
 - Ảnh 06:41 của Tín (bản 1.3-a05.53, chế độ Offline, Gemma 4 E4B): "Làm game rắn săn mồi" thì app văng ("Bung ra mất đoạn chat"); mở lại chỉ còn câu hỏi, phần AI đang viết bị mất.
 - Chưa rõ nguyên nhân: chưa có nhật ký lỗi từ điện thoại, máy phát triển không chạy được bản arm64.
   - Đo trên máy chủ (Gemma thật, lời nhắc tạo game của app): ngữ cảnh 7.936 (từ A05.51) dùng 3.210 MB bộ nhớ riêng + 4.757 MB tệp mô hình ánh xạ; ngữ cảnh 3.840 (như trước A05.51) dùng 2.979 MB bộ nhớ riêng. Ngữ cảnh lớn chỉ thêm khoảng 230 MB.
