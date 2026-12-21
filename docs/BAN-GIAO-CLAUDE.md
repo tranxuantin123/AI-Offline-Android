@@ -1,6 +1,6 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 21/12/2026
 
-## Bản hiện tại: A05.56 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+## Bản hiện tại: A05.56 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
 - Ảnh 07:48 (A05.55): "lại" → Gemma trả lời 42 giây (LIVE-VERIFIED A05.55 đã cài). "python" → Android dừng app (tín hiệu 9), RAM trống lúc bắt đầu 8.383 MB, AI chưa viết gì. Cả 3 lần bị đóng đều là lượt lập trình.
 - Ảnh 19:29 (Cài đặt): ô Trò chuyện Gemma 4 · 4.64 GiB; ô Lập trình Qwen3.5 · 6.95 GiB (9B Q6_K).
 - Nguyên nhân: quy tắc cũ nạp mô hình khi cỡ tệp ≤ RAM trống - 1 GB, nên 9B Q6_K (7.117 MB) được nạp với 8.383 MB trống. Mô hình này đọc gần hết tệp mỗi token, cộng 0,6 GB ngữ cảnh, nên Android dừng app.
@@ -9,7 +9,8 @@
   - Mô hình được hỏi tới chỉ chạy khi RAM trống ≥ lượng cần + 3 GB; không thì dùng mô hình nhẹ hơn (như cũ, chừa 1 GB).
   - Khi AI chạy, app ghi mô hình nào, đang làm gì, RAM trống. Nếu Android đóng app, lần mở sau tin nhắn nói rõ mô hình đó. Mô hình đó chỉ được chọn lại khi RAM trống hơn lúc bị đóng 2 GB, trừ khi là mô hình duy nhất.
   - Cài đặt hiện "Cần khoảng … MB RAM khi chạy" cho từng mô hình và nút "Dùng lại".
-- TESTED: uiTest 295/295 (22 bỏ qua có chủ đích), debug 295/295 với cổng Termux thật (CodeEdit 6, ProjectAgent 10, Terminal 4, TerminalAgent 3). Chưa GIT-VERIFIED, chưa LIVE.
+- TESTED: uiTest 295/295 (22 bỏ qua có chủ đích), debug 295/295 với cổng Termux thật (CodeEdit 6, ProjectAgent 10, Terminal 4, TerminalAgent 3).
+- GIT-VERIFIED CI run 41 (bbfa716; lần 1 trượt bài chập chờn ResearchGameUiTest, chạy lại đạt), APK sha 58d43d28…, chứng chỉ a420f913…, 1.3-a05.56, có libaxt_qwen.so. Chưa LIVE.
 - Dự kiến trên máy Tín: với RAM trống ~8,4 GB, câu lập trình và Xưởng game dùng Gemma; bản 9B chỉ chạy khi RAM trống khoảng 10 GB trở lên. Cần Tín cài và thử "python", "Làm game rắn săn mồi".
 - Chi tiết: PROGRESS.md mục "21/12: ảnh 07:48 và 19:29".
 

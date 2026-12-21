@@ -1150,7 +1150,7 @@
 - Phiên bản 1.3-a05.55.
 - TESTED: uiTest 286/286 (21 bỏ qua có chủ đích), debug 286/286 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. Chưa LIVE.
 
-### 21/12: ảnh 07:48 và 19:29 của Tín → A05.56: mô hình Lập trình quá lớn so với RAM trống (TESTED)
+### 21/12: ảnh 07:48 và 19:29 của Tín → A05.56: mô hình Lập trình quá lớn so với RAM trống (TESTED, GIT-VERIFIED)
 - Ảnh 07:48 (bản A05.55):
   - LIVE-VERIFIED: A05.55 đã cài; "lại" được Gemma 4 (ô Trò chuyện) trả lời trong 42 giây.
   - "python" (câu lập trình, dùng ô Lập trình): app bị đóng. Tin khôi phục: "Android dừng app (tín hiệu 9), lúc đó app đang mở trên màn hình, app dùng 3253 MB bộ nhớ. RAM trống: lúc bắt đầu 8383 MB, lần lưu cuối 8383 MB". AI chưa viết được gì.
@@ -1197,4 +1197,6 @@
   - RealModelUiTest.chatGreetingAndCode với Gemma 4 E4B thật chạy trong app (bộ máy dựng cho máy chủ): lời chào 80 giây, "Code game rắn săn mồi bằng Python" 395 giây. App đọc được lượng trọng số của Gemma (2,6–3,0 GB) và không để lại tệp model-watch sau lượt.
 - Phiên bản 1.3-a05.56. TESTED, chưa LIVE.
 - CI run 41 (bbfa716) lần 1 trượt ở ResearchGameUiTest.aStudyAndBuildRequestIsDoneWholeAndReported: IndexOutOfBoundsException trong lúc Compose đo danh sách tin nhắn (LazyList, "Index 1, size 1"). Đây là lỗi chập chờn cùng loại với task LearnChatUiTest (tin nhắn đổi trong lúc đo), không liên quan phần A05.56; máy phát triển chạy bài này đạt ở cả 2 bộ. Đã cho chạy lại phần trượt.
+- CI run 41 lần 2 (chạy lại phần trượt) đạt, APK đã lên bản phát hành `apk-claude-ui-chatgpt-20261216`.
+- GIT-VERIFIED (tải APK từ GitHub về kiểm): 28.769.057 B, sha 58d43d28…, chứng chỉ a420f913…, versionName 1.3-a05.56, dấu commit bbfa716 run 41; có libaxt_qwen.so (2 ký hiệu bọc mmap/posix_madvise); dex có các chuỗi mới ("Cần khoảng", "từng làm app bị đóng khi RAM trống", "model-watch.txt", "Lúc đó AI trong máy", "per_layer_token_embd.weight", "Dùng lại") và chuỗi của A05.51–55. Chưa LIVE.
 
