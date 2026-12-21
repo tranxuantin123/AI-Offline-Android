@@ -1193,5 +1193,8 @@
   - ModelMemoryAppTest: đo một lần mỗi tệp, nhớ/bỏ khóa theo tệp.
   - ModelClosedUiTest: lần mở sau hiện đúng mô hình và lý do; câu lập trình chuyển sang mô hình Trò chuyện; Cài đặt có dòng báo và nút Dùng lại.
   - uiTest 295/295 (22 bỏ qua có chủ đích), dựng APK uiTest đạt.
+  - debug 295/295 (44 bỏ qua có chủ đích) với cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3.
+  - RealModelUiTest.chatGreetingAndCode với Gemma 4 E4B thật chạy trong app (bộ máy dựng cho máy chủ): lời chào 80 giây, "Code game rắn săn mồi bằng Python" 395 giây. App đọc được lượng trọng số của Gemma (2,6–3,0 GB) và không để lại tệp model-watch sau lượt.
 - Phiên bản 1.3-a05.56. TESTED, chưa LIVE.
+- CI run 41 (bbfa716) lần 1 trượt ở ResearchGameUiTest.aStudyAndBuildRequestIsDoneWholeAndReported: IndexOutOfBoundsException trong lúc Compose đo danh sách tin nhắn (LazyList, "Index 1, size 1"). Đây là lỗi chập chờn cùng loại với task LearnChatUiTest (tin nhắn đổi trong lúc đo), không liên quan phần A05.56; máy phát triển chạy bài này đạt ở cả 2 bộ. Đã cho chạy lại phần trượt.
 
