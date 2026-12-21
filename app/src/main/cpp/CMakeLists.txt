@@ -22,3 +22,5 @@ endforeach()
 add_subdirectory("${A06_LLAMA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama")
 add_library(axt_qwen SHARED qwen_jni.cpp)
 target_link_libraries(axt_qwen PRIVATE llama log android)
+# A05.55: the model file is read as it is used, not all at once (see __wrap_mmap in qwen_jni.cpp).
+target_link_options(axt_qwen PRIVATE "-Wl,--wrap=mmap" "-Wl,--wrap=posix_madvise")

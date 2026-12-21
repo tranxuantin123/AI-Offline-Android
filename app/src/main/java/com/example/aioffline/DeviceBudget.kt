@@ -46,6 +46,12 @@ internal data class DeviceBudget(val free: Long, val low: Boolean, val percent: 
 
     companion object {
         const val RESERVE = 1024L * 1024 * 1024
+        /** A05.55: memory Android says is free (MB), for the turn journal. */
+        fun freeMb(context: Context): Long {
+            val info = ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+            return info.availMem / (1024 * 1024)
+        }
         fun read(context: Context): DeviceBudget {
             val info = ActivityManager.MemoryInfo()
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)

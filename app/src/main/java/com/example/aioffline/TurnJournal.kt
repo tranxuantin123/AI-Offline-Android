@@ -15,30 +15,40 @@ import java.util.Locale
  * turn ends, the next start puts it back in the chat, with why Android says the app ended ([exitReason]) and the app's own
  * report of a crash ([CrashLog]).
  *
- * File: line 1 "pid started chatId", line 2 the request, then the text. A draft written by this same process is never
- * "recovered" (the turn may still be running, e.g. while the screen is rebuilt).
+ * File: line 1 "pid started chatId freeAtStart freeAtLastSave" (free memory in MB, -1 unknown), line 2 the request,
+ * then the text. A draft written by this same process is never "recovered" (the turn may still be running, e.g. while
+ * the screen is rebuilt). A05.55: the free memory says whether Android closed the app for memory.
  */
-class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid()) {
+class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), private val freeMb: () -> Long = { -1L }) {
     private val file = File(dir, "turn-draft.txt")
     private var number = 0
-    private var head = ""
+    private var started = 0L
+    private var chat = "-"
+    private var request = ""
+    private var freeAtStart = -1L
     private var savedAt = 0L
 
-    data class Draft(val started: Long, val chatId: String?, val request: String, val text: String)
+    data class Draft(val started: Long, val chatId: String?, val request: String, val text: String,
+                     val freeAtStart: Long = -1, val freeAtLast: Long = -1)
 
     @Synchronized fun begin(number: Int, request: String, chatId: String?, now: Long = System.currentTimeMillis()) {
         this.number = number
-        head = "$pid $now ${chatId ?: "-"}\n${request.replace('\n', ' ').take(300)}\n"
+        started = now
+        chat = chatId?.takeIf { it.isNotBlank() && ' ' !in it } ?: "-"
+        this.request = request.replace('\n', ' ').take(300)
+        freeAtStart = free()
         savedAt = 0L
-        write("")
+        write("", freeAtStart)
     }
 
     /** The AI's text so far (called on the model's thread); written at most every [EVERY_MS]. */
     @Synchronized fun progress(text: String, now: Long = System.currentTimeMillis()) {
         if (number == 0 || now - savedAt < EVERY_MS) return
         savedAt = now
-        write(text.takeLast(MAX_TEXT))
+        write(text.takeLast(MAX_TEXT), free())
     }
+
+    private fun free(): Long = runCatching { freeMb() }.getOrDefault(-1L)
 
     /** Turn [number] ended (done, stopped or failed): nothing to recover. */
     @Synchronized fun end(number: Int) {
@@ -56,13 +66,14 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid()) 
         if (first?.getOrNull(0)?.toIntOrNull() == pid) return null
         file.delete()
         val started = first?.getOrNull(1)?.toLongOrNull() ?: return null
-        return Draft(started, first.getOrNull(2)?.takeIf { it != "-" }, parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" })
+        return Draft(started, first.getOrNull(2)?.takeIf { it != "-" }, parts.getOrElse(1) { "" }, parts.getOrElse(2) { "" },
+            first.getOrNull(3)?.toLongOrNull() ?: -1, first.getOrNull(4)?.toLongOrNull() ?: -1)
     }
 
-    private fun write(text: String) {
+    private fun write(text: String, freeNow: Long) {
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(head + text)
+            tmp.writeText("$pid $started $chat $freeAtStart $freeNow\n$request\n$text")
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         }
     }
@@ -77,6 +88,8 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid()) 
             append("App bị đóng khi AI đang làm việc (lượt bắt đầu lúc $at")
             if (draft.request.isNotBlank()) append(": \"${draft.request.take(80)}\"")
             append("). Lý do: ${why ?: "Android không ghi lại"}.")
+            if (draft.freeAtStart > 0) append(" RAM trống: lúc bắt đầu ${draft.freeAtStart} MB" +
+                (if (draft.freeAtLast > 0) ", lần lưu cuối ${draft.freeAtLast} MB." else "."))
             if (crash != null) append("\nChi tiết lỗi: $crash")
             if (why != null && "thiếu bộ nhớ" in why) append("\nGợi ý: đóng bớt ứng dụng khác trước khi cho AI trong máy viết bài dài.")
             if (why != null && ("chạy nền" in why || "chế độ nền" in why || "đóng băng" in why))

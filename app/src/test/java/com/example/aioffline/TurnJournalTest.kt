@@ -42,6 +42,27 @@ class TurnJournalTest {
         assertNull(TurnJournal(dir, pid = 300).recover())
     }
 
+    @Test fun theFreeMemoryAtTheStartAndAtTheLastSaveIsKept() {
+        val dir = dir()
+        var free = 6_800L
+        val journal = TurnJournal(dir, pid = 1, freeMb = { free })
+        journal.begin(1, "Làm game rắn săn mồi", "chat-9", now = 1_000)
+        free = 900L
+        journal.progress("```html", now = 7_000)
+        val draft = TurnJournal(dir, pid = 2).recover()!!
+        assertEquals(6_800L, draft.freeAtStart)
+        assertEquals(900L, draft.freeAtLast)
+        assertEquals("chat-9", draft.chatId)
+        val text = TurnJournal.message(draft, null, null)
+        assertTrue(text, "RAM trống: lúc bắt đầu 6800 MB, lần lưu cuối 900 MB." in text)
+        // A failing memory reading does not stop the journal.
+        val broken = TurnJournal(dir, pid = 3, freeMb = { error("no service") })
+        broken.begin(2, "hỏi", null, now = 1_000)
+        val unknown = TurnJournal(dir, pid = 4).recover()!!
+        assertEquals(-1L, unknown.freeAtStart)
+        assertFalse("RAM trống" in TurnJournal.message(unknown, null, null))
+    }
+
     @Test fun aTurnThatEndsLeavesNothing() {
         val dir = dir()
         val journal = TurnJournal(dir, pid = 1)

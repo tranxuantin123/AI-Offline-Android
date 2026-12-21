@@ -9,6 +9,21 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <sys/mman.h>
+
+// A05.55 (phone 07:11: Android killed the app, signal 9, within a minute of "Làm game rắn săn mồi"): llama.cpp maps the
+// model with MAP_POPULATE and POSIX_MADV_WILLNEED, which reads the whole file (4.7 GB for Gemma 4 E4B) into memory at
+// once. 1.8 GB of it is Gemma's per-layer embedding table, of which a token reads one row. Linked with
+// -Wl,--wrap=mmap,--wrap=posix_madvise (CMakeLists.txt), the file is read as it is used instead: pages come in on first
+// use, rows of the big table only for the tokens seen, and Android can drop and re-read pages under memory pressure.
+extern "C" void *__real_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);
+extern "C" void *__wrap_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset) {
+    return __real_mmap(addr, length, prot, flags & ~MAP_POPULATE, fd, offset);
+}
+extern "C" int __real_posix_madvise(void *addr, size_t length, int advice);
+extern "C" int __wrap_posix_madvise(void *addr, size_t length, int advice) {
+    return advice == POSIX_MADV_WILLNEED ? 0 : __real_posix_madvise(addr, length, advice);
+}
 
 namespace {
 using Clock = std::chrono::steady_clock;

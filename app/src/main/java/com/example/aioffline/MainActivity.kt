@@ -218,8 +218,8 @@ private fun AppRoot(
     val running = remember { arrayOfNulls<Job>(1) }
     var startedAt by remember { mutableLongStateOf(0L) }
     // A05.54: what the AI writes, kept on disk while it works (put back in the chat if the app is closed meanwhile).
-    val journalDir = LocalContext.current.applicationContext.filesDir
-    val journal = remember { TurnJournal(journalDir) }
+    val journalContext = LocalContext.current.applicationContext
+    val journal = remember { TurnJournal(journalContext.filesDir, freeMb = { DeviceBudget.freeMb(journalContext) }) }
     // A05.54: the AI's text so far reaches the screen on the main thread (the model's thread wrote the state itself: the
     // Compose state race seen in LearnChatUiTest, "Reading a state that was created after the snapshot was taken", a
     // suspect for the phone closing the app while Gemma wrote a game). Posts are in order, so the last text shows before

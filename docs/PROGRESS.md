@@ -1129,3 +1129,23 @@
 - Phiên bản 1.3-a05.54.
 - TESTED: uiTest 285/285 (21 bỏ qua có chủ đích), debug 285/285 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest cục bộ có chuỗi mới.
 
+### 21/12 (sáng): A05.55 — nạp mô hình không đọc dồn cả tệp vào RAM (TESTED)
+- Ảnh 07:12 (bản A05.54): nhật ký mới bắt được lý do: "Android dừng app (tín hiệu 9), lúc đó app đang mở trên màn hình", khoảng 1 phút sau khi gửi "Làm game rắn săn mồi".
+  - Chữ cuối cùng được lưu là bước tra GitHub. Bước này nhẹ (2 kho, tệp ≤ 64 KB, tối đa 12 giây); ngay sau nó là bước nạp mô hình.
+  - Trước khi nạp, app đã kiểm RAM trống ≥ cỡ mô hình + 1 GB.
+  - Máy không hỗ trợ báo riêng lý do "thiếu bộ nhớ" thì Android ghi "tín hiệu 9".
+- Nguyên nhân tìm được: llama.cpp (bản ghim) nạp mô hình bằng mmap kèm MAP_POPULATE và POSIX_MADV_WILLNEED, tức đọc ngay toàn bộ 4,7 GB vào RAM. Trong tệp Gemma 4 E4B:
+  - bảng per_layer_token_embd 1.848 MB (Q5_K), mỗi token chỉ đọc 1 dòng;
+  - token_embd 360 MB;
+  - các lớp còn lại khoảng 2,5 GB.
+- Sửa (không sửa mã llama.cpp): libaxt_qwen.so bọc mmap/posix_madvise lúc liên kết (-Wl,--wrap), bỏ MAP_POPULATE và WILLNEED. Tệp được đọc dần khi dùng; khi thiếu bộ nhớ, Android bỏ trang rồi đọc lại thay vì dừng app.
+- Đo trên máy chủ (bộ máy dựng giống điện thoại, không đóng gói lại trọng số, lời nhắc tạo game thật):
+  - RAM dành cho tệp mô hình: 4.757 MB → 2.962 MB (bớt 1,8 GB); bộ nhớ riêng 526 MB như cũ.
+  - Kết quả giống hệt từng byte (lời chào 16 token; game 300 token).
+  - Thời gian: lời chào 5,4 → 5,5 giây; game 300 token 72,6 → 68,0 giây (token đầu 24,8 → 22,8 giây).
+- Bản arm64 dựng bằng NDK: llama_mmap gọi __wrap_mmap và __wrap_posix_madvise; __wrap_mmap xoá bit 0x8000 (MAP_POPULATE) rồi gọi mmap thật (kiểm bằng llvm-objdump).
+- Nhật ký lượt ghi thêm RAM trống lúc bắt đầu và lúc lưu cuối; tin nhắn khôi phục hiện cả hai số.
+- NativeModelLiveTest 3/3 với bộ máy mới: lời chào 7,9 giây, câu hỏi lập trình 61,7 giây, lời nhắc dài 113,6 giây.
+- Phiên bản 1.3-a05.55.
+- TESTED: uiTest 286/286 (21 bỏ qua có chủ đích), debug 286/286 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. Chưa LIVE.
+
