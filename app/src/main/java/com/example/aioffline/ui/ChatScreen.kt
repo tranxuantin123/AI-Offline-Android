@@ -641,7 +641,7 @@ internal fun TeachDialog(engine: OfflineEngine, initialQuestion: String, onDismi
     var answer by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         containerColor = c.drawer,

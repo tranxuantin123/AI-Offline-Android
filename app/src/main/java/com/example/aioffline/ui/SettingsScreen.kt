@@ -44,7 +44,7 @@ internal fun SettingsScreen(
     updateSettings: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     var draft by remember(pairing) { mutableStateOf(pairing) }
     var confirmClear by remember { mutableStateOf(false) }
 

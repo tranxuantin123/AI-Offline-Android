@@ -26,14 +26,14 @@ internal fun MemoryScreen(
     onStudy: (String?) -> Unit = {}
 ) {
     val c = LocalChatColors.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     var facts by remember { mutableStateOf<String?>(null) }
     var confirmForget by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var topic by rememberSaveable { mutableStateOf("") }
     var showAll by rememberSaveable { mutableStateOf(false) }
     suspend fun load() { facts = memoryQuery("Bạn nhớ gì về tôi?") ?: "Không đọc được bộ nhớ." }
-    LaunchedEffect(Unit) { load() }
+    MainEffect(Unit) { load() }
 
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {

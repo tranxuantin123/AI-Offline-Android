@@ -76,7 +76,7 @@ internal fun CodeRepoScreen(
     local: @Composable () -> Unit = {}
 ) {
     val c = LocalChatColors.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     val client = remember(token) { GitHubClient(token) }
 
     var editDialog by remember { mutableStateOf(false) }

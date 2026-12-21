@@ -77,7 +77,7 @@ internal fun LocalFilesPane(
     onAskChat: (label: String, prompt: (String) -> String) -> Unit
 ) {
     val c = LocalChatColors.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     val files = remember(pairing) { LocalFiles(pairing) }
     var editDialog by remember { mutableStateOf(false) }
     var pendingWrite by remember { mutableStateOf<String?>(null) }
@@ -246,7 +246,7 @@ private fun FileLines(file: FsFile, home: String, onFocus: (Int) -> Unit, onAsk:
     val c = LocalChatColors.current
     val lines = remember(file.text) { file.text?.let { CodeEdit.lines(it) } ?: emptyList() }
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect { onFocus(it) } }
     Column(Modifier.fillMaxSize()) {
         Text(LocalFiles.label(file.path, home) + " • " + fileSize(file.size), fontFamily = Mono, fontSize = 12.sp, color = c.textSecondary,

@@ -23,6 +23,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.aioffline.ui.AppTheme
+import com.example.aioffline.ui.MainEffect
+import com.example.aioffline.ui.rememberMainScope
 import com.example.aioffline.ui.ChatMessage
 import com.example.aioffline.ui.ChatScreen
 import com.example.aioffline.ui.CodeRepoScreen
@@ -122,7 +124,7 @@ private fun AppRoot(
     onThemeChange: (ThemeMode) -> Unit,
     appInfo: String
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberMainScope()
     // One writer so history snapshots reach disk in the order they were taken.
     @OptIn(ExperimentalCoroutinesApi::class)
     val writer = remember { Dispatchers.IO.limitedParallelism(1) }
@@ -1023,9 +1025,11 @@ private fun AppRoot(
         val job = if (pick != null) com.example.aioffline.ui.DrawJob(subject, SvgArt.SIZE, MauVe.adaptPrompt(pick, subject, 0), MauVe.ADAPT_TOKENS)
             else com.example.aioffline.ui.DrawJob(subject, SvgArt.SIZE)
         val doing = if (pick != null) "AI đang sửa mẫu ${pick.mau.note} thành **$label**…" else "Đang vẽ **$label**…"
+        // A05.57: the model calls this on its own thread: partial() shows it on the main thread.
+        val show = partial()
         val r = drawSprite(job) { raw ->
             val sofar = (SvgArt.source(raw) ?: Sprites.liveRows(raw)).replace("```", "")
-            if (turn.get() == number) liveText.value = "$doing\n\n```sprite\n$sofar\n```"
+            if (turn.get() == number) show("$doing\n\n```sprite\n$sofar\n```")
         }
         if (turn.get() != number) return null
         liveText.value = ""
@@ -1433,7 +1437,7 @@ private fun AppRoot(
         if (responding && v != null) waitFor(v, question) else send(question)
     }
 
-    LaunchedEffect(Unit) {
+    MainEffect(Unit) {
         // A05.34: tools start on by themselves; the first time, one dialog grants what they need.
         if (prefs.toolsAuto && !permissions.paused && !allToolsOn() && !toolsOnIfAllowed()) askAll = true
         val (loaded, code) = withContext(Dispatchers.IO) { store.load() to pairingStore.load() }
@@ -1679,7 +1683,7 @@ private fun AppRoot(
                 onMenu = { scope.launch { drawerState.open() } }
             )
             Screen.STUDIO -> {
-                LaunchedEffect(Unit) { gameList = withContext(Dispatchers.IO) { runCatching { games.list().sorted() }.getOrDefault(emptyList()) } }
+                MainEffect(Unit) { gameList = withContext(Dispatchers.IO) { runCatching { games.list().sorted() }.getOrDefault(emptyList()) } }
                 com.example.aioffline.ui.StudioScreen(
                     sprites = art,
                     games = gameList,

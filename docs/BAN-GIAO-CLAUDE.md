@@ -1,6 +1,20 @@
-# Bàn giao Claude → GPT / phiên sau — cập nhật 21/12/2026
+# Bàn giao Claude → GPT / phiên sau — cập nhật 21/12/2026 (tối)
 
-## Bản hiện tại: A05.56 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
+## Bản hiện tại: A05.57 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+- Gồm toàn bộ A05.56 (mục dưới), cộng phần sửa gốc lỗi kiểm thử chập chờn "Index 1, size 1" (CI run 38, run 41 lần 1).
+- Nguyên nhân: trong kiểm thử, thư viện Compose 1.6.5 chạy coroutine giao diện bằng UnconfinedTestDispatcher. Sau withContext(IO), phần còn lại chạy tiếp trên luồng IO và đổi danh sách tin nhắn đúng lúc luồng chính đang đo. Bộ ghi tạm đếm được 296 lần đổi trạng thái từ luồng nền.
+- Sửa:
+  - rememberMainScope() / MainEffect (ui/MainThread.kt): coroutine giao diện luôn chạy trên luồng chính, như trên điện thoại.
+  - Chữ "Đang vẽ…" khi AI trong máy vẽ đi qua partial() (luồng chính).
+- TESTED:
+  - bộ ghi sau sửa: 0 lần đổi từ luồng nền;
+  - uiTest 295/295;
+  - debug 295/295 với cổng Termux thật;
+  - Gemma thật trong app: chào 12 giây, game rắn Python 5 phút 55 giây.
+- Chưa GIT-VERIFIED, chưa LIVE. Chức năng với Tín không đổi so với A05.56.
+- Chi tiết: PROGRESS.md mục "21/12 (tối): A05.57".
+
+## A05.56 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
 - Ảnh 07:48 (A05.55): "lại" → Gemma trả lời 42 giây (LIVE-VERIFIED A05.55 đã cài). "python" → Android dừng app (tín hiệu 9), RAM trống lúc bắt đầu 8.383 MB, AI chưa viết gì. Cả 3 lần bị đóng đều là lượt lập trình.
 - Ảnh 19:29 (Cài đặt): ô Trò chuyện Gemma 4 · 4.64 GiB; ô Lập trình Qwen3.5 · 6.95 GiB (9B Q6_K).
 - Nguyên nhân: quy tắc cũ nạp mô hình khi cỡ tệp ≤ RAM trống - 1 GB, nên 9B Q6_K (7.117 MB) được nạp với 8.383 MB trống. Mô hình này đọc gần hết tệp mỗi token, cộng 0,6 GB ngữ cảnh, nên Android dừng app.

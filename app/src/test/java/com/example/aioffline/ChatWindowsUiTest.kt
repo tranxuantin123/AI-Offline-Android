@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -91,7 +92,8 @@ class ChatWindowsUiTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.onNode(hasSetTextAction()).performTextInput("ke chuyen vui ve con meo")
                 compose.onNodeWithContentDescription("Gửi").performClick()
-                runCatching { compose.waitUntil(5000) { asked.size == 1 } }.onFailure {
+                // A05.57: the turn starts on the main thread, as on the phone: let it run while waiting.
+                runCatching { compose.waitUntil(5000) { ShadowLooper.idleMainLooper(); asked.size == 1 } }.onFailure {
                     println(compose.onRoot(useUnmergedTree = true).printToString())
                     throw it
                 }

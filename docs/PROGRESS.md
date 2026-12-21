@@ -1200,3 +1200,26 @@
 - CI run 41 lần 2 (chạy lại phần trượt) đạt, APK đã lên bản phát hành `apk-claude-ui-chatgpt-20261216`.
 - GIT-VERIFIED (tải APK từ GitHub về kiểm): 28.769.057 B, sha 58d43d28…, chứng chỉ a420f913…, versionName 1.3-a05.56, dấu commit bbfa716 run 41; có libaxt_qwen.so (2 ký hiệu bọc mmap/posix_madvise); dex có các chuỗi mới ("Cần khoảng", "từng làm app bị đóng khi RAM trống", "model-watch.txt", "Lúc đó AI trong máy", "per_layer_token_embd.weight", "Dùng lại") và chuỗi của A05.51–55. Chưa LIVE.
 
+
+### 21/12 (tối): A05.57 — gốc lỗi kiểm thử chập chờn "Index 1, size 1" (TESTED)
+- Hiện tượng: CI run 38 (LearnChatUiTest) và run 41 lần 1 (ResearchGameUiTest) trượt vì IndexOutOfBoundsException "Index 1, size 1" lúc Compose đo danh sách tin nhắn; chạy lại thì đạt, nên bản mới lên chậm.
+- Phân tích:
+  - Ngăn xếp lỗi của run 41 đi từ Choreographer.doFrame vào đo LazyColumn. Lúc đo, bộ đo cũ thấy 1 mục, bộ đo mới thấy 2 mục: danh sách tin nhắn đổi ngay lúc luồng chính đang đo, tức là có luồng khác ghi vào.
+  - Bộ ghi tạm (Snapshot.registerGlobalWriteObserver, chỉ ghi khi không ở luồng chính; không commit) chạy với cả bộ uiTest: 296 lần đổi trạng thái giao diện từ luồng DefaultDispatcher, trong đó 101 lần đổi danh sách tin nhắn. Tất cả nằm trong coroutine của rememberCoroutineScope/LaunchedEffect, ngay sau withContext(Dispatchers.IO).
+  - Nguyên nhân: thư viện kiểm thử Compose 1.6.5 chạy các coroutine này bằng UnconfinedTestDispatcher (đã xem bytecode AndroidComposeUiTestEnvironment), nên phần sau withContext(IO) chạy tiếp trên luồng IO. Trên điện thoại (AndroidUiDispatcher), phần đó chạy trên luồng chính.
+  - Trên điện thoại chỉ có 1 chỗ thật sự ghi từ luồng khác: chữ "Đang vẽ…" khi AI trong máy vẽ (mô hình gọi onPartial trên luồng của nó).
+- Sửa:
+  - Tệp mới ui/MainThread.kt:
+    - rememberMainScope() = rememberCoroutineScope { Dispatchers.Main };
+    - MainEffect = LaunchedEffect chạy trên luồng chính.
+  - Dùng rememberMainScope() ở MainActivity, ChatScreen, CodeRepoScreen, LocalFilesView (2 chỗ), MemoryScreen, SettingsScreen. Dùng MainEffect cho 3 hiệu ứng đọc tệp rồi đổi trạng thái: lúc mở app, Xưởng, Bộ nhớ.
+  - Trên điện thoại, coroutine vẫn chạy trên luồng chính và vẫn chạy sau (không chạy ngay) như trước.
+  - Chữ "Đang vẽ…" nay đi qua partial(): đổi trên luồng chính như chữ chat từ A05.54, và lưu nhật ký 5 giây một lần.
+  - ChatWindowsUiTest: lúc chờ có cho luồng chính chạy, vì lượt chat nay bắt đầu trên luồng chính như trên điện thoại.
+- Tệp: ui/MainThread.kt (mới), MainActivity.kt, ui/ChatScreen.kt, ui/CodeRepoScreen.kt, ui/LocalFilesView.kt, ui/MemoryScreen.kt, ui/SettingsScreen.kt, ChatWindowsUiTest.kt, build.gradle.kts (a05.57).
+- Kiểm thử:
+  - Bộ ghi sau khi sửa: 0 lần đổi trạng thái từ luồng nền trên cả bộ uiTest (24 lần mở app, có dòng xác nhận bộ ghi đang chạy).
+  - uiTest 295/295 (22 bỏ qua có chủ đích), dựng APK uiTest đạt, versionName 1.3-a05.57.
+  - debug 295/295 (44 bỏ qua có chủ đích) với cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3.
+  - RealModelUiTest.chatGreetingAndCode với Gemma 4 E4B thật trong app: lời chào 12 giây; "Code game rắn săn mồi bằng Python" 5 phút 55 giây (5.869 ký tự). Đạt.
+- Với Tín: chức năng không đổi. App chỉ đổi giao diện trên luồng chính, CI bớt trượt ngẫu nhiên, nên bản mới lên nhanh hơn. TESTED, chưa GIT-VERIFIED, chưa LIVE.
