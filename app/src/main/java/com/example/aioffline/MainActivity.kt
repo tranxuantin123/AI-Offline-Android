@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         val permissionStore = PermissionStore(applicationContext)
         val githubBox = SecretBox(applicationContext, "github_secret", "github_token_v1")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        CrashLog.install(filesDir)
         setContent {
             var themeMode by remember { mutableStateOf(prefs.themeMode) }
             val dark = when (themeMode) {
@@ -216,7 +217,25 @@ private fun AppRoot(
     val afterTurnRef = remember { arrayOfNulls<() -> Unit>(1) }
     val running = remember { arrayOfNulls<Job>(1) }
     var startedAt by remember { mutableLongStateOf(0L) }
-    fun partial(): (String) -> Unit { val t = turn.get(); return { s -> if (turn.get() == t) liveText.value = s } }
+    // A05.54: what the AI writes, kept on disk while it works (put back in the chat if the app is closed meanwhile).
+    val journalDir = LocalContext.current.applicationContext.filesDir
+    val journal = remember { TurnJournal(journalDir) }
+    // A05.54: the AI's text so far reaches the screen on the main thread (the model's thread wrote the state itself: the
+    // Compose state race seen in LearnChatUiTest, "Reading a state that was created after the snapshot was taken", a
+    // suspect for the phone closing the app while Gemma wrote a game). Posts are in order, so the last text shows before
+    // the turn clears it; only the newest text waits.
+    val liveNext = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun partial(): (String) -> Unit {
+        val t = turn.get()
+        return { s ->
+            if (turn.get() == t) {
+                journal.progress(s)
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) liveText.value = s
+                else if (liveNext.getAndSet(s) == null) mainHandler.post { liveNext.getAndSet(null)?.let { if (turn.get() == t) liveText.value = it } }
+            }
+        }
+    }
     fun took(): String = if (startedAt > 0) " • " + elapsedLabel(System.currentTimeMillis() - startedAt) else ""
     val appContext = LocalContext.current.applicationContext
     val games = remember { GameStore(java.io.File(appContext.filesDir, "games")) }
@@ -713,6 +732,7 @@ private fun AppRoot(
         responding = true
         startedAt = System.currentTimeMillis()
         val number = turn.incrementAndGet()
+        journal.begin(number, messages.lastOrNull { it.fromUser }?.text.orEmpty(), currentId)
         val automatic = autoEnabled()
         val service = if (automatic) AutoTaskService.start(appContext) { if (number == turn.get()) stopReply() } else null
         activeService[0] = service
@@ -743,6 +763,7 @@ private fun AppRoot(
                 messages += ChatMessage(nextMessageId++, "Nhiệm vụ bị gián đoạn. Kiểm tra kết quả đã lưu trước khi thử lại.", false, "Đã dừng")
             } finally {
                 deadline?.cancel()
+                journal.end(number)
                 AutoTaskService.finish(appContext, service)
                 if (turn.get() == number) {
                     activeService[0] = null
@@ -1426,6 +1447,19 @@ private fun AppRoot(
                     send(it, restore = true)
                 }
             }
+        }
+        // A05.54 (Tín 06:41: "Bung ra mất đoạn chat"): the app was closed while the AI worked; what it had written goes
+        // back in the chat, with why Android says the app ended and the app's own crash report.
+        val lost = withContext(Dispatchers.IO) {
+            val draft = journal.recover()
+            Triple(draft, draft?.let { TurnJournal.exitReason(appContext, it.started) }, CrashLog.take(appContext.filesDir))
+        }
+        val (draft, why, crash) = lost
+        if (draft != null || crash != null) {
+            if (draft != null && !responding) conversations.firstOrNull { it.id == draft.chatId && it.id != currentId }?.let { show(it) }
+            val text = draft?.let { TurnJournal.message(it, why, crash) } ?: "Lần trước app bị đóng vì gặp lỗi. Chi tiết lỗi: $crash"
+            messages += ChatMessage(nextMessageId++, text, false, "A XT AI")
+            persist()
         }
         refreshStatus(code)
     }

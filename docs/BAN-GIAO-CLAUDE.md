@@ -1,6 +1,14 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.53 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
+## Bản hiện tại: A05.54 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+- Ảnh 06:41 của Tín: app văng khi Gemma viết game, mất đoạn chat. Chưa rõ nguyên nhân (chưa có nhật ký từ điện thoại; chi tiết đo đạc và nghi vấn ở cuối PROGRESS.md).
+- Nay phần AI đang viết được lưu 5 giây một lần. Nếu app bị đóng, lần mở sau phần đó hiện lại trong chat, kèm lý do Android ghi và chỗ lỗi (lỗi Java, lỗi C++, treo). Chữ AI đang viết được cập nhật trên luồng giao diện.
+- Tín: cài 1.3-a05.54, thử lại "Làm game rắn săn mồi" và để màn hình mở. Nếu app lại văng thì mở lại app, chụp tin nhắn "App bị đóng khi AI đang làm việc… Lý do: …" gửi Claude.
+- Bước tiếp theo tuỳ lý do:
+  - thiếu bộ nhớ → giảm bộ nhớ (lượng tử hoá bộ nhớ đệm ngữ cảnh, ngữ cảnh nhỏ hơn khi viết game);
+  - lỗi C++ hoặc lỗi Java → sửa đúng chỗ lỗi được ghi.
+
+## A05.53 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
 - Game có lỗi cú pháp do thiếu hoặc thừa một dấu ngoặc (như game web dựng từ Python của Gemma thật, lỗi dòng 152): app tự thử thêm/bỏ một dấu } ) ] quanh dòng lỗi, chạy thử từng cách trong sandbox, giữ cách chạy được và báo "App đã tự sửa (một dấu ngoặc), không cần AI." Không được thì AI sửa như cũ.
 - Kiểm trên đúng game lỗi thật: cách đầu tiên sửa được, game chạy tốt trong Chromium. Robolectric không chạy JavaScript nên cần thử trên điện thoại.
 - Cách thử: Chat "Code game rắn săn mồi bằng Python", rồi "chạy thử". Nếu game có lỗi ngoặc, sẽ thấy tin nhắn app tự sửa, rồi game chơi được.
