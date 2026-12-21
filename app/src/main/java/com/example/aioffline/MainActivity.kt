@@ -1244,6 +1244,27 @@ private fun AppRoot(
         val attached = attachment?.takeIf { !restore && (it.needs == null || permissions.allows(it.needs)) }
         attachment = null
         if (!restore && !queued) messages += ChatMessage(nextMessageId++, if (attached != null) "${attached.label}\n$question" else question, true)
+        // Explicit Agent Reach commands are read-only; never route malformed input or attachments to the model.
+        if (AgentReach.isRequest(question)) {
+            val request = if (!hasAttachment && !restore) AgentReach.parse(question) else null
+            persist()
+            runTurn {
+                val reply = when {
+                    restore -> "Lượt Agent Reach trước bị gián đoạn. Gửi lại nếu muốn tra tiếp."
+                    hasAttachment -> "Bỏ tệp đính kèm trước khi tra Agent Reach. Không gửi tệp lên mạng."
+                    request == null -> AgentReach.usage
+                    !AgentReach.allowed(request, permissions) -> "Bật Internet và Chạy lệnh Termux (thêm GitHub nếu tra kho) trong Quyền của AI."
+                    !AutoTaskService.connected(appContext) -> "Chưa có mạng để tra Agent Reach."
+                    else -> {
+                        liveText.value = "Agent Reach • đang tra nguồn công khai"
+                        val result = withContext(Dispatchers.IO) { GatewayClient(pairing).reach(request) }
+                        if (AgentReach.allowed(request, permissions)) result.describe() else "Đã tắt quyền Agent Reach."
+                    }
+                }
+                messages += ChatMessage(nextMessageId++, reply, false, "Agent Reach" + took())
+            }
+            return
+        }
         // A05.50, phone 23:25: "tự tìm … trên GitHub … rồi tự viết game, chạy thử, sửa lỗi … báo cáo" is the studio's whole job.
         val researched = if (!restore && !hasAttachment) GameStudio.researchedGame(question) else null
         if (researched != null) {
@@ -1365,7 +1386,19 @@ private fun AppRoot(
             val heard = if (fixed != question) " • hiểu là “${fixed.take(40)}”" else ""
             val filePrompt = attached?.prompt?.let { p -> withContext(Dispatchers.Default) { p(question) } }
             val useWeb = !hasAttachment && route == ToolRoute.WEB
-            val research = lookup?.let { networkWindow(lookupStarted).lookup(it) }
+            var research = lookup?.let { networkWindow(lookupStarted).lookup(it) }
+            // Built-in readers first. Only the already-vetted short public topic may reach Exa.
+            // Do not replay on restart and never give downloaded data to a shell/project-edit agent.
+            if (!restore && lookup is Lookup.Topic && research?.results.isNullOrEmpty() &&
+                autoEnabled() && !CodeTopic.localOnly(question) && AutoTaskService.connected(appContext)) {
+                val req = AgentReach.fallback(lookup)
+                if (req != null && AgentReach.allowed(req, permissions)) {
+                    liveText.value = "Agent Reach • tra web bổ sung"
+                    val extra = withContext(Dispatchers.IO) { client.reach(req) }
+                    if (autoEnabled() && AgentReach.allowed(req, permissions) && extra.results.isNotEmpty())
+                        research = Research(extra.results)
+                }
+            }
             if (lookup != null) {
                 lookupStarted = 0L
                 liveText.value = ""

@@ -1,5 +1,10 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
+## GPT bổ sung — Agent Reach v1.6.2, 21/12 (DEVELOPMENT)
+- Nhánh dev/gpt/agent-reach-20261221, dựa trên A05.55; chỉ thêm trợ lý tra nguồn công khai qua Termux, không sửa mô hình hay phiên bản, không tự hợp nhất/phát hành. 44/44 test gateway cục bộ đạt; 4 test Kotlin chờ CI; chưa thử CLI/Android thật.
+- Xem [AGENT-REACH.md](AGENT-REACH.md): phạm vi, kiểm quyền và cách cài/thử. Claude duyệt tích hợp, chạy CI, nghiệm thu trên điện thoại rồi mới tăng phiên bản và ký APK.
+
+
 ## Bản hiện tại: A05.55 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
 - GIT-VERIFIED CI run 40 (af3ab61), APK sha 46fcd7e3…, chứng chỉ a420f913…, 1.3-a05.55. Chưa LIVE.
 - Ảnh 07:12: nhật ký A05.54 bắt được lý do: Android dừng app (tín hiệu 9) khi app đang mở, khoảng 1 phút sau khi gửi yêu cầu, đúng lúc nạp mô hình.

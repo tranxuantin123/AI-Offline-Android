@@ -106,6 +106,21 @@ internal fun SettingsScreen(
                 StatusRow("GPT", if (connection.gateway.gptConfigured) StatusLight.GREEN else if (connection.checked) StatusLight.RED else StatusLight.YELLOW,
                     if (connection.gateway.gptConfigured) "Đã cấu hình" else "Chưa cấu hình")
                 RowDivider()
+                StatusRow("Agent Reach", when {
+                    !connection.checked -> StatusLight.YELLOW
+                    !connection.gateway.reachable -> StatusLight.RED
+                    connection.gateway.reachInstalled == true && connection.gateway.runEnabled -> StatusLight.GREEN
+                    else -> StatusLight.YELLOW
+                }, when {
+                    !connection.checked -> "Đang kiểm tra"
+                    !connection.gateway.reachable -> "Chưa kết nối"
+                    connection.gateway.reachInstalled == null -> "Cần cập nhật cổng"
+                    connection.gateway.reachInstalled == false -> "Chưa cài"
+                    !connection.gateway.runEnabled -> "Chưa mở quyền"
+                    else -> "Đã cài (chưa thử mạng)"
+                })
+                SettingRow("Tra nguồn bằng Agent Reach", "Chat: Agent Reach web, github hoặc youtube + chủ đề. Cài trong Termux theo docs/AGENT-REACH.md.", onClick = null) {}
+                RowDivider()
                 StatusRow("Termux Bridge", if (connection.bridge) StatusLight.GREEN else if (connection.checked) StatusLight.RED else StatusLight.YELLOW,
                     if (connection.bridge) "HTTP 200 (chỉ đọc)" else "Chưa phản hồi")
                 RowDivider()

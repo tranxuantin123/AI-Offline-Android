@@ -5,6 +5,10 @@ import contextlib
 import getpass
 import hmac
 import json
+import ipaddress
+import selectors
+import unicodedata
+import urllib.parse
 import os
 import re
 from pathlib import Path
@@ -425,8 +429,180 @@ class RunDisabled(Exception):
 class RunBusy(Exception):
     pass
 
+
+# Agent Reach v1.6.2: only public, read-only actions. No shell, browser, login,
+# management commands, paid backends, attachments, history or project files.
+REACH_BACKENDS = {('web', 'search'): 'exa', ('github', 'search'): 'github-api',
+                  ('github', 'read'): 'github-api', ('youtube', 'search'): 'yt-dlp',
+                  ('youtube', 'read'): 'yt-dlp', ('youtube', 'subtitle'): 'yt-dlp'}
+REACH_ERROR_CODES = {'NEED_SETUP', 'NEED_LOGIN', 'UPSTREAM_BROKEN', 'TIMEOUT',
+                     'RATE_LIMITED', 'PLATFORM_BLOCKED', 'NOT_FOUND', 'BAD_INPUT', 'BUSY'}
+REACH_DEADLINE = 30
+REACH_MAX_OUTPUT = 1024 * 1024
+
+def reach_request(body):
+    if not isinstance(body, dict) or set(body) != {'channel', 'action', 'target'}:
+        raise ValueError('invalid reach request')
+    channel, action, target = (body[k] for k in ('channel', 'action', 'target'))
+    if not all(isinstance(v, str) for v in (channel, action, target)) or (channel, action) not in REACH_BACKENDS:
+        raise ValueError('invalid reach action')
+    if not 1 <= len(target) <= 120 or target != target.strip():
+        raise ValueError('invalid reach target')
+    if action == 'search':
+        # Explicit short public topic, not a URL, email, code, shell argument or file.
+        folded = ''.join(c for c in unicodedata.normalize('NFD', target.lower().replace('đ', 'd'))
+                         if not unicodedata.combining(c))
+        if (not target[0].isalnum() or any(not (c.isalnum() or unicodedata.category(c).startswith('M')
+                or c in ' .+#_-') for c in target)
+                or re.search(r'\b(?:password|mat khau|api[ _-]?key|token|secret|bearer|authorization|otp|cccd|private|bi mat)\b', folded)
+                or any(len(word) > 32 for word in target.split())):
+            raise ValueError('invalid public topic')
+    elif channel == 'github':
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,80}', target) or target.split('/')[1] in ('.', '..'):
+            raise ValueError('invalid public repository')
+    elif not re.fullmatch(r'[A-Za-z0-9_-]{11}', target):
+        raise ValueError('invalid video id')
+    return channel, action, target
+
+def reach_args(executable, channel, action, target):
+    args = [str(executable), channel, action, '--backend', REACH_BACKENDS[channel, action],
+            '--timeout', '20']
+    if action == 'search':
+        args += ['--limit', '3']
+    if action == 'subtitle':
+        args += ['--lang', 'vi,en,en-orig']
+    return args + ['--', target]
+
+def reach_text(value, cap):
+    if not isinstance(value, str):
+        return ''
+    # Remote content is display-only, not commands or markup.
+    return ' '.join(''.join(c if c not in '[]()<>*\x60' and not unicodedata.category(c).startswith('C')
+                            else ' ' for c in value[:cap * 4]).split())[:cap]
+
+def reach_url(value, channel):
+    if not isinstance(value, str) or len(value) > 500:
+        return ''
+    if channel == 'youtube' and re.fullmatch(r'[A-Za-z0-9_-]{11}', value):
+        return 'https://www.youtube.com/watch?v=' + value
+    if any(c.isspace() or c in '[]()<>\\\x60' or unicodedata.category(c).startswith('C') for c in value):
+        return ''
+    try:
+        u = urllib.parse.urlsplit(value)
+        host = u.hostname or ''
+        if u.scheme != 'https' or u.username or u.password or u.port not in (None, 443) or '.' not in host:
+            return ''
+        if host.endswith(('.local', '.internal', '.localhost', '.test', '.invalid')) or host == 'localhost':
+            return ''
+        try:
+            ipaddress.ip_address(host)
+            return ''
+        except ValueError:
+            pass
+        if not re.fullmatch(r'[a-zA-Z0-9.-]+', host) or re.fullmatch(r'[0-9.]+', host):
+            return ''
+        if channel == 'github' and host not in ('github.com', 'www.github.com'):
+            return ''
+        if channel == 'youtube':
+            if host in ('youtube.com', 'www.youtube.com', 'm.youtube.com') and u.path == '/watch':
+                video = urllib.parse.parse_qs(u.query).get('v', [''])[0]
+            elif host == 'youtu.be':
+                video = u.path.strip('/')
+            else:
+                return ''
+            return 'https://www.youtube.com/watch?v=' + video if re.fullmatch(r'[A-Za-z0-9_-]{11}', video) else ''
+        # Strip query/fragment from non-video links (may carry tracking or credentials).
+        return urllib.parse.urlunsplit(('https', host, u.path, '', ''))
+    except ValueError:
+        return ''
+
+def reach_result(data, channel, action):
+    if not isinstance(data, dict) or data.get('schema_version') != 1 or data.get('channel') != channel or data.get('action') != action:
+        return {'ok': False, 'error': 'UPSTREAM_BROKEN'}
+    if data.get('ok') is not True:
+        error = data.get('error')
+        code = error.get('code') if isinstance(error, dict) else None
+        return {'ok': False, 'error': code if isinstance(code, str) and code in REACH_ERROR_CODES else 'UPSTREAM_BROKEN'}
+    if data.get('backend') != REACH_BACKENDS[channel, action] or not isinstance(data.get('items'), list):
+        return {'ok': False, 'error': 'UPSTREAM_BROKEN'}
+    items = []
+    for item in data['items'][:3]:
+        if not isinstance(item, dict):
+            continue
+        url = reach_url(item.get('url'), channel)
+        title = reach_text(item.get('title'), 110)
+        extract = reach_text(item.get('text'), 2500 if action == 'subtitle' else 700)
+        if url and (title or extract):
+            items.append({'title': title or 'Nguồn công khai', 'url': url, 'text': extract})
+    return {'ok': True, 'items': items}
+
+def reach_environment(root, executable):
+    home = root / 'home'
+    tmp = home / 'tmp'
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp.mkdir(mode=0o700, exist_ok=True)
+    # No inherited API keys, git credentials, cookies, proxies, PYTHONPATH or browser profiles.
+    return {'HOME': str(home), 'XDG_CONFIG_HOME': str(home / 'config'),
+            'XDG_CACHE_HOME': str(home / 'cache'), 'XDG_STATE_HOME': str(home / 'state'),
+            'XDG_DATA_HOME': str(home / 'data'), 'TMPDIR': str(tmp),
+            'PATH': str(executable.parent) + os.pathsep + str(Path(sys.base_prefix) / 'bin'),
+            'LANG': 'C.UTF-8', 'PYTHONUTF8': '1', 'PYTHONNOUSERSITE': '1',
+            'GH_TELEMETRY': 'false', 'DO_NOT_TRACK': 'true'}
+
+def reach_process(args, env, cwd, timeout=REACH_DEADLINE):
+    # Bound wall time and output even if a child misbehaves. Kill its process group
+    # on timeout, oversized output or early return, including yt-dlp subprocesses.
+    process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, env=env, cwd=cwd, start_new_session=True)
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    try:
+        with selectors.DefaultSelector() as sel:
+            sel.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not sel.select(remaining):
+                    raise TimeoutError()
+                chunk = os.read(process.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if len(output) > REACH_MAX_OUTPUT:
+                    raise ValueError('reach output too large')
+        process.wait(timeout=max(0.01, deadline - time.monotonic()))
+        return json.loads(output.decode('utf-8'))
+    finally:
+        # The group is exclusive to this request; never terminate the gateway or model.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.stdout.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=1)
+
+def reach_root():
+    return Path.home() / '.axt-agent-reach' / 'v1.6.2'
+
+def reach_installed():
+    root = reach_root()
+    executable = root / 'venv' / 'bin' / 'agent-reach'
+    return (root / 'installed').is_file() and executable.is_file() and os.access(executable, os.X_OK)
+
+def run_reach(channel, action, target):
+    root = reach_root()
+    executable = root / 'venv' / 'bin' / 'agent-reach'
+    if not reach_installed():
+        return {'ok': False, 'error': 'NEED_SETUP'}
+    try:
+        env = reach_environment(root, executable)
+        data = reach_process(reach_args(executable, channel, action, target), env, env['HOME'])
+        return reach_result(data, channel, action)
+    except (TimeoutError, subprocess.TimeoutExpired):
+        return {'ok': False, 'error': 'TIMEOUT'}
+    except (OSError, ValueError, UnicodeError):
+        return {'ok': False, 'error': 'UPSTREAM_BROKEN'}
+
 class Gateway:
-    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local, pair_window=0, allow_run=False, runner=run_shell):
+    def __init__(self, token, local_key='', local_ready=lambda: False, gpt_key='', gpt_model='gpt-6.1-terra', limit=20, transport=send_json, stream_transport=stream_local, pair_window=0, allow_run=False, runner=run_shell, reach_runner=run_reach):
         self.token, self.local_key, self.local_ready = token, local_key, local_ready
         # Auto-pairing: hand the token to the first app that asks within pair_window seconds of start, once.
         self.pair_until, self.paired = time.monotonic() + pair_window, False
@@ -435,6 +611,7 @@ class Gateway:
         self.gpt_calls = 0
         self.lock = threading.Lock()
         self.allow_run, self.runner, self.run_lock = allow_run, runner, threading.Lock()
+        self.reach_runner, self.reach_lock = reach_runner, threading.Lock()
         self.shell = ShellSession()
         self.files = LocalFiles()
 
@@ -451,7 +628,7 @@ class Gateway:
             self.paired = False
 
     def status(self):
-        return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key), 'run_enabled': self.allow_run}
+        return {'ok': True, 'local_ready': bool(self.local_key and self.local_ready()), 'gpt_configured': bool(self.gpt_key), 'run_enabled': self.allow_run, 'reach_installed': reach_installed()}
 
     def run(self, body):
         # Off unless Termux started the gateway with --allow-run; the app confirms every command.
@@ -471,6 +648,17 @@ class Gateway:
             return self.runner(command, timeout, cwd, self.shell)
         finally:
             self.run_lock.release()
+
+    def reach(self, body):
+        if not self.allow_run:
+            return {'ok': False, 'error': 'RUN_DISABLED'}
+        channel, action, target = reach_request(body)
+        if not self.reach_lock.acquire(blocking=False):
+            return {'ok': False, 'error': 'BUSY'}
+        try:
+            return self.reach_runner(channel, action, target)
+        finally:
+            self.reach_lock.release()
 
     def fs(self, path, body):
         # Same switch as commands: files are reachable only when Termux started the gateway with --allow-run.
@@ -600,7 +788,7 @@ def handler_for(gateway):
                 return None
             if not self.authenticated():
                 return self.reply(401, {'ok': False, 'error': 'unauthorized'})
-            if self.path not in ('/chat', '/chat-stream', '/run', '/run-stop') + FS_PATHS:
+            if self.path not in ('/chat', '/chat-stream', '/run', '/run-stop', '/reach') + FS_PATHS:
                 return self.reply(404, {'ok': False, 'error': 'not_found'})
             try:
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
@@ -612,6 +800,8 @@ def handler_for(gateway):
                 if len(raw) != length:
                     raise ValueError('truncated')
                 body = json.loads(raw.decode('utf-8'))
+                if self.path == '/reach':
+                    return self.reply(200, gateway.reach(body))
                 if self.path in ('/run', '/run-stop') + FS_PATHS:
                     if not isinstance(body, dict):
                         raise ValueError('invalid body')
