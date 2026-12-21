@@ -11,9 +11,24 @@ internal data class EmbeddedStatus(
     val loaded: ModelSlot? = null,
     /** A05.47: the model in each slot ("Qwen3.5", "Gemma 4"); empty when unknown. */
     val chatModel: String = "",
-    val coderModel: String = ""
+    val coderModel: String = "",
+    /** A05.56: the weights each model reads for every token (GgufInfo.Weights.touched); 0 = not known yet. */
+    val chatWeights: Long = 0,
+    val coderWeights: Long = 0,
+    /** A05.56: the free memory (bytes) when this model was running and Android closed the app; 0 = never. */
+    val chatClosedAt: Long = 0,
+    val coderClosedAt: Long = 0
 ) {
     val configured: Boolean get() = chatBytes > 0 || coderBytes > 0
+    fun bytes(slot: ModelSlot): Long = if (slot == ModelSlot.CHAT) chatBytes else coderBytes
+    fun model(slot: ModelSlot): String = if (slot == ModelSlot.CHAT) chatModel else coderModel
+    fun closedAt(slot: ModelSlot): Long = if (slot == ModelSlot.CHAT) chatClosedAt else coderClosedAt
+    /** A05.56: memory the model needs while it runs: the weights it reads for every token (the file when not known yet)
+     * and its context (DeviceBudget.CONTEXT). */
+    fun need(slot: ModelSlot): Long {
+        val weights = if (slot == ModelSlot.CHAT) chatWeights else coderWeights
+        return (if (weights > 0) weights else bytes(slot)) + DeviceBudget.CONTEXT
+    }
     fun slot(coding: Boolean): ModelSlot? = when {
         coding && coderBytes > 0 -> ModelSlot.CODER
         chatBytes > 0 -> ModelSlot.CHAT

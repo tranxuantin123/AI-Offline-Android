@@ -1150,3 +1150,48 @@
 - Phiên bản 1.3-a05.55.
 - TESTED: uiTest 286/286 (21 bỏ qua có chủ đích), debug 286/286 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. Chưa LIVE.
 
+### 21/12: ảnh 07:48 và 19:29 của Tín → A05.56: mô hình Lập trình quá lớn so với RAM trống (TESTED)
+- Ảnh 07:48 (bản A05.55):
+  - LIVE-VERIFIED: A05.55 đã cài; "lại" được Gemma 4 (ô Trò chuyện) trả lời trong 42 giây.
+  - "python" (câu lập trình, dùng ô Lập trình): app bị đóng. Tin khôi phục: "Android dừng app (tín hiệu 9), lúc đó app đang mở trên màn hình, app dùng 3253 MB bộ nhớ. RAM trống: lúc bắt đầu 8383 MB, lần lưu cuối 8383 MB". AI chưa viết được gì.
+  - Cả 3 lần bị đóng (06:41, 07:12, 07:48) đều là lượt lập trình.
+- Ảnh 19:29 (Cài đặt) xác nhận mô hình trong từng ô:
+  - Trò chuyện: Gemma 4 · 4.64 GiB.
+  - Lập trình: Qwen3.5 · 6.95 GiB, tức bản 9B Q6_K.
+  - Không có mô hình nào đang nạp. Cổng Termux chưa kết nối, GPT chưa cấu hình.
+- Nguyên nhân:
+  - Quy tắc cũ cho nạp mô hình nếu cỡ tệp ≤ RAM trống - 1 GB. Với 6,95 GiB (7.117 MB) và RAM trống 8.383 MB thì được nạp.
+  - Mỗi token, mô hình 9B đọc gần hết tệp, cộng thêm ngữ cảnh khoảng 0,6 GB. Phần RAM còn lại cho hệ thống và app khác chỉ khoảng 1 GB, nên Android dừng app.
+  - "RAM trống" của Android = MemFree + Cached. Trang của tệp mô hình đang đọc cũng tính là Cached, nên lần đo mỗi 4 giây không thấy RAM giảm và không dừng kịp.
+- A05.56 (sửa):
+  - GgufInfo.weights: đọc bảng tensor ở đầu tệp GGUF, tính phần trọng số mỗi token phải đọc. Bỏ các bảng mỗi token chỉ đọc 1 dòng: per_layer_token_embd; token_embd khi mô hình có output.weight riêng.
+    - Gemma 4 E4B thật: tổng 4.731 MB, chỉ đọc theo dòng 1.848 MB, mỗi token đọc 2.883 MB.
+    - Đọc mất 641 ms trên máy phát triển. Chỉ đọc một lần cho mỗi tệp (nhớ theo cỡ và giờ sửa tệp), không chạy trên luồng giao diện.
+  - Lượng RAM cần = trọng số mỗi token đọc + 600 MB ngữ cảnh. Chưa đọc được bảng thì dùng cỡ tệp.
+  - DeviceBudget.choose:
+    - Mô hình được hỏi tới chỉ chạy khi RAM trống ≥ lượng cần + 3 GB.
+    - Nếu không, dùng mô hình nhỏ nhất vừa RAM (chừa 1 GB, như cũ). Lý do ghi rõ, ví dụ "đổi mô hình vì thiếu RAM (mô hình Lập trình cần … MB RAM trống, đang có … MB)".
+    - Chỉ có một mô hình thì vẫn chạy như cũ.
+  - ModelWatch (tệp model-watch.txt), ghi trong lúc AI trong máy chạy:
+    - ô, tệp, giai đoạn (nạp / đọc yêu cầu / viết), RAM trống, RAM app dùng (RSS);
+    - cập nhật 2 giây một lần; xóa khi xong.
+  - Lần mở sau khi bị đóng:
+    - Tin khôi phục có thêm dòng "Lúc đó AI trong máy đang … mô hình Lập trình (Qwen3.5, tệp 7.5 GB), app dùng … MB, RAM trống … MB".
+    - Nếu Android dừng app vì bộ nhớ (tín hiệu 9 hoặc báo thiếu bộ nhớ), app nhớ mô hình đó. Mô hình đó chỉ được chọn lại khi RAM trống hơn lúc bị đóng 2 GB, và chỉ khi có mô hình khác nhẹ hơn để dùng thay.
+    - Tin nhắn nói rõ app sẽ làm gì từ giờ.
+  - Cài đặt, dưới mỗi mô hình:
+    - "Cần khoảng … MB RAM khi chạy". Mô hình nặng hơn có thêm ngưỡng RAM trống để được dùng.
+    - Mô hình đã làm app bị đóng có dòng báo và nút "Dùng lại" (bỏ khóa).
+  - Tin khôi phục không còn lặp số RAM lúc bắt đầu thành "lần lưu cuối" khi chưa lưu lần nào.
+- Dự kiến trên máy Tín (cần kiểm thật):
+  - Gemma cần khoảng 3.483 MB.
+  - Qwen3.5-9B Q6_K cần khoảng 6,9–7,5 GB, nên chỉ được dùng khi RAM trống khoảng 10 GB trở lên.
+  - Với RAM trống khoảng 8,4 GB như ảnh 07:48, câu lập trình và Xưởng game sẽ dùng Gemma.
+- Tệp: GgufInfo.kt, EmbeddedModelGateway.kt (EmbeddedStatus.need/closedAt), DeviceBudget.kt, EmbeddedModels.kt, ModelWatch.kt (mới), TurnJournal.kt, MainActivity.kt, ui/EmbeddedSettings.kt, build.gradle.kts (a05.56); kiểm thử ModelMemoryTest.kt (mới).
+- Kiểm thử:
+  - ModelMemoryTest 7 bài: đọc bảng tensor (tệp tự dựng + Gemma thật), chọn mô hình theo số liệu máy Tín, mô hình đã làm app bị đóng, ModelWatch, tin nhắn.
+  - ModelMemoryAppTest: đo một lần mỗi tệp, nhớ/bỏ khóa theo tệp.
+  - ModelClosedUiTest: lần mở sau hiện đúng mô hình và lý do; câu lập trình chuyển sang mô hình Trò chuyện; Cài đặt có dòng báo và nút Dùng lại.
+  - uiTest 295/295 (22 bỏ qua có chủ đích), dựng APK uiTest đạt.
+- Phiên bản 1.3-a05.56. TESTED, chưa LIVE.
+

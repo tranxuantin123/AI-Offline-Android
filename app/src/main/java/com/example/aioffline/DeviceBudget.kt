@@ -24,18 +24,30 @@ internal data class DeviceBudget(val free: Long, val low: Boolean, val percent: 
         stopReason?.let { return InferenceBudget(null, 0, it) }
         val preferred = status.slot(coding) ?: return InferenceBudget(null, 0, "Chưa nhập GGUF.")
         val conserve = thermal >= 2 || temperature >= 410 || saving || (!plugged && percent in 0..20)
-        fun size(slot: ModelSlot) = if (slot == ModelSlot.CHAT) status.chatBytes else status.coderBytes
-        fun fits(slot: ModelSlot) = size(slot) > 0 && (slot == status.loaded || size(slot) <= free - RESERVE)
-        val smaller = ModelSlot.entries.filter(::fits).minByOrNull(::size)
-        val selected = if (!fits(preferred) || conserve) smaller else preferred
+        fun fits(slot: ModelSlot, reserve: Long) =
+            status.bytes(slot) > 0 && (slot == status.loaded || status.need(slot) <= free - reserve)
+        // A05.56 (Tín 07:48: "python" used the coding model and Android closed the app with 8.4 GB "free"): the model asked
+        // for runs only when it leaves SAFE free, and a model Android closed the app with only when there is CLOSED_MARGIN
+        // more free than then. Otherwise the smallest model that fits is used, as before.
+        fun closedBefore(slot: ModelSlot) =
+            slot != status.loaded && status.closedAt(slot).let { it > 0 && free < it + CLOSED_MARGIN }
+        fun roomy(slot: ModelSlot) = fits(slot, SAFE) && !closedBefore(slot)
+        val smaller = ModelSlot.entries.filter { fits(it, RESERVE) }.minByOrNull(status::need)
+        val selected = if (!roomy(preferred) || conserve) smaller else preferred
         if (selected == null) return InferenceBudget(null, 0, "RAM hiện không đủ. Đóng ứng dụng khác hoặc nhập mô hình nhỏ hơn.")
-        val label = if (selected == ModelSlot.CHAT) "Trò chuyện" else "Lập trình"
+        fun label(slot: ModelSlot) = if (slot == ModelSlot.CHAT) "Trò chuyện" else "Lập trình"
         val reason = when {
-            !fits(preferred) -> "đổi mô hình vì thiếu RAM"
+            selected != preferred && closedBefore(preferred) ->
+                "mô hình ${label(preferred)} từng làm app bị đóng khi RAM trống ${mb(status.closedAt(preferred))} MB, " +
+                    "dùng lại khi trống từ ${mb(status.closedAt(preferred) + CLOSED_MARGIN)} MB"
+            selected != preferred && !fits(preferred, SAFE) ->
+                "đổi mô hình vì thiếu RAM (mô hình ${label(preferred)} cần ${mb(status.need(preferred) + SAFE)} MB RAM trống, " +
+                    "đang có ${mb(free)} MB)"
             conserve -> "giảm tải để tiết kiệm pin và nhiệt"
-            else -> "bình thường"
+            roomy(preferred) -> "bình thường"
+            else -> "RAM trống thấp (${mb(free)} MB)"
         }
-        return InferenceBudget(selected, if (conserve) 3 else 6, "$label · $reason")
+        return InferenceBudget(selected, if (conserve) 3 else 6, "${label(selected)} · $reason")
     }
 
     fun display(): String = listOfNotNull(
@@ -45,7 +57,15 @@ internal data class DeviceBudget(val free: Long, val low: Boolean, val percent: 
     ).joinToString(" · ")
 
     companion object {
-        const val RESERVE = 1024L * 1024 * 1024
+        private const val MB = 1024L * 1024
+        const val RESERVE = 1024L * MB
+        /** A05.56: what a model asked for must leave free while it runs (the system and other apps need it too). */
+        const val SAFE = 3072L * MB
+        /** A05.56: a model's context (KV cache, work buffers) on top of its weights, for up to 8192 tokens. */
+        const val CONTEXT = 600L * MB
+        /** A05.56: a model Android closed the app with runs again only with this much more free memory than then. */
+        const val CLOSED_MARGIN = 2048L * MB
+        fun mb(bytes: Long): Long = bytes / MB
         /** A05.55: memory Android says is free (MB), for the turn journal. */
         fun freeMb(context: Context): Long {
             val info = ActivityManager.MemoryInfo()

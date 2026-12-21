@@ -24,7 +24,8 @@ internal fun EmbeddedSettings(
     onEnable: (Boolean) -> Unit,
     onImport: (ModelSlot, Uri) -> Unit,
     onRemove: (ModelSlot) -> Unit,
-    onUnload: () -> Unit
+    onUnload: () -> Unit,
+    onRetry: (ModelSlot) -> Unit = {}
 ) {
     if (!status.available && !status.enabled) return
     val c = LocalChatColors.current
@@ -38,6 +39,23 @@ internal fun EmbeddedSettings(
         else String.format(Locale.US, "%.2f GiB", bytes / 1073741824.0)
     /** A05.47: "Gemma 4 · 4.97 GiB". */
     fun model(name: String, bytes: Long): String = if (bytes > 0 && name.isNotEmpty()) "$name · ${label(bytes)}" else label(bytes)
+    /** A05.56: what the model needs in memory while it runs, and a model Android closed the app with. */
+    @Composable fun memory(slot: ModelSlot) {
+        if (status.bytes(slot) <= 0) return
+        val other = if (slot == ModelSlot.CHAT) ModelSlot.CODER else ModelSlot.CHAT
+        val fallback = status.bytes(other) > 0 && status.need(other) < status.need(slot)
+        Text("Cần khoảng ${status.need(slot) / 1048576} MB RAM khi chạy" + if (!fallback) "." else
+            "; app chỉ dùng khi RAM trống từ ${(status.need(slot) + com.example.aioffline.DeviceBudget.SAFE) / 1048576} MB, " +
+                "nếu không thì dùng mô hình ${if (other == ModelSlot.CHAT) "trò chuyện" else "lập trình"} (nhẹ hơn) để app không bị đóng.",
+            color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
+        val closed = status.closedAt(slot)
+        if (closed > 0) {
+            Text("Mô hình này từng làm app bị Android đóng khi RAM trống ${closed / 1048576} MB. App chỉ dùng lại khi RAM trống từ " +
+                "${(closed + com.example.aioffline.DeviceBudget.CLOSED_MARGIN) / 1048576} MB (trừ khi đây là mô hình duy nhất).",
+                color = c.text, style = MaterialTheme.typography.bodySmall)
+            PillButton("Dùng lại", enabled = canChange) { onRetry(slot) }
+        }
+    }
     var removing by remember { mutableStateOf<ModelSlot?>(null) }
     removing?.let { slot ->
         val name = if (slot == ModelSlot.CHAT) "trò chuyện" else "lập trình"
@@ -73,6 +91,7 @@ internal fun EmbeddedSettings(
                 }
                 if (status.chatBytes > 0) PillButton("Xóa", enabled = canChange) { removing = ModelSlot.CHAT }
             }
+            memory(ModelSlot.CHAT)
             Text("Mô hình lập trình (tùy chọn): ${model(status.coderModel, status.coderBytes)}" + if (status.loaded == ModelSlot.CODER) " • đã nạp" else "",
                 color = c.text)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,6 +100,7 @@ internal fun EmbeddedSettings(
                 }
                 if (status.coderBytes > 0) PillButton("Xóa", enabled = canChange) { removing = ModelSlot.CODER }
             }
+            memory(ModelSlot.CODER)
             PillButton("Giải phóng RAM", enabled = canChange && status.loaded != null, onClick = onUnload)
             if (busy || message.isNotBlank()) Text(message.ifBlank { "Đang xử lý…" }, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
             Text("Chat không cần Termux. Đọc/sửa dự án trong Termux, chạy lệnh và kiểm thử vẫn cần cổng và quyền hiện có.",

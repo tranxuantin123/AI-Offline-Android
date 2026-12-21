@@ -31,6 +31,20 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), 
     data class Draft(val started: Long, val chatId: String?, val request: String, val text: String,
                      val freeAtStart: Long = -1, val freeAtLast: Long = -1)
 
+    /** A05.56: why the app's last process ended, and whether Android closed it for memory (signal 9 or low memory). */
+    data class Exit(val text: String, val memory: Boolean)
+
+    /** A05.56: what the next start knows about the last process being closed. */
+    data class Lost(val draft: Draft?, val why: String?, val crash: String?, val model: String?, val avoided: String?) {
+        /** The message when no turn was running (the AI worked outside a chat turn, or the app crashed). */
+        fun text(): String = buildString {
+            append(if (model != null) "Lần trước app bị đóng khi AI trong máy $model." else "Lần trước app bị đóng vì gặp lỗi.")
+            if (why != null) append(" Lý do: $why.")
+            if (avoided != null) append("\n$avoided")
+            if (crash != null) append("\nChi tiết lỗi: $crash")
+        }
+    }
+
     @Synchronized fun begin(number: Int, request: String, chatId: String?, now: Long = System.currentTimeMillis()) {
         this.number = number
         started = now
@@ -38,7 +52,7 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), 
         this.request = request.replace('\n', ' ').take(300)
         freeAtStart = free()
         savedAt = 0L
-        write("", freeAtStart)
+        write("", -1L)   // A05.56: nothing saved yet (it used to repeat the start as "lần lưu cuối")
     }
 
     /** The AI's text so far (called on the model's thread); written at most every [EVERY_MS]. */
@@ -82,14 +96,19 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), 
         const val EVERY_MS = 5_000L
         const val MAX_TEXT = 30_000
 
-        /** The chat message for a turn the app was closed in. */
-        fun message(draft: Draft, why: String?, crash: String?): String = buildString {
+        /**
+         * The chat message for a turn the app was closed in. A05.56: [model] says what the AI in the app was doing then
+         * (ModelWatch.describe), [avoided] what the app does about it from now on.
+         */
+        fun message(draft: Draft, why: String?, crash: String?, model: String? = null, avoided: String? = null): String = buildString {
             val at = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(draft.started))
             append("App bị đóng khi AI đang làm việc (lượt bắt đầu lúc $at")
             if (draft.request.isNotBlank()) append(": \"${draft.request.take(80)}\"")
             append("). Lý do: ${why ?: "Android không ghi lại"}.")
             if (draft.freeAtStart > 0) append(" RAM trống: lúc bắt đầu ${draft.freeAtStart} MB" +
                 (if (draft.freeAtLast > 0) ", lần lưu cuối ${draft.freeAtLast} MB." else "."))
+            if (model != null) append("\nLúc đó AI trong máy $model.")
+            if (avoided != null) append("\n$avoided")
             if (crash != null) append("\nChi tiết lỗi: $crash")
             if (why != null && "thiếu bộ nhớ" in why) append("\nGợi ý: đóng bớt ứng dụng khác trước khi cho AI trong máy viết bài dài.")
             if (why != null && ("chạy nền" in why || "chế độ nền" in why || "đóng băng" in why))
@@ -100,7 +119,9 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), 
         }
 
         /** Why Android says the app's last process ended, if it ended after [since] (Android 11+). */
-        fun exitReason(context: Context, since: Long): String? {
+        fun exitReason(context: Context, since: Long): String? = exit(context, since)?.text
+
+        fun exit(context: Context, since: Long): Exit? {
             if (Build.VERSION.SDK_INT < 30) return null
             val info = runCatching {
                 context.getSystemService(ActivityManager::class.java)?.getHistoricalProcessExitReasons(context.packageName, 0, 1)
@@ -111,9 +132,14 @@ class TurnJournal(dir: File, private val pid: Int = android.os.Process.myPid(), 
                 ApplicationExitInfo.REASON_ANR -> trace(info)?.let { anrDetail(String(it)) }
                 else -> null
             }
-            return describe(info.reason, info.status, info.importance, info.pss, info.rss, info.description) +
+            val text = describe(info.reason, info.status, info.importance, info.pss, info.rss, info.description) +
                 (where?.let { ". Chỗ lỗi: $it" } ?: "")
+            return Exit(text, memoryKill(info.reason, info.status))
         }
+
+        /** Android's low-memory killer: reported as such where the device says so, else as signal 9 (SIGKILL). */
+        fun memoryKill(reason: Int, status: Int): Boolean =
+            reason == ApplicationExitInfo.REASON_LOW_MEMORY || (reason == ApplicationExitInfo.REASON_SIGNALED && status == 9)
 
         /** Android's record of a native crash (a tombstone, Android 12+) or of an ANR (thread stacks), at most 1 MB. */
         private fun trace(info: ApplicationExitInfo): ByteArray? = runCatching {

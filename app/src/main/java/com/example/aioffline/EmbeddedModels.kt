@@ -84,7 +84,52 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         set(value) { prefs.edit().putBoolean("enabled", value).apply() }
 
     fun status() = EmbeddedStatus(QwenNative.available, enabled, file(ModelSlot.CHAT).length(), file(ModelSlot.CODER).length(), loaded,
-        family(ModelSlot.CHAT), family(ModelSlot.CODER))
+        family(ModelSlot.CHAT), family(ModelSlot.CODER), weights(ModelSlot.CHAT), weights(ModelSlot.CODER),
+        closedAt(ModelSlot.CHAT), closedAt(ModelSlot.CODER))
+
+    /** A05.56: a file's identity for what is remembered about it (its size and time); 0 when there is no file. */
+    private fun stamp(slot: ModelSlot): Long = file(slot).let { if (it.isFile) it.length() * 31 + it.lastModified() else 0L }
+
+    /**
+     * A05.56: the weights the model in [slot] reads for every token (GgufInfo.Weights.touched), remembered per file.
+     * [measure] reads the file's tensor table when it is not known yet (a few MB; never on the main thread). 0 when unknown:
+     * the file size counts then.
+     */
+    private fun weights(slot: ModelSlot, measure: Boolean = false): Long {
+        val stamp = stamp(slot)
+        if (stamp == 0L) return 0
+        prefs.getString("weights.$slot", null)?.split(':')?.takeIf { it.getOrNull(0)?.toLongOrNull() == stamp }
+            ?.getOrNull(1)?.toLongOrNull()?.let { return it }
+        if (!measure) return 0
+        val touched = GgufInfo.weights(file(slot))?.touched?.takeIf { it > 0 } ?: 0L
+        prefs.edit().putString("weights.$slot", "$stamp:$touched").apply()   // 0: unreadable, not read again
+        return touched
+    }
+
+    /** A05.56: reads the tensor tables not read yet, so that choosing a model knows what each one needs. */
+    fun measure() { ModelSlot.entries.forEach { weights(it, measure = true) } }
+
+    /** A05.56: the free memory (bytes) when Android closed the app while this slot's model (this same file) was running. */
+    private fun closedAt(slot: ModelSlot): Long = prefs.getString("closed.$slot", null)?.split(':')
+        ?.takeIf { it.getOrNull(0)?.toLongOrNull() == stamp(slot) }?.getOrNull(1)?.toLongOrNull() ?: 0L
+
+    /**
+     * A05.56: Android closed the app while the model in [slot] (the file [stamp]) was running, with [freeMb] free when it
+     * started. That model is chosen again only with more free memory (DeviceBudget.CLOSED_MARGIN), unless it is the only one.
+     * False when the slot holds another file now.
+     */
+    fun closedWhileRunning(slot: ModelSlot, stamp: Long, freeMb: Long): Boolean {
+        if (stamp == 0L || stamp != stamp(slot) || freeMb <= 0) return false
+        val free = maxOf(freeMb * 1024 * 1024, closedAt(slot))
+        prefs.edit().putString("closed.$slot", "$stamp:$free:${System.currentTimeMillis()}").apply()
+        return true
+    }
+
+    /** A05.56: "Dùng lại" in Cài đặt: the model is chosen as before. */
+    fun forgetClosed(slot: ModelSlot) { prefs.edit().remove("closed.$slot").apply() }
+
+    /** A05.56: which model runs, and what it is doing, kept on disk while it runs (see ModelWatch). */
+    val watch = ModelWatch(context.filesDir, freeMb = { DeviceBudget.freeMb(context) })
 
     /** A05.47: which model is in a slot ("Qwen3.5", "Gemma 4"), read from the head of its file once per copy. */
     private val families = java.util.concurrent.ConcurrentHashMap<ModelSlot, Pair<Long, String>>()
@@ -117,6 +162,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             val model = file(slot)
             if (model.exists() && !model.delete()) "Không xóa được mô hình."
             else {
+                forgetClosed(slot)
                 if (!status().configured) enabled = false
                 null
             }
@@ -174,6 +220,8 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             require(copied >= MIN_BYTES && (size == null || copied == size)) { "Tệp chưa được sao chép đầy đủ." }
             if (loaded == slot) release()
             Files.move(tmp.toPath(), file(slot).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            forgetClosed(slot)
+            weights(slot, measure = true)   // A05.56
             null
         } catch (e: Exception) {
             if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "Tệp không hợp lệ."
@@ -197,6 +245,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
         if (!lock.tryLock()) return ModelResult(error = "AI trong ứng dụng đang bận.")
         stopped = false
         try {
+            measure()
             var budget = DeviceBudget.read(context).choose(status(), coding)
             if (loaded != null && budget.slot != loaded) {
                 release()
@@ -204,7 +253,9 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             }
             lastBudget = budget.reason
             val slot = budget.slot ?: return ModelResult(error = lastBudget)
-            if (loaded != slot || handle == 0L) {
+            val needsLoad = loaded != slot || handle == 0L
+            watch.start(slot, stamp(slot), file(slot).length(), family(slot), if (needsLoad) ModelWatch.LOAD else ModelWatch.READ)
+            if (needsLoad) {
                 release()
                 val modelFile = file(slot)
                 handle = QwenNative.load(modelFile.absolutePath)
@@ -216,6 +267,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
                 }
                 loaded = slot
             }
+            watch.phase(ModelWatch.READ)
             // Keep newest user turn; first try context with history, then retry with just the latest turn
             // only if native reports context overflow (before decoding).
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, budget.threads)
@@ -227,7 +279,7 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             var written = 0   // tokens: native calls back once per token
             val longest = if (maxTokens != null) 24_000 else 8000   // A05.51: 6144 tokens of a game, ~3.6 bytes each
             val listener = QwenListener { bytes ->
-                written++
+                if (written++ == 0) watch.phase(ModelWatch.WRITE)
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (now >= nextCheck) {
                     nextCheck = now + 4000L
@@ -272,6 +324,9 @@ internal class EmbeddedModels private constructor(private val context: Context) 
             return ModelResult(error = "${name()} chưa trả lời được (lỗi mô hình hoặc hết thời gian). Thử tệp nhỏ hơn hoặc dùng Termux.")
         } catch (_: LinkageError) {
             return ModelResult(error = "Không tương thích thư viện Qwen của APK.")
-        } finally { lock.unlock() }
+        } finally {
+            watch.end()
+            lock.unlock()
+        }
     }
 }

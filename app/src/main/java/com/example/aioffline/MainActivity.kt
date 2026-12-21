@@ -495,6 +495,8 @@ private fun AppRoot(
                 if (!gateway.reachable) GatewayClient.pair()?.let { token ->
                     if (pairingStore.save(token)) { current = token; gateway = GatewayClient(token).status() }
                 }
+                // A05.56: what each model needs in memory (its tensor table, read once per file), for Cài đặt and the choice.
+                runCatching { embedded.measure() }
                 current to ConnectionState(true, gateway, GatewayClient.bridgeHealth())
             }
             if (usedCode != pairing) pairing = usedCode
@@ -1450,16 +1452,23 @@ private fun AppRoot(
         }
         // A05.54 (Tín 06:41: "Bung ra mất đoạn chat"): the app was closed while the AI worked; what it had written goes
         // back in the chat, with why Android says the app ended and the app's own crash report.
+        // A05.56: and which model was running (ModelWatch); a model Android closed the app with (signal 9, low memory) is
+        // not chosen again in the same conditions (DeviceBudget.choose).
         val lost = withContext(Dispatchers.IO) {
             val draft = journal.recover()
-            Triple(draft, draft?.let { TurnJournal.exitReason(appContext, it.started) }, CrashLog.take(appContext.filesDir))
+            val watched = embedded.watch.recover()
+            val exit = listOfNotNull(draft?.started, watched?.started).minOrNull()?.let { TurnJournal.exit(appContext, it) }
+            val avoided = watched?.takeIf { exit?.memory == true && embedded.closedWhileRunning(it.slot, it.stamp, it.freeAtStart) }
+                ?.let { ModelWatch.avoided(it.slot, embedded.status()) }
+            TurnJournal.Lost(draft, exit?.text, CrashLog.take(appContext.filesDir), watched?.let(ModelWatch::describe), avoided)
         }
-        val (draft, why, crash) = lost
-        if (draft != null || crash != null) {
+        val draft = lost.draft
+        if (draft != null || lost.crash != null || lost.model != null) {
             if (draft != null && !responding) conversations.firstOrNull { it.id == draft.chatId && it.id != currentId }?.let { show(it) }
-            val text = draft?.let { TurnJournal.message(it, why, crash) } ?: "Lần trước app bị đóng vì gặp lỗi. Chi tiết lỗi: $crash"
+            val text = draft?.let { TurnJournal.message(it, lost.why, lost.crash, lost.model, lost.avoided) } ?: lost.text()
             messages += ChatMessage(nextMessageId++, text, false, "A XT AI")
             persist()
+            if (lost.avoided != null) updateEmbedded()
         }
         refreshStatus(code)
     }
@@ -1781,6 +1790,11 @@ private fun AppRoot(
                                 modelBusy = false
                                 updateEmbedded()
                             }
+                        },
+                        onRetry = { slot ->
+                            embedded.forgetClosed(slot)
+                            modelMessage = "Đã bỏ khóa: app chọn mô hình như trước (vẫn theo RAM trống)."
+                            updateEmbedded()
                         }
                     )
                 },

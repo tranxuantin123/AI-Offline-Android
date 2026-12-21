@@ -120,6 +120,10 @@ class RealModelUiTest {
             send("Code game rắn săn mồi bằng Python")
             waitFor(20) { count(replies) >= 2 }
             save("chat")
+            // A05.56: the model's tensor table was read (Gemma 4 E4B reads ~2.9 GB per token), the turn left no model record.
+            val weights = EmbeddedModels.get(app).status().chatWeights
+            assertTrue("weights $weights", weights in 2_600L * 1024 * 1024..3_000L * 1024 * 1024)
+            assertFalse(File(app.filesDir, ModelWatch.NAME).exists())
             val shown = screen()
             for (mark in listOf("<|channel>", "<channel|>", "<turn|>")) assertFalse(mark, shown.contains(mark))
         }
