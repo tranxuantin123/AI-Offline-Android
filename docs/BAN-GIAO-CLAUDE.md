@@ -1,6 +1,7 @@
 # Bàn giao Claude → GPT / phiên sau — cập nhật 20/12/2026
 
-## Bản hiện tại: A05.55 (nhánh `claude/ui-chatgpt-20261216`) — TESTED
+## Bản hiện tại: A05.55 (nhánh `claude/ui-chatgpt-20261216`) — TESTED, GIT-VERIFIED
+- GIT-VERIFIED CI run 40 (af3ab61), APK sha 46fcd7e3…, chứng chỉ a420f913…, 1.3-a05.55. Chưa LIVE.
 - Ảnh 07:12: nhật ký A05.54 bắt được lý do: Android dừng app (tín hiệu 9) khi app đang mở, khoảng 1 phút sau khi gửi yêu cầu, đúng lúc nạp mô hình.
 - Nguyên nhân: llama.cpp đọc ngay cả tệp 4,7 GB vào RAM (MAP_POPULATE + WILLNEED), trong đó có bảng 1,8 GB mà mỗi token chỉ đọc 1 dòng.
 - Sửa: libaxt_qwen.so bọc mmap/posix_madvise (-Wl,--wrap), tệp được đọc dần khi dùng. Đo trên máy chủ: 4.757 → 2.962 MB; kết quả giống hệt; tốc độ như cũ.

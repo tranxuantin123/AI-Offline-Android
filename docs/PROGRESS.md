@@ -1129,7 +1129,8 @@
 - Phiên bản 1.3-a05.54.
 - TESTED: uiTest 285/285 (21 bỏ qua có chủ đích), debug 285/285 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. APK uiTest cục bộ có chuỗi mới.
 
-### 21/12 (sáng): A05.55 — nạp mô hình không đọc dồn cả tệp vào RAM (TESTED)
+### 21/12 (sáng): A05.55 — nạp mô hình không đọc dồn cả tệp vào RAM (TESTED, GIT-VERIFIED)
+- GIT-VERIFIED: CI run 40, commit af3ab61. APK 28.752.673 byte, SHA-256 46fcd7e3a5704de82af6a928be773d9b7099204c4d871f7f9abc0fd892051163, chứng chỉ a420f913…, versionName 1.3-a05.55. libaxt_qwen.so trong APK: __wrap_mmap xoá MAP_POPULATE rồi gọi mmap thật. dex có "RAM trống: lúc bắt đầu" và các chuỗi của A05.51–54.
 - Ảnh 07:12 (bản A05.54): nhật ký mới bắt được lý do: "Android dừng app (tín hiệu 9), lúc đó app đang mở trên màn hình", khoảng 1 phút sau khi gửi "Làm game rắn săn mồi".
   - Chữ cuối cùng được lưu là bước tra GitHub. Bước này nhẹ (2 kho, tệp ≤ 64 KB, tối đa 12 giây); ngay sau nó là bước nạp mô hình.
   - Trước khi nạp, app đã kiểm RAM trống ≥ cỡ mô hình + 1 GB.
