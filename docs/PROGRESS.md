@@ -1150,3 +1150,8 @@
 - Phiên bản 1.3-a05.55.
 - TESTED: uiTest 286/286 (21 bỏ qua có chủ đích), debug 286/286 (42 bỏ qua), cổng Termux thật: CodeEditTest 6, ProjectAgentTest 10, TerminalTest 4, TerminalAgentTest 3. Chưa LIVE.
 
+
+### 21/12: GPT — Agent Reach v1.6.2 (DEVELOPMENT, chưa hợp nhất)
+- Nhánh riêng dựa trên A05.55: API đọc riêng /reach (Web/Exa, GitHub công khai, YouTube metadata/phụ đề), Chat và fallback Tự hành nếu bộ đọc cũ không có kết quả. Cài CLI riêng trong Termux, không VPS, không tự cài/đăng nhập, giữ nguyên Qwen và quyền hiện có. Cài đặt có trạng thái đã cài, không coi là kiểm chứng mạng.
+- TESTED cục bộ: 44/44 bài gateway Python (10 mới + 34 cũ) và cú pháp installer. Thêm 4 bài Kotlin, CI/APK/Termux thật chưa xác minh. Nguồn thực tế giả lập; xem phạm vi, rủi ro phụ thuộc và cách thử trong [AGENT-REACH.md](AGENT-REACH.md).
+- Claude duyệt PR, chạy CI và thử trên RedMagic trước khi chọn version/ký APK. Không sửa nhánh Claude hoặc main.

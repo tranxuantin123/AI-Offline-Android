@@ -7,7 +7,7 @@ import java.net.Proxy
 import java.net.URL
 import java.io.ByteArrayOutputStream
 
-internal data class GatewayStatus(val reachable: Boolean, val localReady: Boolean, val gptConfigured: Boolean, val runEnabled: Boolean = false)
+internal data class GatewayStatus(val reachable: Boolean, val localReady: Boolean, val gptConfigured: Boolean, val runEnabled: Boolean = false, val reachInstalled: Boolean? = null)
 internal class GatewayClient(private val pairing: String) : ModelGateway {
     companion object {
         private const val BASE = "http://127.0.0.1:18787"
@@ -70,6 +70,11 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
             return readJson(c)
         } finally { c.disconnect() }
     }
+    /** Dedicated public-reader endpoint; never sends history, project contents or arbitrary shell. */
+    fun reach(query: ReachRequest): ReachResult = runCatching {
+        AgentReach.result(request("/reach", query.json()))
+    }.getOrElse { AgentReach.result(null) }
+
     /** Runs one command in Termux; the gateway only accepts it when started with --allow-run. */
     fun run(command: String, cwd: String?, timeoutSeconds: Int = Terminal.DEFAULT_TIMEOUT): RunResult {
         if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return Terminal.parse(401, null)
@@ -94,7 +99,7 @@ internal class GatewayClient(private val pairing: String) : ModelGateway {
 
     fun status(): GatewayStatus = runCatching {
         val data = request("/status") ?: return GatewayStatus(false, false, false)
-        GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"), data.optBoolean("run_enabled"))
+        GatewayStatus(data.optBoolean("ok"), data.optBoolean("local_ready"), data.optBoolean("gpt_configured"), data.optBoolean("run_enabled"), if (data.has("reach_installed")) data.optBoolean("reach_installed") else null)
     }.getOrDefault(GatewayStatus(false, false, false))
     override fun chatStreaming(turns: List<Turn>, onPartial: (String) -> Unit): ModelResult {
         if (!pairing.matches(Regex("[A-Za-z0-9_-]{24,100}"))) return ModelResult(error = "Chưa ghép nối cổng AI.")
